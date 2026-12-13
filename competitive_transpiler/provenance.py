@@ -25,7 +25,7 @@ def commit() -> str:
     return _commit
 
 
-def header(int_overflow: str, bounds_check: str, include_source: bool = False, compact: bool = False) -> str:
+def header(int_overflow: str, bounds_check: str, compact: bool = False) -> str:
     """Return the header that names the transpiler version and the applied options."""
     sha = commit()
     source = REPO_URL if sha == "unknown" else f"{REPO_URL}/tree/{sha}"
@@ -34,8 +34,6 @@ def header(int_overflow: str, bounds_check: str, include_source: bool = False, c
         f"// {source}",
     ]
     options = f"--int-overflow={int_overflow} --bounds-check={bounds_check}"
-    if include_source:
-        options += " --include-source"
     if compact:
         options += " --compact"
     lines.append(f"// Options: {options}")

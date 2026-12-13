@@ -56,9 +56,8 @@ g++ -std=c++17 -O2 solution.cpp -o solution
 | `--int-overflow` | Wrap at 64 bits (`wrap`), raise `OverflowError` (`check`), or use arbitrary-precision integers (`promote`). | `wrap` |
 | `--bounds-check` | Disable bounds checking (`off`) or raise `IndexError` on out-of-range indexing (`check`). | `off` |
 | `--compact` | Minify the generated C++ code to fit within submission size limits. | Off |
-| `--include-source` | Include Python source as comments. | Off |
 
-The browser converter enables `--compact` and `--include-source` by default.
+The browser converter enables `--compact` by default.
 
 ## License
 

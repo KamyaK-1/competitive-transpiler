@@ -22,8 +22,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bounds-check", choices=BOUNDS_CHECK_MODES, default=DEFAULT_BOUNDS_CHECK,
                     help="Index bounds: out-of-range access has undefined behavior (off, default) "
                          "or raises IndexError (check).")
-    ap.add_argument("--include-source", action="store_true",
-                    help="Include the original Python source as comments at the top of the C++ output")
     ap.add_argument("--compact", action="store_true",
                     help="Minify the C++ output for size (shorter names and macros, no comments or indentation)")
     args = ap.parse_args(argv)
@@ -31,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     diag = Diagnostics()
     try:
         cpp = compile_file(args.input, diag, int_overflow=args.int_overflow,
-                           bounds_check=args.bounds_check, include_source=args.include_source, compact=args.compact)
+                           bounds_check=args.bounds_check, compact=args.compact)
     except CompileError as e:
         for lineno, msg in diag.warnings:
             print(f"{args.input}:{lineno}: warning: {msg}", file=sys.stderr)

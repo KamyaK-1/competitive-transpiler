@@ -20,7 +20,7 @@ DEFAULT_BOUNDS_CHECK = "off"
 
 def compile_source(src: str, filename: str = "<source>", diag: Diagnostics | None = None,
                    int_overflow: str = DEFAULT_INT_OVERFLOW, bounds_check: str = DEFAULT_BOUNDS_CHECK,
-                   *, include_source: bool = False, compact: bool = False) -> str:
+                   *, compact: bool = False) -> str:
     """bounds_check: index bounds checking. "check" raises IndexError out of range;
     "off" does not check (negative indices still count from the end).
     int_overflow: handling of integer operations beyond 64 bits. "check" raises
@@ -51,8 +51,8 @@ def compile_source(src: str, filename: str = "<source>", diag: Diagnostics | Non
     except ValueError as e:  # type inference could not determine the expression type (not convertible to C++)
         raise CompileError(f"an expression has no type: {e}") from e
 
-    header = provenance.header(int_overflow, bounds_check, include_source, compact)
-    return header + (source_comment(src) if include_source else "\n") + cpp
+    header = provenance.header(int_overflow, bounds_check, compact=compact)
+    return header + source_comment(src) + cpp
 
 
 def source_comment(src: str) -> str:
@@ -68,7 +68,7 @@ def source_comment(src: str) -> str:
 
 def compile_file(path: str | Path, diag: Diagnostics | None = None,
                  int_overflow: str = DEFAULT_INT_OVERFLOW, bounds_check: str = DEFAULT_BOUNDS_CHECK, *,
-                 include_source: bool = False, compact: bool = False) -> str:
+                 compact: bool = False) -> str:
     p = Path(path)
     return compile_source(p.read_text(encoding="utf-8"), str(p), diag,
-                          int_overflow, bounds_check, include_source=include_source, compact=compact)
+                          int_overflow, bounds_check, compact=compact)

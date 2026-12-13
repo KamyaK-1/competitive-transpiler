@@ -44,8 +44,6 @@
     background: var(--settings-bg); color: var(--fg); box-shadow: 0 4px 16px #0003;
   }
   .settings-section { display: grid; gap: 12px; }
-  .settings-section + .settings-section { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; }
-  .settings-section h2 { margin: 0; font-size: 16px; }
   .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .select-setting { display: grid; }
   .select-setting select { width: 100%; }
@@ -195,10 +193,8 @@
       </svg>
     </button>
     <div id="settings" popover aria-label="Settings">
-      <section class="settings-section" aria-labelledby="conversionTitle">
-        <h2 id="conversionTitle">Conversion</h2>
+      <section class="settings-section">
         <label class="setting-row">Auto-convert <span><input type="checkbox" role="switch" class="switch" id="auto" checked><span class="switch-track" aria-hidden="true"></span></span></label>
-        <label class="setting-row">Include Python source <span><input type="checkbox" role="switch" class="switch" id="includeSource" checked><span class="switch-track" aria-hidden="true"></span></span></label>
         <label class="setting-row">Bounds checking <span><input type="checkbox" role="switch" class="switch" id="boundsCheck"><span class="switch-track" aria-hidden="true"></span></span></label>
         <label class="setting-row">Compact output <span><input type="checkbox" role="switch" class="switch" id="compact" checked><span class="switch-track" aria-hidden="true"></span></span></label>
         <label class="select-setting">Integer overflow
@@ -538,7 +534,6 @@ $("themeToggle").addEventListener("click", () => {
 colorScheme.addEventListener("change", () => {
   if (!savedTheme) applyTheme(colorScheme.matches);
 });
-$("includeSource").checked = load("competitive_transpiler.includeSource", "1") === "1";
 $("intOverflow").value = load("competitive_transpiler.intOverflow", "wrap");
 $("boundsCheck").checked = load("competitive_transpiler.boundsCheck", "off") === "check";
 $("compact").checked = load("competitive_transpiler.compact", "1") === "1";
@@ -593,7 +588,6 @@ function request() {
     type: "convert", id, src: sourceEditor.state.doc.toString(),
     intOverflow: $("intOverflow").value,
     boundsCheck: $("boundsCheck").checked ? "check" : "off",
-    includeSource: $("includeSource").checked,
     compact: $("compact").checked,
   });
 }
@@ -634,10 +628,6 @@ worker.onmessage = (ev) => {
 };
 
 $("convert").onclick = request;
-$("includeSource").addEventListener("change", () => {
-  save("competitive_transpiler.includeSource", $("includeSource").checked ? "1" : "0");
-  request();
-});
 $("intOverflow").addEventListener("change", () => {
   save("competitive_transpiler.intOverflow", $("intOverflow").value);
   request();
