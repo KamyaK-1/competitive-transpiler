@@ -11,7 +11,7 @@ from competitive_transpiler.compiler import compile_source
 
 
 def measure(source: Path, mode: str, expected: Path) -> dict[str, int]:
-    sizes = {}
+    sizes = {'macro_mining': 0}
     runtime = codegen.runtime_text
     emit = golf._emit
     mine = golf._mine_macros
@@ -30,6 +30,7 @@ def measure(source: Path, mode: str, expected: Path) -> dict[str, int]:
         blocked = {w for k, w in stream.tokens if k == 'ident'} | stream.protected
 
         def mine_body(body, *args):
+            sizes['macro_mining'] = 1
             # Materialize a separate copy without affecting macro selection.
             renamed = golf._finalize(body.copy(), {}, blocked) if hasattr(golf, '_finalize') else emit([], body)
             sizes['renamed'] = len(renamed.encode())

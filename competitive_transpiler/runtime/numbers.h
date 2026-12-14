@@ -4,15 +4,6 @@
 #define COMPETITIVE_TRANSPILER_RUNTIME_NUMBERS_H_
 #include "prelude.h"
 #include "int_arith.h"
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"

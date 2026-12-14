@@ -86,6 +86,8 @@ def report(data: dict) -> str:
         lines += ['', f'## {mode}', '']
         passes = [row['current']['passes'] for row in rows.values() if 'passes' in row['current']]
         if passes:
+            mined = sum(p['macro_mining'] for p in passes)
+            lines += [f'Macro mining ran on {mined}/{len(passes)} outputs.', '']
             lines += ['| Stage | Median bytes | Median saved vs previous |', '|---|---:|---:|']
             previous = None
             for key in ('full', 'pruned', 'whitespace', 'renamed', 'macros', 'final'):
@@ -167,7 +169,15 @@ def main() -> int:
     (args.output / 'results.json').write_text(json.dumps(data, indent=2, sort_keys=True) + '\n', encoding='utf-8')
     (args.output / 'summary.md').write_text(report(data), encoding='utf-8')
     print(json.dumps(summaries, indent=2))
-    return int(any(s['current']['failed'] for s in summaries.values()))
+    failed = any(s['current']['failed'] for s in summaries.values())
+    # A single source may legitimately require the safe fallback. A whole
+    # suite bypassing macro mining signals a regression in the shared runtime.
+    if args.passes and not args.problems:
+        for mode, rows in results.items():
+            if not any(r['current'].get('passes', {}).get('macro_mining') for r in rows.values()):
+                print(f'{mode}: macro mining skipped for every output', file=sys.stderr)
+                failed = True
+    return int(failed)
 
 
 if __name__ == '__main__':

@@ -7,9 +7,6 @@
 #include "exceptions.h"
 #include "bytes.h"
 #include "memoryview.h"
-#ifdef _WIN32
-#include <io.h>
-#endif
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"

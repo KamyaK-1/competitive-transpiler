@@ -50,7 +50,18 @@
 #endif
 #endif
 #include <sys/stat.h>
-#ifndef _WIN32
+// Keep platform headers before the first declaration so compact mode can
+// safely insert macro aliases after all system headers.
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <io.h>
+#include <windows.h>
+#else
 #include <sys/mman.h>
 #include <ucontext.h>
 #endif
