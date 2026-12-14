@@ -1,0 +1,72 @@
+name: Portability
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-portability, main]
+    paths:
+      - .github/workflows/portability.yml
+      - tests/run_portability.py
+      - competitive_transpiler/**
+      - tests/features/**
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: cf20
+            gcc: 11.2.0
+          - profile: cf23
+            gcc: 14.2.0
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Install WinLibs GCC 11.2
+        if: matrix.profile == 'cf20'
+        working-directory: ${{ runner.temp }}
+        run: |
+          $url = 'https://github.com/brechtsanders/winlibs_mingw/releases/download/11.2.0-10.0.0-msvcrt-r1/winlibs-x86_64-posix-seh-gcc-11.2.0-mingw-w64msvcrt-10.0.0-r1.7z'
+          curl.exe -fLsS --retry 3 -o gcc.7z $url
+          if ((Get-FileHash gcc.7z).Hash -ne '42cfbdac529a03d06a03a460f0a52729d343a5a2b8418a3195a331db9b9daea5') { throw 'WinLibs checksum mismatch' }
+          7z x gcc.7z -oWinLibs -bso0
+          "$PWD\WinLibs\mingw64\bin" >> $env:GITHUB_PATH
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        if: matrix.profile == 'cf23'
+        with:
+          msystem: MINGW64
+          update: true
+      - name: Install MSYS2 GCC 14.2
+        if: matrix.profile == 'cf23'
+        shell: msys2 {0}
+        run: |
+          set -eu
+          cd /tmp
+          for pkg in gcc gcc-libs; do
+            curl -fLsS --retry 3 -O "https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-$pkg-14.2.0-3-any.pkg.tar.zst"
+          done
+          sha256sum -c <<'CHECKSUMS'
+          ff11360595c4856faf077830ed67f90bd2040821840e60aba71146e0de9099f5  mingw-w64-x86_64-gcc-14.2.0-3-any.pkg.tar.zst
+          818f61e007f66a856e5d3d25037c02d30f0a66e569b12863c272de4c7f3e66e5  mingw-w64-x86_64-gcc-libs-14.2.0-3-any.pkg.tar.zst
+          CHECKSUMS
+          pacman -U --noconfirm mingw-w64-x86_64-gcc*-14.2.0-3-any.pkg.tar.zst
+          cygpath -w /mingw64/bin >> "$GITHUB_PATH"
+      - name: Check compiler and run generated programs
+        run: |
+          g++ -v
+          if ((g++ -dumpfullversion) -ne '${{ matrix.gcc }}') { throw 'Unexpected GCC version' }
+          if ((g++ -dumpmachine) -ne 'x86_64-w64-mingw32') { throw 'Unexpected GCC target' }
+          uv run --python 3.12 python tests/run_portability.py ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: portability-${{ matrix.profile }}
+          path: build/portability/${{ matrix.profile }}/
+          if-no-files-found: ignore
+          retention-days: 7
