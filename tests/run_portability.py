@@ -20,6 +20,7 @@ PROFILES = {
     "cf20": (CF + ["-O2", "-std=c++20"], []),
     "cf23": (CF + ["-O2", "-std=c++23"], ["-lstdc++exp"]),
     "local": (["-O2", "-std=c++17"], []),
+    "clang": (["-std=c++17", "-Werror=c++11-narrowing", "-fno-caret-diagnostics"], []),
 }
 # Each case exercises a different part of the runtime. Keep both output formats.
 CASES = [
@@ -99,9 +100,16 @@ CASES = [
 ]
 
 
+def compiler(profile):
+    flags, _ = PROFILES[profile]
+    if profile == "clang":
+        return ["clang++", *flags]
+    return ["g++", "-Werror=narrowing", *flags]
+
+
 def build_command(profile):
-    flags, libs = PROFILES[profile]
-    return ["g++", *flags, "solution.cpp", *libs, "-o", "solution.exe"]
+    _, libs = PROFILES[profile]
+    return [*compiler(profile), "solution.cpp", *libs, "-o", "solution.exe"]
 
 
 def check_toolchain(profile):
@@ -122,14 +130,13 @@ def check_headers(profile):
         f'#include "competitive_transpiler/runtime/{module.name}.h"\n'
         for module in modules() if module.name not in {"bigint", "int_promote"}
     )
-    flags, _ = PROFILES[profile]
     ok = True
     for mode, defines in [("wrap", []), ("promote", ["-DCOMPETITIVE_TRANSPILER_INT_PROMOTE"])]:
         log = Path("build/portability", profile, f"headers-{mode}.log")
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("wb") as output:
             result = subprocess.run(
-                ["g++", *flags, *defines, "-fsyntax-only", "-x", "c++", "-"],
+                [*compiler(profile), *defines, "-fsyntax-only", "-x", "c++", "-"],
                 input=source.encode(), stderr=output, timeout=180,
             )
         if result.returncode:

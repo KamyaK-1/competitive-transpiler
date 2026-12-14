@@ -50,7 +50,7 @@ from competitive_transpiler.errors import Diagnostics  # noqa: E402
 from progress import Progress  # noqa: E402
 
 FEATURES = ROOT / "tests" / "features"
-CXX = ["g++", "-std=c++17", "-w"]
+CXX = ["g++", "-std=c++17", "-Werror=narrowing", "-fno-diagnostics-show-caret"]
 if shutil.which("mold"):
     CXX.append("-fuse-ld=mold")  # リンクが、GNU ld より速い。なければ、既定のリンカー
 

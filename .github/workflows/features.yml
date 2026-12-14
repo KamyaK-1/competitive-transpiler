@@ -105,7 +105,7 @@ jobs:
         run: |
           fail=0
           for f in competitive_transpiler/runtime/*.h; do
-            if ! g++ -std=c++17 -fsyntax-only -I competitive_transpiler/runtime "$f" 2>error.log; then
+            if ! g++ -std=c++17 -Werror=narrowing -fsyntax-only -I competitive_transpiler/runtime "$f" 2>error.log; then
               echo "== $f"
               head -20 error.log
               fail=1

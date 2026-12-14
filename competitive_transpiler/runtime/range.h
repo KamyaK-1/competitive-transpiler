@@ -202,12 +202,18 @@ inline Range SliceRangeValue(const Range& r, const std::optional<Int>& lower,
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
   const Int count = s.length;
   if (!count.fits_i64()) Fatal("OverflowError", "range is too long");
-  const int64_t n = IdxOf(count);
+  return Range{s.first, s.stop, s.step, IdxOf(count)};
 #else
-  const Int count = s.length;
-  const int64_t n = count;
+  // Slicing cannot increase r.n, but the exclusive stop and stride can grow.
+  const auto narrow = [](__int128 value) -> Int {
+#ifndef COMPETITIVE_TRANSPILER_INT_WRAP
+    if (value < INT64_MIN || value > INT64_MAX) IntOverflow();
 #endif
-  return Range{s.first, s.stop, s.step, n};
+    return static_cast<Int>(value);
+  };
+  return Range{narrow(s.first), narrow(s.stop), narrow(s.step),
+               static_cast<int64_t>(s.length)};
+#endif
 }
 
 inline bool RangeContains(const Range& r, const Int& x) {

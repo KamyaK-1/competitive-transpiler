@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: Run all non-pending Features on both Windows compilers
+        description: Run all non-pending Features on Windows GCC and Linux Clang
         type: boolean
         default: false
   push:
@@ -31,6 +31,28 @@ jobs:
           name: lp64
           path: build/lp64/
           retention-days: 1
+  clang:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.full && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]' || '[1,2,3]') }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Build and run generated submissions with Clang
+        run: |
+          clang++ --version
+          uv run --python 3.12 python tests/run_portability.py clang --shard ${{ matrix.shard }} --shards ${{ inputs.full && 16 || 3 }} ${{ inputs.full && '--full' || '' }}
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: portability-clang-${{ matrix.shard }}
+          path: |
+            build/portability/clang/
+            !build/portability/**/*.exe
+          retention-days: 7
   windows:
     needs: lp64
     runs-on: windows-2022
