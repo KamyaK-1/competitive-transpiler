@@ -39,7 +39,11 @@ using File = std::shared_ptr<FileObj>;
 
 // open(path, mode): mode is one of r, w, a, x, optionally followed by t.
 inline File OpenFile(const Str& path, const Str& mode) {
+#ifdef _WIN32
+  int flags = _O_NOINHERIT | _O_TEXT;
+#else
   int flags = O_CLOEXEC;
+#endif
   auto file = std::make_shared<FileObj>();
   switch (mode.empty() ? '?' : mode[0]) {
     case 'r':

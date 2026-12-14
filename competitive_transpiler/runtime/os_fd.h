@@ -7,6 +7,9 @@
 #include "exceptions.h"
 #include "bytes.h"
 #include "memoryview.h"
+#ifdef _WIN32
+#include <io.h>
+#endif
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
@@ -67,12 +70,34 @@ inline int FdArg(Idx fd) {
   return static_cast<int>(fd);
 }
 
+#ifdef _WIN32
+// Raw descriptor operations must not translate CRLF or treat Ctrl-Z as EOF.
+// Restore the original mode for text streams sharing this descriptor.
+class BinaryFdScope {
+ public:
+  explicit BinaryFdScope(int fd) : fd_(fd), mode_(::_setmode(fd, _O_BINARY)) {
+    if (mode_ == -1) RaiseOSError(errno);
+  }
+  ~BinaryFdScope() { ::_setmode(fd_, mode_); }
+  BinaryFdScope(const BinaryFdScope&) = delete;
+  BinaryFdScope& operator=(const BinaryFdScope&) = delete;
+
+ private:
+  int fd_;
+  int mode_;
+};
+#endif
+
 // os.read(fd, n): at most n bytes (fewer at the end of a file, or when a pipe
 // has less data).
 inline Bytes OsRead(Idx fd, Idx n) {
   const int f = FdArg(fd);
   if (n < 0)
     RaiseOSError(EINVAL);  // CPython: OSError [Errno 22] Invalid argument
+#ifdef _WIN32
+  BinaryFdScope binary(f);
+  n = std::min<Idx>(n, INT_MAX);
+#endif
   std::unique_ptr<char[]> buffer(
       new (std::nothrow) char[static_cast<size_t>(n) +
                               1]);  // not cleared, like malloc
@@ -90,12 +115,17 @@ inline Bytes OsRead(Idx fd, Idx n) {
 // all of them).
 inline int64_t OsWriteBuffer(Idx fd, const char* data, size_t size) {
   const int f = FdArg(fd);
+#ifdef _WIN32
+  BinaryFdScope binary(f);
+  size = std::min<size_t>(size, INT_MAX);
+#else
   static const bool ignore_sigpipe = [] {  // CPython ignores SIGPIPE, so that a
                                            // closed pipe is a BrokenPipeError
     std::signal(SIGPIPE, SIG_IGN);
     return true;
   }();
   (void)ignore_sigpipe;
+#endif
   ssize_t w;
   do {
     w = ::write(f, data, size);
@@ -130,7 +160,11 @@ inline void OsClose(Idx fd) {
 // os.pipe(): (read end, write end)
 inline std::tuple<int64_t, int64_t> OsPipe() {
   int fds[2];
+#ifdef _WIN32
+  if (::_pipe(fds, 65536, _O_BINARY | _O_NOINHERIT) < 0) RaiseOSError(errno);
+#else
   if (::pipe(fds) < 0) RaiseOSError(errno);
+#endif
   return {fds[0], fds[1]};
 }
 

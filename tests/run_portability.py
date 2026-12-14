@@ -8,6 +8,7 @@ import traceback
 from pathlib import Path
 
 from competitive_transpiler.compiler import compile_source
+from competitive_transpiler.runtime_lib import modules
 
 
 FEATURES = Path(__file__).parent / "features"
@@ -47,6 +48,34 @@ def check_toolchain(profile):
         if subprocess.check_output([str(src.with_suffix(".exe"))], timeout=10) != b"ok":
             raise RuntimeError("Compiler smoke test failed")
         print("Toolchain OK", flush=True)
+
+
+def check_headers(profile):
+    # Include from the repository root: adding runtime/ to the system search
+    # path would shadow the MinGW CRT's <io.h> with the runtime's own io.h.
+    source = "".join(
+        f'#include "competitive_transpiler/runtime/{module.name}.h"\n'
+        for module in modules() if module.name not in {"bigint", "int_promote"}
+    )
+    flags, _ = PROFILES[profile]
+    ok = True
+    for mode, defines in [("wrap", []), ("promote", ["-DCOMPETITIVE_TRANSPILER_INT_PROMOTE"])]:
+        log = Path("build/portability", profile, f"headers-{mode}.log")
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("wb") as output:
+            result = subprocess.run(
+                ["g++", *flags, *defines, "-fsyntax-only", "-x", "c++", "-"],
+                input=source.encode(), stderr=output, timeout=180,
+            )
+        if result.returncode:
+            ok = False
+            print(f"FAIL headers ({mode})")
+            for line in log.read_text(errors="replace").splitlines():
+                if "error:" in line:
+                    print(line)
+        else:
+            print(f"PASS headers ({mode})")
+    return ok
 
 
 def run_case(profile, case, mode, compact):
@@ -92,9 +121,10 @@ def main():
     parser.add_argument("profile", choices=PROFILES)
     args = parser.parse_args()
     check_toolchain(args.profile)
+    headers_ok = check_headers(args.profile)
     passed = sum(run_case(args.profile, *case) for case in CASES)
     print(f"{args.profile}: {passed}/{len(CASES)} passed")
-    return int(passed != len(CASES))
+    return int(not headers_ok or passed != len(CASES))
 
 
 if __name__ == "__main__":
