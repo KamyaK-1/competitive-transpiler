@@ -1,5 +1,6 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/factorization_of_polynomials
 import random
+random.seed(0)
 import sys
 
 data = sys.stdin.read().split()

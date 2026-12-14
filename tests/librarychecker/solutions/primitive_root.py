@@ -6,6 +6,7 @@ input = sys.stdin.readline
 
 
 import random
+random.seed(0)
 from math import gcd
 
 q = int(input())

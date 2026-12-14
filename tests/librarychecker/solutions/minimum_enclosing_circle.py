@@ -1,5 +1,6 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/minimum_enclosing_circle
 import random
+random.seed(0)
 import sys
 
 input = sys.stdin.readline

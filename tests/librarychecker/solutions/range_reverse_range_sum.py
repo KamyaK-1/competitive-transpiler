@@ -4,6 +4,7 @@ import sys
 input = sys.stdin.readline
 
 import random
+random.seed(0)
 
 n, q = map(int, input().split())
 a = list(map(int, input().split()))

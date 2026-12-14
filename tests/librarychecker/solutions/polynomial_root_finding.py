@@ -1,5 +1,6 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/polynomial_root_finding
 import random
+random.seed(0)
 import sys
 
 input = sys.stdin.readline

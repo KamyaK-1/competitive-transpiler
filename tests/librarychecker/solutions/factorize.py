@@ -2,6 +2,7 @@
 # 変換のオプション: --int-overflow=promote
 import math
 import random
+random.seed(0)
 
 
 def is_prime(n):

@@ -4,6 +4,7 @@ import sys
 input = sys.stdin.readline
 
 import random
+random.seed(0)
 import sys
 
 MOD = 998244353
