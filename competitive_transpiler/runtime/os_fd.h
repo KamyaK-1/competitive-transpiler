@@ -177,7 +177,35 @@ inline std::tuple<int64_t, int64_t> OsPipe() {
 
 // os.remove(path), os.unlink(path)
 inline void OsRemove(const Str& path) {
+#ifdef _WIN32
+  if (DeleteFileA(path.c_str())) return;
+  DWORD code = GetLastError();
+  char buffer[1024];
+  DWORD size =
+      FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                     nullptr, code, 0, buffer, sizeof buffer, nullptr);
+  while (size && (buffer[size - 1] == '\r' || buffer[size - 1] == '\n' ||
+                  buffer[size - 1] == '.'))
+    --size;
+  const bool missing =
+      code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND;
+  const bool denied =
+      code == ERROR_ACCESS_DENIED || code == ERROR_SHARING_VIOLATION;
+  const char* type = missing  ? "FileNotFoundError"
+                     : denied ? "PermissionError"
+                              : "OSError";
+  const Str message(buffer, size);
+  PyException e(type, {PolyValue(static_cast<int64_t>(missing  ? ENOENT
+                                                      : denied ? EACCES
+                                                               : EINVAL)),
+                       PolyValue(message)});
+  e.text =
+      "[WinError " + std::to_string(code) + "] " + message + ": " + Repr(path);
+  e.has_text = true;
+  throw e;
+#else
   if (::unlink(path.c_str()) < 0) RaiseOSError(errno, &path);
+#endif
 }
 
 // os.getcwd()
@@ -202,6 +230,34 @@ inline int64_t PathGetsize(const Str& path) {
 // os.path.join(a, *paths): an absolute part replaces what came before it; a
 // separator is added only when it is missing.
 inline void PathJoinPart(Str& result, const Str& part) {
+#ifdef _WIN32
+  auto separator = [](char ch) { return ch == '/' || ch == '\\'; };
+  auto drive = [](const Str& s) -> size_t {
+    if (s.size() > 1 && s[1] == ':') return 2;
+    if (s.size() < 2 || s.find_first_not_of("/\\") < 2) return 0;
+    size_t server = s.find_first_of("/\\", 2);
+    if (server == Str::npos) return s.size();
+    size_t share = s.find_first_of("/\\", server + 1);
+    return share == Str::npos ? s.size() : share;
+  };
+  size_t old_drive = drive(result), new_drive = drive(part);
+  if (new_drive < part.size() && separator(part[new_drive])) {
+    result = new_drive ? part : result.substr(0, old_drive) + part;
+    return;
+  }
+  if (new_drive) {
+    if (old_drive != new_drive ||
+        _strnicmp(result.c_str(), part.c_str(), new_drive) != 0) {
+      result = part;
+      return;
+    }
+    result.replace(0, old_drive, part, 0, new_drive);
+  }
+  if (!result.empty() && !separator(result.back()) &&
+      (result.size() > old_drive || (old_drive > 2 && part.size() > new_drive)))
+    result += '\\';
+  result.append(part, new_drive, Str::npos);
+#else
   if (!part.empty() && part[0] == '/') {
     result = part;
   } else if (result.empty() || result.back() == '/') {
@@ -210,6 +266,7 @@ inline void PathJoinPart(Str& result, const Str& part) {
     result += '/';
     result += part;
   }
+#endif
 }
 
 template <typename... Parts>

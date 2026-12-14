@@ -73,7 +73,14 @@ inline Dict<Str, Str> Environ() {
     const Str entry(*p);
     const size_t eq = entry.find('=');
     if (eq == Str::npos || eq == 0) continue;
-    SetItem(result, entry.substr(0, eq), entry.substr(eq + 1));
+    Str key = entry.substr(0, eq);
+#ifdef _WIN32
+    // CPython exposes environment variable names in uppercase on Windows.
+    for (char& ch : key) {
+      if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
+    }
+#endif
+    SetItem(result, key, entry.substr(eq + 1));
   }
   return result;
 }

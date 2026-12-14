@@ -776,6 +776,10 @@ class ClassCodegen:
                 out.append(f"inline bool operator<({sp} a, {sp} b) {{ return {self.mcall(lt, ['a', 'b'])}; }}")
             elif ok(gt):
                 out.append(f"inline bool operator<({sp} a, {sp} b) {{ return {self.mcall(gt, ['b', 'a'])}; }}")
+            if ok(gt):
+                out.append(f"inline bool operator>({sp} a, {sp} b) {{ return {self.mcall(gt, ['a', 'b'])}; }}")
+            elif ok(lt):
+                out.append(f"inline bool operator>({sp} a, {sp} b) {{ return b < a; }}")
             del self_t
         return out
 

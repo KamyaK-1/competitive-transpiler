@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v10.4.0
-      - name: Generate CPython references that require 64-bit C long
+      - name: Generate CPython references for Linux-specific inputs
         run: uv run --python 3.12 python tests/run_portability.py lp64
       - uses: actions/upload-artifact@v6
         with:

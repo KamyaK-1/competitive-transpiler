@@ -40,7 +40,9 @@ using File = std::shared_ptr<FileObj>;
 // open(path, mode): mode is one of r, w, a, x, optionally followed by t.
 inline File OpenFile(const Str& path, const Str& mode) {
 #ifdef _WIN32
-  int flags = _O_NOINHERIT | _O_TEXT;
+  // FileForRead handles universal newlines itself. Do not translate twice.
+  int flags =
+      _O_NOINHERIT | (mode == "r" || mode == "rt" ? _O_BINARY : _O_TEXT);
 #else
   int flags = O_CLOEXEC;
 #endif

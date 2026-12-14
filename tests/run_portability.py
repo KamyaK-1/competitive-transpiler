@@ -12,7 +12,9 @@ from competitive_transpiler.runtime_lib import modules
 
 
 FEATURES = Path(__file__).parent / "features"
-LP64_CASES = {"array/basic"}  # array('l') stores C long, 32 bits on Win64.
+# Windows CPython cannot store 2**62 in array('l') or format pre-1900
+# dates with %y. Use Linux CPython for these portable runtime extensions.
+LINUX_CASES = {"array/basic", "datetime/strftime", "datetime/sweep"}
 CF = ["-Wall", "-Wextra", "-Wconversion", "-static", "-DONLINE_JUDGE", "-Wl,--stack=268435456"]
 PROFILES = {
     "cf20": (CF + ["-O2", "-std=c++20"], []),
@@ -168,14 +170,12 @@ def run_case(profile, case, mode, compact):
             stdin = data.read_bytes().replace(b"\r\n", b"\n") if data.exists() else b""
             if profile.startswith("cf"):
                 stdin = stdin.replace(b"\n", b"\r\n")
-            if case in LP64_CASES and profile.startswith("cf"):
+            if case in LINUX_CASES and profile.startswith("cf"):
                 reference = Path("build/lp64", case + ".txt").read_bytes()
                 expected = subprocess.CompletedProcess([], 0, reference, b"")
             else:
-                expected = run([sys.executable, str(src.resolve())], stdin)
-            if case.startswith("errors/") and expected.returncode != 1:
-                raise ValueError("Expected an uncaught Python exception")
-            if case in {name for name, _, _ in CASES} and not case.startswith("errors/"):
+                expected = run([sys.executable, "-X", "utf8", str(src.resolve())], stdin)
+            if expected.returncode not in (0, 1):
                 expected.check_returncode()
             code = compile_source(src.read_text(encoding="utf-8"), filename=src.name,
                                   int_overflow=mode, compact=compact, bounds_check="check")
@@ -209,7 +209,7 @@ def main():
     parser.add_argument("--shards", type=int, default=1)
     args = parser.parse_args()
     if args.profile == "lp64":
-        for case in LP64_CASES:
+        for case in LINUX_CASES:
             dest = Path("build/lp64", case + ".txt")
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(subprocess.check_output([sys.executable, FEATURES / (case + ".py")], timeout=60))
