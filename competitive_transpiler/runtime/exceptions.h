@@ -8,6 +8,7 @@
 #ifndef COMPETITIVE_TRANSPILER_RUNTIME_EXCEPTIONS_H_
 #define COMPETITIVE_TRANSPILER_RUNTIME_EXCEPTIONS_H_
 #include "prelude.h"
+#include "numbers.h"
 #include "to_str.h"
 #include "iter_helpers.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
@@ -158,7 +159,7 @@ struct PyException {
 inline double MathPow(double x, double y) {
   if (x == 0.0 && y < 0) DomainError();
   if (x < 0 && std::isfinite(y) && y != std::floor(y)) DomainError();
-  return std::pow(x, y);
+  return RealPow(x, y);
 }
 
 template <typename K>
