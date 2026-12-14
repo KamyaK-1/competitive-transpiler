@@ -141,6 +141,13 @@ def check_headers(profile):
     return ok
 
 
+def feature_cases():
+    from run_tests import compact_of, int_overflow_of, is_pending, rel_name
+
+    return [(rel_name(path), int_overflow_of(path), compact_of(path))
+            for path in sorted(FEATURES.rglob("*.py")) if not is_pending(path)]
+
+
 def run_case(profile, case, mode, compact):
     src = (FEATURES / case).with_suffix(".py")
     directory = Path("build/portability", profile, case).resolve()
@@ -166,23 +173,22 @@ def run_case(profile, case, mode, compact):
                 expected = subprocess.CompletedProcess([], 0, reference, b"")
             else:
                 expected = run([sys.executable, str(src.resolve())], stdin)
-            if case.startswith("errors/"):
-                if expected.returncode != 1:
-                    raise ValueError("Expected an uncaught Python exception")
-            else:
+            if case.startswith("errors/") and expected.returncode != 1:
+                raise ValueError("Expected an uncaught Python exception")
+            if case in {name for name, _, _ in CASES} and not case.startswith("errors/"):
                 expected.check_returncode()
             code = compile_source(src.read_text(encoding="utf-8"), filename=src.name,
                                   int_overflow=mode, compact=compact, bounds_check="check")
             cpp.write_text(code, encoding="utf-8", newline="\n")
             run(build_command(profile), timeout=180, compiling=True)
             actual = run([str(exe)], stdin)
+            (directory / "expected.txt").write_bytes(expected.stdout)
+            (directory / "actual.txt").write_bytes(actual.stdout)
             if actual.returncode != expected.returncode:
                 raise ValueError(f"Exit code {actual.returncode}, expected {expected.returncode}")
             if expected.returncode and actual.stderr.splitlines()[-1:] != expected.stderr.splitlines()[-1:]:
                 raise ValueError("Exception differs from CPython")
             if actual.stdout.replace(b"\r\n", b"\n") != expected.stdout.replace(b"\r\n", b"\n"):
-                (directory / "expected.txt").write_bytes(expected.stdout)
-                (directory / "actual.txt").write_bytes(actual.stdout)
                 raise ValueError("Output differs from CPython")
         except Exception as error:
             traceback.print_exc(file=log)
@@ -199,6 +205,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=[*PROFILES, "lp64"])
     parser.add_argument("--shard", type=int, default=1)
+    parser.add_argument("--full", action="store_true", help="Run all non-pending Features")
     parser.add_argument("--shards", type=int, default=1)
     args = parser.parse_args()
     if args.profile == "lp64":
@@ -207,9 +214,10 @@ def main():
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(subprocess.check_output([sys.executable, FEATURES / (case + ".py")], timeout=60))
         return 0
-    if not 1 <= args.shard <= args.shards <= len(CASES):
+    suite = feature_cases() if args.full else CASES
+    if not 1 <= args.shard <= args.shards <= len(suite):
         parser.error("Expected 1 <= shard <= shards <= number of cases")
-    cases = CASES[args.shard - 1::args.shards]
+    cases = suite[args.shard - 1::args.shards]
     check_toolchain(args.profile)
     headers_ok = args.shard != 1 or check_headers(args.profile)
     passed = sum(run_case(args.profile, *case) for case in cases)
