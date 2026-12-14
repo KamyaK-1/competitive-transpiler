@@ -49,9 +49,11 @@
 #include <immintrin.h>  // The big-integer NTT uses AVX2 (bigint)
 #endif
 #endif
-#include <sys/mman.h>
 #include <sys/stat.h>
+#ifndef _WIN32
+#include <sys/mman.h>
 #include <ucontext.h>
+#endif
 
 namespace pyrt {
 
