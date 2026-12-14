@@ -175,8 +175,8 @@ def run_case(profile, case, mode, compact):
                 expected = subprocess.CompletedProcess([], 0, reference, b"")
             else:
                 expected = run([sys.executable, "-X", "utf8", str(src.resolve())], stdin)
-            if expected.returncode not in (0, 1):
-                expected.check_returncode()
+            # Explicit sys.exit(n) is part of the Features contract. Compare
+            # the exact status below, including nonzero user exit codes.
             code = compile_source(src.read_text(encoding="utf-8"), filename=src.name,
                                   int_overflow=mode, compact=compact, bounds_check="check")
             cpp.write_text(code, encoding="utf-8", newline="\n")
