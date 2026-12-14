@@ -55,7 +55,12 @@ jobs:
           ff11360595c4856faf077830ed67f90bd2040821840e60aba71146e0de9099f5  mingw-w64-x86_64-gcc-14.2.0-3-any.pkg.tar.zst
           818f61e007f66a856e5d3d25037c02d30f0a66e569b12863c272de4c7f3e66e5  mingw-w64-x86_64-gcc-libs-14.2.0-3-any.pkg.tar.zst
           CHECKSUMS
-          pacman -U --noconfirm mingw-w64-x86_64-gcc*-14.2.0-3-any.pkg.tar.zst
+          # GCC 16 split gcc-libs into packages that conflict with the GCC 14 bundle.
+          # Install the tools first, then overlay both matching GCC 14 archives.
+          pacman -S --needed --noconfirm mingw-w64-x86_64-{binutils,crt,headers,isl,gmp,mpfr,mpc,windows-default-manifest,winpthreads,zlib,zstd}
+          for pkg in gcc gcc-libs; do
+            bsdtar -xf "mingw-w64-x86_64-$pkg-14.2.0-3-any.pkg.tar.zst" -C / mingw64
+          done
           cygpath -w /mingw64/bin >> "$GITHUB_PATH"
       - name: Check compiler and run generated programs
         run: |
