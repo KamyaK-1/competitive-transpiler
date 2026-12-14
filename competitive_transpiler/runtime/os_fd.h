@@ -148,8 +148,15 @@ inline int64_t OsWrite(Idx fd, const MemoryView& view) {
 
 inline StatResult OsFstat(Idx fd) {
   const int f = FdArg(fd);
+#ifdef _WIN32
+  struct _stat64 st;
+  if (::_fstat64(f, &st) < 0) RaiseOSError(errno);
+  // The CRT reports bytes waiting in a pipe; CPython reports no file size.
+  if ((st.st_mode & _S_IFMT) == _S_IFIFO) return StatResult{0};
+#else
   struct stat st;
   if (::fstat(f, &st) < 0) RaiseOSError(errno);
+#endif
   return StatResult{static_cast<int64_t>(st.st_size)};
 }
 
@@ -182,8 +189,13 @@ inline Str OsGetcwd() {
 
 // os.path.getsize(path)
 inline int64_t PathGetsize(const Str& path) {
+#ifdef _WIN32
+  struct _stat64 st;
+  if (::_stat64(path.c_str(), &st) < 0) RaiseOSError(errno, &path);
+#else
   struct stat st;
   if (::stat(path.c_str(), &st) < 0) RaiseOSError(errno, &path);
+#endif
   return static_cast<int64_t>(st.st_size);
 }
 
