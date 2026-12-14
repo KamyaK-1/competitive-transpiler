@@ -20,6 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        profile: [cf20, cf23]
+        shard: [1, 2, 3]
         include:
           - profile: cf20
             gcc: 11.2.0
@@ -67,11 +69,13 @@ jobs:
           g++ -v
           if ((g++ -dumpfullversion) -ne '${{ matrix.gcc }}') { throw 'Unexpected GCC version' }
           if ((g++ -dumpmachine) -ne 'x86_64-w64-mingw32') { throw 'Unexpected GCC target' }
-          uv run --python 3.12 python tests/run_portability.py ${{ matrix.profile }}
+          uv run --python 3.12 python tests/run_portability.py ${{ matrix.profile }} --shard ${{ matrix.shard }} --shards 3
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: portability-${{ matrix.profile }}
-          path: build/portability/${{ matrix.profile }}/
+          name: portability-${{ matrix.profile }}-${{ matrix.shard }}
+          path: |
+            build/portability/${{ matrix.profile }}/
+            !build/portability/**/*.exe
           if-no-files-found: ignore
           retention-days: 7

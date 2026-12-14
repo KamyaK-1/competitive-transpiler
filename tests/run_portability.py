@@ -31,6 +31,68 @@ CASES = [
     ("io/fastio_boilerplate", "wrap", True),
     ("os/fd_stdin", "promote", False),
     ("os/portable_descriptors", "wrap", False),
+    ("alias/dict_alias", "wrap", True),
+    ("annotations/fills_empty", "check", False),
+    ("array/basic", "wrap", False),
+    ("array/bytearray_basic", "promote", True),
+    ("bigint/bigint_powmod", "promote", False),
+    ("bigint/bigint_bits", "promote", True),
+    ("bigint/bigint_convert", "promote", False),
+    ("builtins/abs_round_misc", "wrap", False),
+    ("bytes/int_bytes_promote", "promote", True),
+    ("bytes/stdin_buffer", "wrap", False),
+    ("bytes/stdin_readlines", "check", True),
+    ("classes/basic", "wrap", True),
+    ("collections/counter_ops", "promote", False),
+    ("compact/basic", "wrap", True),
+    ("compare/containers_eq", "check", False),
+    ("comps/generator_in_calls", "wrap", True),
+    ("control/break_continue_nested", "promote", False),
+    ("datetime/datetime_basic", "wrap", True),
+    ("datetime/format_and_misc", "check", False),
+    ("decimal/context_quantize", "promote", True),
+    ("dict/int_key_float_lookup", "wrap", False),
+    ("dicts/counting_patterns", "promote", True),
+    ("errors/index_list_get", "check", False),
+    ("errors/zero_int_floordiv", "promote", True),
+    ("eval_order/binop_operands", "wrap", True),
+    ("exceptions/generator_exceptions", "wrap", False),
+    ("exceptions/custom_classes", "check", True),
+    ("floats/repr_grid", "wrap", False),
+    ("floats/methods", "promote", True),
+    ("format/float_spec", "wrap", False),
+    ("format/int_spec", "promote", True),
+    ("fractions/aggregate", "promote", True),
+    ("functools/lru_cache_nested", "wrap", False),
+    ("imports/bisect_basic", "wrap", True),
+    ("infer/container_passing", "check", False),
+    ("io/bytesio_stdin_idiom", "wrap", True),
+    ("iter/adapter_state", "promote", False),
+    ("itertools/combinations", "wrap", True),
+    ("lambdas/map_filter", "check", False),
+    ("lists/append_extend_insert", "wrap", True),
+    ("lit/float_special", "wrap", False),
+    ("logic/bool_truth", "promote", True),
+    ("match/basic", "check", False),
+    ("math/modf_fsum_erfc", "wrap", True),
+    ("math/dist_hypot", "promote", False),
+    ("optional/dict_get_none", "wrap", True),
+    ("perf/recursion_depth", "check", False),
+    ("poly/hash_keys", "promote", False),
+    ("pprint/nesting", "wrap", True),
+    ("queue/bfs", "check", False),
+    ("random/getrandbits", "wrap", True),
+    ("random/sample_choices", "promote", False),
+    ("re/syntax_sweep", "wrap", True),
+    ("scope/comprehension_scope", "wrap", False),
+    ("sets/comparison", "promote", True),
+    ("splitting/branch_same_type", "check", False),
+    ("strings/slice_grid", "wrap", True),
+    ("tuples/as_keys", "promote", False),
+    ("typecheck/type_is", "wrap", True),
+    ("typical/bfs", "check", False),
+    ("union/library_values", "wrap", True),
+    ("walrus/basic", "promote", False),
 ]
 
 
@@ -85,10 +147,13 @@ def run_case(profile, case, mode, compact):
     cpp = directory / "solution.cpp"
     exe = directory / "solution.exe"
     with (directory / "run.log").open("w", encoding="utf-8") as log:
-        def run(args, data=b"", timeout=60):
+        def run(args, data=b"", timeout=60, *, compiling=False):
             print(*args, file=log, flush=True)
-            return subprocess.run(args, cwd=directory, input=data, stdout=subprocess.PIPE,
-                                  stderr=log, timeout=timeout, check=True).stdout
+            result = subprocess.run(args, cwd=directory, input=data, capture_output=True, timeout=timeout)
+            print(result.stderr.decode(errors="replace"), file=log, flush=True)
+            if compiling:
+                result.check_returncode()
+            return result
 
         try:
             data = src.with_suffix(".in")
@@ -96,14 +161,23 @@ def run_case(profile, case, mode, compact):
             if profile.startswith("cf"):
                 stdin = stdin.replace(b"\n", b"\r\n")
             expected = run([sys.executable, str(src.resolve())], stdin)
+            if case.startswith("errors/"):
+                if expected.returncode != 1:
+                    raise ValueError("Expected an uncaught Python exception")
+            else:
+                expected.check_returncode()
             code = compile_source(src.read_text(encoding="utf-8"), filename=src.name,
                                   int_overflow=mode, compact=compact)
             cpp.write_text(code, encoding="utf-8", newline="\n")
-            run(build_command(profile), timeout=180)
+            run(build_command(profile), timeout=180, compiling=True)
             actual = run([str(exe)], stdin)
-            if actual.replace(b"\r\n", b"\n") != expected.replace(b"\r\n", b"\n"):
-                (directory / "expected.txt").write_bytes(expected)
-                (directory / "actual.txt").write_bytes(actual)
+            if actual.returncode != expected.returncode:
+                raise ValueError(f"Exit code {actual.returncode}, expected {expected.returncode}")
+            if expected.returncode and actual.stderr.splitlines()[-1:] != expected.stderr.splitlines()[-1:]:
+                raise ValueError("Exception differs from CPython")
+            if actual.stdout.replace(b"\r\n", b"\n") != expected.stdout.replace(b"\r\n", b"\n"):
+                (directory / "expected.txt").write_bytes(expected.stdout)
+                (directory / "actual.txt").write_bytes(actual.stdout)
                 raise ValueError("Output differs from CPython")
         except Exception as error:
             traceback.print_exc(file=log)
@@ -119,12 +193,17 @@ def run_case(profile, case, mode, compact):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=PROFILES)
+    parser.add_argument("--shard", type=int, default=1)
+    parser.add_argument("--shards", type=int, default=1)
     args = parser.parse_args()
+    if not 1 <= args.shard <= args.shards <= len(CASES):
+        parser.error("Expected 1 <= shard <= shards <= number of cases")
+    cases = CASES[args.shard - 1::args.shards]
     check_toolchain(args.profile)
-    headers_ok = check_headers(args.profile)
-    passed = sum(run_case(args.profile, *case) for case in CASES)
-    print(f"{args.profile}: {passed}/{len(CASES)} passed")
-    return int(not headers_ok or passed != len(CASES))
+    headers_ok = args.shard != 1 or check_headers(args.profile)
+    passed = sum(run_case(args.profile, *case) for case in cases)
+    print(f"{args.profile}: {passed}/{len(cases)} passed")
+    return int(not headers_ok or passed != len(cases))
 
 
 if __name__ == "__main__":
