@@ -25,6 +25,11 @@ CASES = [
     ("generators/yield_from", "check", True),
     ("re/basic", "wrap", False),
     ("bigint/bigint_large", "promote", True),
+    ("arith/int_limits", "check", True),
+    ("io/open_fd", "wrap", False),
+    ("io/fastio_boilerplate", "wrap", True),
+    ("os/fd_stdin", "promote", False),
+    ("os/portable_descriptors", "wrap", False),
 ]
 
 
