@@ -1,9 +1,10 @@
 // ---------------------------------------------------------------------------
 // Generators: a generator function runs as a coroutine on its own stack
-// (ucontext), so it is resumed lazily, one yield at a time, like in CPython.
+// so it is resumed lazily, one yield at a time, like in CPython.
 #ifndef COMPETITIVE_TRANSPILER_RUNTIME_GENERATOR_H_
 #define COMPETITIVE_TRANSPILER_RUNTIME_GENERATOR_H_
 #include "prelude.h"
+#include "win_fiber.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
@@ -11,6 +12,13 @@
 
 namespace pyrt {
 
+#ifdef _WIN32
+class Coroutine : public WinFiber {
+ public:
+  explicit Coroutine(std::function<void()> body)
+      : WinFiber(std::move(body), 1 << 20) {}
+};
+#else
 class Coroutine {
  public:
   explicit Coroutine(std::function<void()> body) : body_(std::move(body)) {}
@@ -96,6 +104,7 @@ class Coroutine {
   bool finished_ = false;
   std::exception_ptr raised_;
 };
+#endif
 
 }  // namespace pyrt
 

@@ -12,6 +12,7 @@
 #include "prelude.h"
 #include "exceptions.h"
 #include "vtuple.h"
+#include "win_fiber.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
@@ -1097,8 +1098,12 @@ inline bool ReExecOn(const ReCompiled& c, const std::string& s, int64_t pos,
   return false;
 }
 
-// Runs fn on a big stack (ucontext, like RunWithLargeStack); an exception
-// thrown by fn is rethrown here.
+// Retry on a larger stack, propagating exceptions to the caller.
+#ifdef _WIN32
+inline void ReRunOnBigStack(const std::function<void()>& fn) {
+  WinFiber(fn, kReBigStackBytes).Resume();
+}
+#else
 struct ReBigTask {
   const std::function<void()>* fn = nullptr;
   std::exception_ptr raised;
@@ -1136,6 +1141,7 @@ inline void ReRunOnBigStack(const std::function<void()>& fn) {
   re_big_task = saved;
   if (task.raised) std::rethrow_exception(task.raised);
 }
+#endif
 
 inline bool ReExec(const ReCompiled& c, const std::string& s, int64_t pos,
                    int64_t endpos, int mode, bool must_advance,
