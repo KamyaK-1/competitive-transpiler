@@ -100,25 +100,6 @@ struct Identity {
   using Type = T;
 };
 
-// A float used as a key of an integer-keyed dict/set matches only when it is
-// integral and in range (2.0 matches 2; 2.5 matches nothing), as in CPython.
-template <typename K>
-bool IntegralFloatKey(double key, K& out) {
-  if (!std::isfinite(key) || std::floor(key) != key) return false;
-  if constexpr (std::is_integral_v<K>) {
-    if (key < static_cast<double>(std::numeric_limits<K>::lowest()) ||
-        key > static_cast<double>(std::numeric_limits<K>::max()))
-      return false;
-    out = static_cast<K>(key);
-  } else {
-    if (key < static_cast<double>(std::numeric_limits<int64_t>::min()) ||
-        key > static_cast<double>(std::numeric_limits<int64_t>::max()))
-      return false;
-    out = K(static_cast<int64_t>(key));
-  }
-  return true;
-}
-
 template <typename C>
 bool Same(const C& a, const C& b) {
   return a.Id() == b.Id();

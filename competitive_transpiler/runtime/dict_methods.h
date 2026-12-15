@@ -24,9 +24,7 @@ V Get(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
   return entry == nullptr ? fallback : entry->second;
 }
 
-template <typename K, typename V,
-          typename =
-              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+template <typename K, typename V, typename = std::enable_if_t<IsInt<K>>>
 V Get(const Dict<K, V>& dict, double key,
       const typename Identity<V>::Type& fallback) {
   K converted;
@@ -40,9 +38,7 @@ V SetDefault(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
   return dict.Upsert(key, value);
 }
 
-template <typename K, typename V,
-          typename =
-              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+template <typename K, typename V, typename = std::enable_if_t<IsInt<K>>>
 V SetDefault(const Dict<K, V>& dict, double key,
              const typename Identity<V>::Type& value) {
   K converted;
@@ -60,9 +56,7 @@ V DictPop(const Dict<K, V>& dict, const typename Identity<K>::Type& key) {
   return value;
 }
 
-template <typename K, typename V,
-          typename =
-              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+template <typename K, typename V, typename = std::enable_if_t<IsInt<K>>>
 V DictPop(const Dict<K, V>& dict, double key) {
   K converted;
   if (!IntegralFloatKey(key, converted)) RaiseKeyError(key);
@@ -79,9 +73,7 @@ V DictPop(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
   return value;
 }
 
-template <typename K, typename V,
-          typename =
-              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+template <typename K, typename V, typename = std::enable_if_t<IsInt<K>>>
 V DictPop(const Dict<K, V>& dict, double key,
           const typename Identity<V>::Type& fallback) {
   K converted;
@@ -101,8 +93,7 @@ T PopOpt(const Dict<K, V>& dict, const typename Identity<K>::Type& key) {
 }
 
 template <typename T, typename K, typename V,
-          typename =
-              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+          typename = std::enable_if_t<IsInt<K>>>
 T PopOpt(const Dict<K, V>& dict, double key) {
   K converted;
   return IntegralFloatKey(key, converted) ? PopOpt<T>(dict, converted) : T();

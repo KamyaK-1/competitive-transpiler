@@ -27,15 +27,13 @@ void SetRemove(const Set<T>& set, const typename Identity<T>::Type& value) {
   if (!set.Erase(value)) RaiseKeyError(value);
 }
 
-template <typename T, typename = std::enable_if_t<std::is_integral_v<T> ||
-                                                  std::is_same_v<T, Int>>>
+template <typename T, typename = std::enable_if_t<IsInt<T>>>
 void Discard(const Set<T>& set, double value) {
   T converted;
   if (IntegralFloatKey(value, converted)) Discard(set, converted);
 }
 
-template <typename T, typename = std::enable_if_t<std::is_integral_v<T> ||
-                                                  std::is_same_v<T, Int>>>
+template <typename T, typename = std::enable_if_t<IsInt<T>>>
 void SetRemove(const Set<T>& set, double value) {
   T converted;
   if (!IntegralFloatKey(value, converted)) RaiseKeyError(value);
@@ -197,8 +195,7 @@ bool In(const typename Identity<T>::Type& value, const FrozenSet<T>& set) {
   return set.Contains(value);
 }
 
-template <typename T, typename = std::enable_if_t<std::is_integral_v<T> ||
-                                                  std::is_same_v<T, Int>>>
+template <typename T, typename = std::enable_if_t<IsInt<T>>>
 bool In(double value, const FrozenSet<T>& set) {
   T converted;
   return IntegralFloatKey(value, converted) && set.Contains(converted);
