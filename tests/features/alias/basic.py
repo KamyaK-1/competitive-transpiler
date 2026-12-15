@@ -1,4 +1,4 @@
-# list は参照。代入や関数への受け渡しで同じ実体を共有し、+ は新しい list を作る
+# Lists are references: assignment and passing share the same object, while + creates a new list.
 def add_one(xs):
     xs.append(1)
 
