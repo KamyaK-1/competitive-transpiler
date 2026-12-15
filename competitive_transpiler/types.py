@@ -52,7 +52,11 @@ class TQueue(Type):
     kind: str = "fifo"
 
     def __str__(self) -> str:
-        return {"fifo": "queue.Queue", "lifo": "queue.LifoQueue", "priority": "queue.PriorityQueue"}[self.kind] + f"[{self.elem}]"
+        return {
+            "fifo": "queue.Queue",
+            "lifo": "queue.LifoQueue",
+            "priority": "queue.PriorityQueue",
+        }[self.kind] + f"[{self.elem}]"
 
 
 @dataclass(frozen=True)
@@ -94,7 +98,10 @@ def cap_titer_depth(t: Type, depth: int = 0) -> Type:
             if isinstance(v, Type):
                 nv = cap_titer_depth(v, depth)
             elif isinstance(v, tuple):
-                nv = tuple(cap_titer_depth(x, depth) if isinstance(x, Type) else x for x in v)
+                nv = tuple(
+                    cap_titer_depth(x, depth) if isinstance(x, Type) else x
+                    for x in v
+                )
             else:
                 continue
             if nv != v:
@@ -138,7 +145,9 @@ class TDict(Type):
     kind: str = ""
 
     def __str__(self) -> str:
-        name = {"": "dict", "default": "defaultdict", "counter": "Counter"}[self.kind]
+        name = {"": "dict", "default": "defaultdict", "counter": "Counter"}[
+            self.kind
+        ]
         return f"{name}[{self.key}, {self.val}]"
 
 
@@ -161,6 +170,7 @@ class TFrozenSet(TSet):
 @dataclass(frozen=True)
 class TVTuple(Type):
     """A tuple with a uniform element type and a length decided at runtime (results of permutations, tuple(list), etc.)."""
+
     elem: Type
 
     def __str__(self) -> str:
@@ -170,6 +180,7 @@ class TVTuple(Type):
 @dataclass(frozen=True)
 class TClass(Type):
     """A user-defined instance, with explicit nullability for inference."""
+
     name: str
     nullable: bool = False
 
@@ -180,6 +191,7 @@ class TClass(Type):
 @dataclass(frozen=True)
 class TOpt(Type):
     """A nullable value represented by std::optional in generated C++."""
+
     inner: Type
 
     def __str__(self) -> str:
@@ -189,6 +201,7 @@ class TOpt(Type):
 @dataclass(frozen=True)
 class TClassObj(Type):
     """The class itself (the cls of a classmethod)."""
+
     name: str
 
     def __str__(self) -> str:
@@ -198,6 +211,7 @@ class TClassObj(Type):
 @dataclass(frozen=True)
 class TIter(Type):
     """An iterator returned by iter(x). It shares its position (next and for continue from where it stopped)."""
+
     elem: Type
 
     def __str__(self) -> str:
@@ -211,6 +225,7 @@ class TUnion(Type):
     For a variable that can hold values of different types at runtime, such as list and int, or str and list. In C++ this is a tagged value (rt::UnionValue),
     dispatched to statically typed code per arm when used. Arms such as list hold references, so sharing is preserved.
     """
+
     arms: tuple[Type, ...]
 
     def __str__(self) -> str:
@@ -221,7 +236,7 @@ def union_of(*types: Type) -> Type:
     """Union of types. Union types are split into arms, deduplicated, and ordered by type name. One arm means that type."""
     arms: list[Type] = []
     for t in types:
-        for a in (t.arms if isinstance(t, TUnion) else (t,)):
+        for a in t.arms if isinstance(t, TUnion) else (t,):
             if a not in arms:
                 arms.append(a)
     arms.sort(key=str)
@@ -236,6 +251,7 @@ def union_merge(a: Type, b: Type) -> Type:
     """
     arms: list[Type] = []
     nullable = False
+
     def alternatives(t: Type):
         nonlocal nullable
         if t == NONE:
@@ -248,12 +264,18 @@ def union_merge(a: Type, b: Type) -> Type:
                 yield from alternatives(arm)
         else:
             yield t
+
     for t in (a, b):
         for x in alternatives(t):
             for i, y in enumerate(arms):
                 lossy: list[bool] = []
                 try:
-                    r = join(y, x, lambda lossy=lossy: lossy.append(True), scalars=False)
+                    r = join(
+                        y,
+                        x,
+                        lambda lossy=lossy: lossy.append(True),
+                        scalars=False,
+                    )
                 except JoinError:
                     continue
                 if not lossy and (r == y or r == x):
@@ -305,6 +327,7 @@ class TFunc(Type):
     params and ret are the argument types and return type (in C++, std::function<ret(params...)>).
     params is None while the arity is still unknown (e.g. builtins).
     """
+
     refs: frozenset
     params: tuple | None = None
     ret: Type = None  # type: ignore[assignment]  # __post_init__ sets this to BOTTOM
@@ -314,7 +337,11 @@ class TFunc(Type):
             object.__setattr__(self, "ret", BOTTOM)
 
     def __str__(self) -> str:
-        ps = "..." if self.params is None else ", ".join(str(p) for p in self.params)
+        ps = (
+            "..."
+            if self.params is None
+            else ", ".join(str(p) for p in self.params)
+        )
         return f"function[({ps}) -> {self.ret}]"
 
 
@@ -325,11 +352,28 @@ BOOL = TPrim("bool")
 STR = TPrim("str")
 NONE = TPrim("None")
 CLASS_REF = TOpaque("class reference", "rt::ClassRef")
-EXC = TPrim("Exception")  # an exception instance (in C++, rt::PyException; e.g. e in `except E as e`)
-BYTES = TPrim("bytes")  # bytes (in C++, rt::Bytes; inherits std::string; indexing and iteration yield int, repr is b'...')
-FRACTION = TPrim("Fraction")  # fractions.Fraction (in C++, rt::Fraction; numerator and denominator are 64-bit)
-SCALAR_TYPES = (INT, FLOAT, BOOL, STR)  # scalar mismatches are also combined into a union (scalar arms)
-PYTHON_PRIMITIVES: dict[TPrim, type] = {INT: int, FLOAT: float, BOOL: bool, STR: str, BYTES: bytes}
+EXC = TPrim(
+    "Exception"
+)  # an exception instance (in C++, rt::PyException; e.g. e in `except E as e`)
+BYTES = TPrim(
+    "bytes"
+)  # bytes (in C++, rt::Bytes; inherits std::string; indexing and iteration yield int, repr is b'...')
+FRACTION = TPrim(
+    "Fraction"
+)  # fractions.Fraction (in C++, rt::Fraction; numerator and denominator are 64-bit)
+SCALAR_TYPES = (
+    INT,
+    FLOAT,
+    BOOL,
+    STR,
+)  # scalar mismatches are also combined into a union (scalar arms)
+PYTHON_PRIMITIVES: dict[TPrim, type] = {
+    INT: int,
+    FLOAT: float,
+    BOOL: bool,
+    STR: str,
+    BYTES: bytes,
+}
 
 
 def scalar_union() -> "TUnion":
@@ -411,7 +455,9 @@ def is_shared_ref(t: Type) -> bool:
 
 def is_unhashable(t: Type) -> bool:
     """A type that cannot be a dict key or set element (TypeError in Python). Queue values are hashable."""
-    if isinstance(t, (TList, TDict, TDeque)) or (isinstance(t, TSet) and not isinstance(t, TFrozenSet)):
+    if isinstance(t, (TList, TDict, TDeque)) or (
+        isinstance(t, TSet) and not isinstance(t, TFrozenSet)
+    ):
         return True
     if isinstance(t, TVTuple):
         return is_unhashable(t.elem)
@@ -433,7 +479,11 @@ def is_complete(t: Type) -> bool:
     if isinstance(t, TTuple):
         return all(is_complete(e) for e in t.elems)
     if isinstance(t, TFunc):
-        return t.params is not None and all(is_complete(p) for p in t.params) and is_complete(t.ret)
+        return (
+            t.params is not None
+            and all(is_complete(p) for p in t.params)
+            and is_complete(t.ret)
+        )
     if isinstance(t, TUnion):
         return all(is_complete(a) for a in t.arms)
     return True
@@ -457,7 +507,9 @@ def fill_default(t: Type, top: bool = True) -> Type | None:
         k, v = fill_default(t.key, False), fill_default(t.val, False)
         return None if k is None or v is None else TDict(k, v, t.kind)
     if isinstance(t, TTuple):
-        es = [fill_default(e, True) for e in t.elems]  # tuple elements are treated like values outside containers
+        es = [
+            fill_default(e, True) for e in t.elems
+        ]  # tuple elements are treated like values outside containers
         return None if any(e is None for e in es) else TTuple(tuple(es))
     if isinstance(t, TUnion):
         arms = [fill_default(a, False) for a in t.arms]
@@ -468,7 +520,11 @@ def fill_default(t: Type, top: bool = True) -> Type | None:
             return None
         ps = [fill_default(p, False) for p in t.params]
         r = NONE if t.ret == BOTTOM else fill_default(t.ret, False)
-        return None if any(p is None for p in ps) or r is None else TFunc(t.refs, tuple(ps), r)
+        return (
+            None
+            if any(p is None for p in ps) or r is None
+            else TFunc(t.refs, tuple(ps), r)
+        )
     return t
 
 
@@ -507,12 +563,26 @@ def fill_holes(t: Type, ann: Type | None) -> Type:
         return opt_of(ann) if isinstance(ann, (TOpt, TClass)) else t
     if isinstance(t, TOpt):
         return TOpt(fill_holes(t.inner, unopt(ann)))
-    if isinstance(t, ELEM_TYPES) and isinstance(ann, type(t)) and getattr(t, "kind", None) == getattr(ann, "kind", None):
-        return replace(t, elem=fill_holes(t.elem, ann.elem))  # TQueue only when the kind matches
+    if (
+        isinstance(t, ELEM_TYPES)
+        and isinstance(ann, type(t))
+        and getattr(t, "kind", None) == getattr(ann, "kind", None)
+    ):
+        return replace(
+            t, elem=fill_holes(t.elem, ann.elem)
+        )  # TQueue only when the kind matches
     if isinstance(t, TDict) and isinstance(ann, TDict):
-        return TDict(fill_holes(t.key, ann.key), fill_holes(t.val, ann.val), t.kind)
-    if isinstance(t, TTuple) and isinstance(ann, TTuple) and len(t.elems) == len(ann.elems):
-        return TTuple(tuple(fill_holes(x, y) for x, y in zip(t.elems, ann.elems)))
+        return TDict(
+            fill_holes(t.key, ann.key), fill_holes(t.val, ann.val), t.kind
+        )
+    if (
+        isinstance(t, TTuple)
+        and isinstance(ann, TTuple)
+        and len(t.elems) == len(ann.elems)
+    ):
+        return TTuple(
+            tuple(fill_holes(x, y) for x, y in zip(t.elems, ann.elems))
+        )
     return t
 
 
@@ -526,7 +596,14 @@ def value_type(t: Type) -> Type:
     return BOTTOM if t == NONE else t
 
 
-def join(a: Type, b: Type, on_lossy=None, scalars: bool = True, elem_union: bool = False, union: bool = False) -> Type:
+def join(
+    a: Type,
+    b: Type,
+    on_lossy=None,
+    scalars: bool = True,
+    elem_union: bool = False,
+    union: bool = False,
+) -> Type:
     """Combine two types into one (see _join). If union is true, use a union when they cannot be combined (any of several value types)."""
     if not union:
         return _join(a, b, on_lossy, scalars, elem_union)
@@ -554,7 +631,13 @@ def type_depth(t: Type, limit: int = MAX_TYPE_DEPTH) -> int:
     return 1 + best
 
 
-def join_elem(a: Type, b: Type, on_lossy=None, elem_union: bool = False, hashed: bool = False) -> Type:
+def join_elem(
+    a: Type,
+    b: Type,
+    on_lossy=None,
+    elem_union: bool = False,
+    hashed: bool = False,
+) -> Type:
     """Combine container element types.
 
     int and float are not unified to float but kept as a union
@@ -569,7 +652,13 @@ def join_elem(a: Type, b: Type, on_lossy=None, elem_union: bool = False, hashed:
     return join(a, b, on_lossy, elem_union, elem_union)
 
 
-def _join(a: Type, b: Type, on_lossy=None, scalars: bool = True, elem_union: bool = False) -> Type:
+def _join(
+    a: Type,
+    b: Type,
+    on_lossy=None,
+    scalars: bool = True,
+    elem_union: bool = False,
+) -> Type:
     """Combine two types into one, or raise JoinError.
 
     int and float combine to float; on_lossy is called because an int value printed as float may differ from Python.
@@ -585,67 +674,142 @@ def _join(a: Type, b: Type, on_lossy=None, scalars: bool = True, elem_union: boo
         return b
     if b == BOTTOM:
         return a
-    if a == NONE:  # with None: a class value may also be None (an empty reference); otherwise it becomes Optional
+    if (
+        a == NONE
+    ):  # with None: a class value may also be None (an empty reference); otherwise it becomes Optional
         return opt_of(b)
     if b == NONE:
         return opt_of(a)
     if isinstance(a, TOpt) or isinstance(b, TOpt):
         return opt_of(_join(unopt(a), unopt(b), on_lossy, scalars, elem_union))
-    if isinstance(a, TUnion) or isinstance(b, TUnion):  # union: an arm keeps the union; otherwise add arms only when union is true
+    if (
+        isinstance(a, TUnion) or isinstance(b, TUnion)
+    ):  # union: an arm keeps the union; otherwise add arms only when union is true
         u = union_merge(a, b)
         if u == a or u == b:
             return u
-        if scalars and scalar_arms(a) is not None and scalar_arms(b) is not None:
+        if (
+            scalars
+            and scalar_arms(a) is not None
+            and scalar_arms(b) is not None
+        ):
             return u  # add a scalar to a scalar-only union
         raise JoinError(a, b)
-    if isinstance(a, TArray) or isinstance(b, TArray):  # arrays combine only with arrays of the same typecode (a distinct type from list)
+    if (
+        isinstance(a, TArray) or isinstance(b, TArray)
+    ):  # arrays combine only with arrays of the same typecode (a distinct type from list)
         if isinstance(a, TArray) and isinstance(b, TArray) and a.code == b.code:
-            return TArray(join(a.elem, b.elem, on_lossy, False), a.code)  # array element type is fixed by the typecode
+            return TArray(
+                join(a.elem, b.elem, on_lossy, False), a.code
+            )  # array element type is fixed by the typecode
         raise JoinError(a, b)
-    if isinstance(a, TQueue) or isinstance(b, TQueue):  # only queues of the same kind combine
+    if isinstance(a, TQueue) or isinstance(
+        b, TQueue
+    ):  # only queues of the same kind combine
         if isinstance(a, TQueue) and isinstance(b, TQueue) and a.kind == b.kind:
-            return TQueue(join_elem(a.elem, b.elem, on_lossy, elem_union), a.kind)
+            return TQueue(
+                join_elem(a.elem, b.elem, on_lossy, elem_union), a.kind
+            )
         raise JoinError(a, b)
-    if type(a) is type(b) and isinstance(a, ELEM_TYPES):  # list、set、deque、tuple[T, ...]、iterator
+    if type(a) is type(b) and isinstance(
+        a, ELEM_TYPES
+    ):  # list、set、deque、tuple[T, ...]、iterator
         assert isinstance(b, ELEM_TYPES)
         if elem_union and not isinstance(a, (TQueue, TIter)):
             try:
-                return replace(a, elem=join_elem(a.elem, b.elem, on_lossy, True, isinstance(a, TSet)))
+                return replace(
+                    a,
+                    elem=join_elem(
+                        a.elem, b.elem, on_lossy, True, isinstance(a, TSet)
+                    ),
+                )
             except JoinError:
                 ea, eb = unopt(a.elem), unopt(b.elem)
-                if all(isinstance(x, (TList, TTuple, TVTuple, TDict, TSet, TDeque, TClass, TUnion)) or x in (INT, FLOAT, BOOL, STR, BYTES)
-                       for x in (ea, eb)) and a.elem != BOTTOM and b.elem != BOTTOM:
-                    return replace(a, elem=union_merge(a.elem, b.elem))  # mismatched element types (e.g. list[int] and int): union the elements
+                if (
+                    all(
+                        isinstance(
+                            x,
+                            (
+                                TList,
+                                TTuple,
+                                TVTuple,
+                                TDict,
+                                TSet,
+                                TDeque,
+                                TClass,
+                                TUnion,
+                            ),
+                        )
+                        or x in (INT, FLOAT, BOOL, STR, BYTES)
+                        for x in (ea, eb)
+                    )
+                    and a.elem != BOTTOM
+                    and b.elem != BOTTOM
+                ):
+                    return replace(
+                        a, elem=union_merge(a.elem, b.elem)
+                    )  # mismatched element types (e.g. list[int] and int): union the elements
                 raise
-        return replace(a, elem=join_elem(a.elem, b.elem, on_lossy, elem_union, isinstance(a, TSet)))
+        return replace(
+            a,
+            elem=join_elem(
+                a.elem, b.elem, on_lossy, elem_union, isinstance(a, TSet)
+            ),
+        )
     if isinstance(a, TDict) and isinstance(b, TDict):
         if a.kind and b.kind and a.kind != b.kind:
             raise JoinError(a, b)
         # When only one side has a kind (combining with a plain dict created by type completion), use the known kind
-        return TDict(join_elem(a.key, b.key, on_lossy, elem_union, True), join_elem(a.val, b.val, on_lossy, elem_union), a.kind or b.kind)
-    if isinstance(a, TTuple) and isinstance(b, TTuple) and len(a.elems) == len(b.elems):
-        return TTuple(tuple(join(x, y, on_lossy, scalars, elem_union) for x, y in zip(a.elems, b.elems)))
-    if elem_union and isinstance(a, (TTuple, TVTuple)) and isinstance(b, (TTuple, TVTuple)):
+        return TDict(
+            join_elem(a.key, b.key, on_lossy, elem_union, True),
+            join_elem(a.val, b.val, on_lossy, elem_union),
+            a.kind or b.kind,
+        )
+    if (
+        isinstance(a, TTuple)
+        and isinstance(b, TTuple)
+        and len(a.elems) == len(b.elems)
+    ):
+        return TTuple(
+            tuple(
+                join(x, y, on_lossy, scalars, elem_union)
+                for x, y in zip(a.elems, b.elems)
+            )
+        )
+    if (
+        elem_union
+        and isinstance(a, (TTuple, TVTuple))
+        and isinstance(b, (TTuple, TVTuple))
+    ):
         # Tuples of different lengths combine into a runtime-length tuple with a uniform element type (tuple[T, ...])
         elem: Type = BOTTOM
-        for x in (*(a.elems if isinstance(a, TTuple) else (a.elem,)), *(b.elems if isinstance(b, TTuple) else (b.elem,))):
+        for x in (
+            *(a.elems if isinstance(a, TTuple) else (a.elem,)),
+            *(b.elems if isinstance(b, TTuple) else (b.elem,)),
+        ):
             elem = join(elem, x, on_lossy, True, True)
         return TVTuple(elem)
     if isinstance(a, TFunc) and isinstance(b, TFunc):
         if a.params is None or b.params is None:
             params = a.params if b.params is None else b.params
         elif len(a.params) == len(b.params):
-            params = tuple(join(x, y, on_lossy, False) for x, y in zip(a.params, b.params))
+            params = tuple(
+                join(x, y, on_lossy, False) for x, y in zip(a.params, b.params)
+            )
         else:
             raise JoinError(a, b)
-        return TFunc(a.refs | b.refs, params, join(a.ret, b.ret, on_lossy, False))
+        return TFunc(
+            a.refs | b.refs, params, join(a.ret, b.ret, on_lossy, False)
+        )
     if {a, b} == {INT, FLOAT}:
         if on_lossy is not None:
             on_lossy()
         return FLOAT
     if {a, b} <= {INT, BOOL, FRACTION} and FRACTION in (a, b):
         return FRACTION  # a variable mixing int and Fraction becomes Fraction (int values are treated as Fraction)
-    if isinstance(a, TClass) and isinstance(b, TClass):  # related classes combine into their nearest common base class
+    if isinstance(a, TClass) and isinstance(
+        b, TClass
+    ):  # related classes combine into their nearest common base class
         c = common_base(a.name, b.name)
         if c is not None:
             return TClass(c, a.nullable or b.nullable)
@@ -734,5 +898,9 @@ def eq_family(t: Type) -> str | None:
     return None
 
 
-SCALAR_UNION = scalar_union()  # bool | float | int | str (rt::ScalarUnion in C++)
-EXC_ARG = TOpt(SCALAR_UNION)  # e.args[i] of an exception: None, a number, or str (rt::ExcArg in C++)
+SCALAR_UNION = (
+    scalar_union()
+)  # bool | float | int | str (rt::ScalarUnion in C++)
+EXC_ARG = TOpt(
+    SCALAR_UNION
+)  # e.args[i] of an exception: None, a number, or str (rt::ExcArg in C++)

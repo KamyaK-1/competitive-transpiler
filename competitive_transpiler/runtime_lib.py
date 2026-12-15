@@ -40,11 +40,19 @@ RUNTIME_DIR = Path(__file__).with_name("runtime")
 WORD_RE = re.compile(r"[A-Za-z_]\w*")
 COMMENT_RE = re.compile(r"//[^\n]*")
 # Names declared directly in the namespace (types, using, functions, constants). Only unindented lines are considered.
-TYPE_DECL_RE = re.compile(r"^(?:struct|class|union|enum class|enum)\s+(\w+)", re.M)
+TYPE_DECL_RE = re.compile(
+    r"^(?:struct|class|union|enum class|enum)\s+(\w+)", re.M
+)
 USING_RE = re.compile(r"^using\s+(\w+)\s*=", re.M)
-FUNC_DECL_RE = re.compile(r"^(?!\s)(?!return\b|template\b|namespace\b|#|//|\}|using\b|struct\b|class\b|union\b|enum\b)"
-                          r"[\w\[\]:<>,*&.\s]*?\b(\w+)\s*\(", re.M)
-VAR_DECL_RE = re.compile(r"^(?:inline |static |constexpr |const )+[\w:<>,*&\s]*?\b(\w+)\s*(?:=|\{|;)", re.M)
+FUNC_DECL_RE = re.compile(
+    r"^(?!\s)(?!return\b|template\b|namespace\b|#|//|\}|using\b|struct\b|class\b|union\b|enum\b)"
+    r"[\w\[\]:<>,*&.\s]*?\b(\w+)\s*\(",
+    re.M,
+)
+VAR_DECL_RE = re.compile(
+    r"^(?:inline |static |constexpr |const )+[\w:<>,*&\s]*?\b(\w+)\s*(?:=|\{|;)",
+    re.M,
+)
 
 
 @dataclass
@@ -52,8 +60,12 @@ class Module:
     name: str
     optional: bool = False
     requires: list[str] = field(default_factory=list)
-    extra_triggers: list[str] = field(default_factory=list)  # explicit triggers when a core file has the same name (overloads)
-    no_triggers: list[str] = field(default_factory=list)  # names excluded from feature names (only add overloads to another file)
+    extra_triggers: list[str] = field(
+        default_factory=list
+    )  # explicit triggers when a core file has the same name (overloads)
+    no_triggers: list[str] = field(
+        default_factory=list
+    )  # names excluded from feature names (only add overloads to another file)
 
     @property
     def text(self) -> str:
@@ -66,7 +78,11 @@ def unconditional_includes(text: str) -> list[str]:
     depth = 0
     for line in text.splitlines():
         s = line.strip()
-        if re.match(r"#ifndef COMPETITIVE_TRANSPILER_RUNTIME_\w+_H_$", s) or re.match(r"#endif\s*//\s*COMPETITIVE_TRANSPILER_RUNTIME_\w+_H_$", s):
+        if re.match(
+            r"#ifndef COMPETITIVE_TRANSPILER_RUNTIME_\w+_H_$", s
+        ) or re.match(
+            r"#endif\s*//\s*COMPETITIVE_TRANSPILER_RUNTIME_\w+_H_$", s
+        ):
             continue  # whole-file include guard
         if s.startswith(("#if", "#ifdef", "#ifndef")):
             depth += 1
@@ -83,7 +99,9 @@ def unconditional_includes(text: str) -> list[str]:
 def modules() -> tuple[Module, ...]:
     """Modules in concatenation order. Errors if a file is missing from ORDER or does not exist."""
     out: list[Module] = []
-    for line in (RUNTIME_DIR / "ORDER").read_text(encoding="utf-8").splitlines():
+    for line in (
+        (RUNTIME_DIR / "ORDER").read_text(encoding="utf-8").splitlines()
+    ):
         parts = line.split()
         if not parts:
             continue
@@ -92,20 +110,30 @@ def modules() -> tuple[Module, ...]:
             if p == "optional":
                 m.optional = True
             elif p.startswith("notriggers="):
-                m.no_triggers = [t for t in p[len("notriggers="):].split(",") if t]
+                m.no_triggers = [
+                    t for t in p[len("notriggers=") :].split(",") if t
+                ]
             elif p.startswith("triggers="):
-                m.extra_triggers = [t for t in p[len("triggers="):].split(",") if t]
+                m.extra_triggers = [
+                    t for t in p[len("triggers=") :].split(",") if t
+                ]
             else:
                 raise RuntimeError(f"unknown runtime/ORDER entry: {line}")
         out.append(m)
     names = [m.name for m in out]
     on_disk = {p.stem for p in RUNTIME_DIR.glob("*.h")}
     if set(names) != on_disk or len(names) != len(set(names)):
-        raise RuntimeError(f"runtime/ORDER and files on disk differ: {sorted(set(names) ^ on_disk)}")
+        raise RuntimeError(
+            f"runtime/ORDER and files on disk differ: {sorted(set(names) ^ on_disk)}"
+        )
     by_name = {m.name: m for m in out}
     for m in out:
         # Optional files emitted together, from unconditional `#include "file.h"` lines (outside #if)
-        m.requires = [r for r in unconditional_includes(m.text) if r in by_name and by_name[r].optional]
+        m.requires = [
+            r
+            for r in unconditional_includes(m.text)
+            if r in by_name and by_name[r].optional
+        ]
     return tuple(out)
 
 
@@ -113,7 +141,15 @@ def declared_names(text: str) -> set[str]:
     names: set[str] = set()
     for rx in (TYPE_DECL_RE, USING_RE, FUNC_DECL_RE, VAR_DECL_RE):
         names |= {m.group(1) for m in rx.finditer(text)}
-    return names - {"operator", "if", "for", "while", "switch", "return", "sizeof"}
+    return names - {
+        "operator",
+        "if",
+        "for",
+        "while",
+        "switch",
+        "return",
+        "sizeof",
+    }
 
 
 @functools.cache
@@ -125,21 +161,37 @@ def triggers() -> dict[str, frozenset[str]]:
     The file with the generic implementation of such an operation is named with `triggers=`. Type and dedicated feature names
     are declared only by that file, so they are used as-is.
     """
-    core: set[str] = set()  # words appearing in core files (as declarations or uses)
+    core: set[str] = (
+        set()
+    )  # words appearing in core files (as declarations or uses)
     for m in modules():
         if not m.optional:
-            core |= set(WORD_RE.findall(COMMENT_RE.sub("", m.text)))  # words in comments do not count as uses
+            core |= set(
+                WORD_RE.findall(COMMENT_RE.sub("", m.text))
+            )  # words in comments do not count as uses
     # Only names starting with an uppercase letter (runtime naming convention; lowercase names are locals or noise).
-    declared = LIBS.runtime_files()  # files selected by declarations are not selected by name
+    declared = (
+        LIBS.runtime_files()
+    )  # files selected by declarations are not selected by name
     optional = [m for m in modules() if m.optional and m.name not in declared]
-    owned = {m.name: {n for n in declared_names(m.text) - core if n[0].isupper()} for m in optional}
+    owned = {
+        m.name: {n for n in declared_names(m.text) - core if n[0].isupper()}
+        for m in optional
+    }
     owners: dict[str, int] = {}
     for names in owned.values():
         for n in names:
             owners[n] = owners.get(n, 0) + 1
-    return {m.name: frozenset(({n for n in owned[m.name] if owners[n] == 1} | set(m.extra_triggers))
-                       - set(m.no_triggers))
-            for m in optional}
+    return {
+        m.name: frozenset(
+            (
+                {n for n in owned[m.name] if owners[n] == 1}
+                | set(m.extra_triggers)
+            )
+            - set(m.no_triggers)
+        )
+        for m in optional
+    }
 
 
 def select(code: str | set[str], required: Iterable[str] = ()) -> list[str]:
@@ -156,18 +208,27 @@ def select(code: str | set[str], required: Iterable[str] = ()) -> list[str]:
                 todo.append(r)
     unknown = chosen - {m.name for m in modules()}
     if unknown:
-        raise RuntimeError(f"declared runtime file is missing: {sorted(unknown)}")
+        raise RuntimeError(
+            f"declared runtime file is missing: {sorted(unknown)}"
+        )
     return [m.name for m in modules() if not m.optional or m.name in chosen]
 
 
-def runtime_text(names: list[str] | None = None, known_macros: dict[str, bool] | None = None,
-                 *, roots: set[str] | None = None, annotate: bool = False) -> str:
+def runtime_text(
+    names: list[str] | None = None,
+    known_macros: dict[str, bool] | None = None,
+    *,
+    roots: set[str] | None = None,
+    annotate: bool = False,
+) -> str:
     """Concatenate the named runtime files, or all files when names is None.
 
     Evaluate preprocessor conditionals on known macros.
     """
     selected = names if names is not None else [m.name for m in modules()]
-    replacements = prune(selected, roots, annotate=annotate) if roots is not None else {}
+    replacements = (
+        prune(selected, roots, annotate=annotate) if roots is not None else {}
+    )
     return joined(selected, known_macros or {}, replacements)
 
 
@@ -177,12 +238,17 @@ LOCAL_INCLUDE_RE = re.compile(r'^#include "[^"]+\.h"[ \t]*\n', re.M)
 def _drop_guard(lines: list[str], stem: str) -> list[str]:
     """Remove the include guard of one file (useless once bundled into a single translation unit)."""
     guard = f"COMPETITIVE_TRANSPILER_RUNTIME_{stem.upper()}_H_"
-    return [line for line in lines
-            if line.strip() not in (f"#ifndef {guard}", f"#define {guard}")
-            and not (line.strip().startswith("#endif") and guard in line)]
+    return [
+        line
+        for line in lines
+        if line.strip() not in (f"#ifndef {guard}", f"#define {guard}")
+        and not (line.strip().startswith("#endif") and guard in line)
+    ]
 
 
-def evaluate_conditionals(lines: list[str], known: dict[str, bool]) -> list[str]:
+def evaluate_conditionals(
+    lines: list[str], known: dict[str, bool]
+) -> list[str]:
     """Emit only the taken branch of `#ifdef`/`#ifndef` on known macros.
 
     Conditions on unknown macros (compiler/architecture switches) pass through verbatim,
@@ -205,7 +271,9 @@ def evaluate_conditionals(lines: list[str], known: dict[str, bool]) -> list[str]
         if t.startswith("#ifdef ") or t.startswith("#ifndef "):
             name = t.split()[1]
             if name in known:
-                taken = known[name] if t.startswith("#ifdef") else not known[name]
+                taken = (
+                    known[name] if t.startswith("#ifdef") else not known[name]
+                )
                 stack.append((True, taken, taken))
                 continue
             stack.append((False, True, True))
@@ -222,7 +290,11 @@ def evaluate_conditionals(lines: list[str], known: dict[str, bool]) -> list[str]
                 value = _eval_cond(t[5:].strip(), known)
                 _, _, any_taken = stack[-1]
                 if value is None:
-                    stack[-1] = (False, True, True)  # undecidable from here on: keep verbatim
+                    stack[-1] = (
+                        False,
+                        True,
+                        True,
+                    )  # undecidable from here on: keep verbatim
                     emit(line)
                 else:
                     taken = value and not any_taken
@@ -253,7 +325,10 @@ def _eval_cond(expr: str, known: dict[str, bool]) -> bool | None:
     Supports defined(), macro names, `!`, `&&`, `||` and parentheses.
     """
     flat: list[str] = []
-    for m in re.finditer(r"defined\s*\(\s*([A-Za-z_]\w*)\s*\)|defined\s+([A-Za-z_]\w*)|[A-Za-z_]\w*|[0-9]+|&&|\|\||!|\(|\)", expr):
+    for m in re.finditer(
+        r"defined\s*\(\s*([A-Za-z_]\w*)\s*\)|defined\s+([A-Za-z_]\w*)|[A-Za-z_]\w*|[0-9]+|&&|\|\||!|\(|\)",
+        expr,
+    ):
         defined_name = m.group(1) or m.group(2)
         flat.append(f"defined({defined_name})" if defined_name else m.group())
     pos = 0
@@ -330,7 +405,9 @@ def bundled_text(m: Module, known_macros: dict[str, bool], source: str) -> str:
     return "".join(lines)
 
 
-def joined(names: list[str], known: dict[str, bool], replacements: dict[str, str]) -> str:
+def joined(
+    names: list[str], known: dict[str, bool], replacements: dict[str, str]
+) -> str:
     all_mods = modules()
     selected = set(names)
     mods = [m for m in all_mods if m.name in selected]
@@ -340,22 +417,26 @@ def joined(names: list[str], known: dict[str, bool], replacements: dict[str, str
     for m in mods:
         # A file's include guard counts as defined exactly when that file precedes this one in the bundle
         # (some headers use another file's guard macro as a feature test).
-        guards = {f"COMPETITIVE_TRANSPILER_RUNTIME_{o.name.upper()}_H_":
-                  o.name in selected and position[o.name] < position[m.name] for o in all_mods}
+        guards = {
+            f"COMPETITIVE_TRANSPILER_RUNTIME_{o.name.upper()}_H_": o.name
+            in selected
+            and position[o.name] < position[m.name]
+            for o in all_mods
+        }
         source = replacements[m.name] if m.name in replacements else m.text
         text = bundled_text(m, {**known, **guards}, source)
         # Keep the standard headers of optional modules ahead of compact
         # macros. Only lift the initial unconditional include block; never
         # cross a conditional, a macro definition, or a declaration.
-        if m.name != 'prelude':
+        if m.name != "prelude":
             lines = text.splitlines(keepends=True)
             for i, line in enumerate(lines):
-                if not line.strip() or line.lstrip().startswith('//'):
+                if not line.strip() or line.lstrip().startswith("//"):
                     continue
-                if not re.fullmatch(r'\s*#include\s*<\w+>\s*', line):
+                if not re.fullmatch(r"\s*#include\s*<\w+>\s*", line):
                     break
                 includes.append(line)
-                lines[i] = ''
-            text = ''.join(lines)
+                lines[i] = ""
+            text = "".join(lines)
         parts.append(text)
-    return ''.join(includes + parts)
+    return "".join(includes + parts)

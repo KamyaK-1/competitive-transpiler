@@ -15,7 +15,9 @@ from .ast_utils import is_const_expr
 from .names import NameGen
 
 
-def hoist_defaults(tree: ast.Module, names: NameGen | None = None) -> ast.Module:
+def hoist_defaults(
+    tree: ast.Module, names: NameGen | None = None
+) -> ast.Module:
     names = names or NameGen(tree)
     body: list[ast.stmt] = []
     for stmt in tree.body:
@@ -34,13 +36,26 @@ def hoist(fn: ast.FunctionDef, prefix: str, names: NameGen) -> list[ast.stmt]:
     out: list[ast.stmt] = []
     a = fn.args
     positional = a.posonlyargs + a.args
-    pairs = list(zip(positional[len(positional) - len(a.defaults):], range(len(a.defaults)))) if a.defaults else []
+    pairs = (
+        list(
+            zip(
+                positional[len(positional) - len(a.defaults) :],
+                range(len(a.defaults)),
+            )
+        )
+        if a.defaults
+        else []
+    )
     for arg, i in pairs:
-        a.defaults[i] = hoist_one(a.defaults[i], names.fresh(f"__default_{prefix}_{arg.arg}"), out)
+        a.defaults[i] = hoist_one(
+            a.defaults[i], names.fresh(f"__default_{prefix}_{arg.arg}"), out
+        )
     for arg, i in zip(a.kwonlyargs, range(len(a.kw_defaults))):
         default = a.kw_defaults[i]
         if default is not None:
-            a.kw_defaults[i] = hoist_one(default, names.fresh(f"__default_{prefix}_{arg.arg}"), out)
+            a.kw_defaults[i] = hoist_one(
+                default, names.fresh(f"__default_{prefix}_{arg.arg}"), out
+            )
     return out
 
 

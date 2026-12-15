@@ -16,6 +16,7 @@ known to be slow get a larger fallback weight.
 The output is one line of JSON:
     {"include": [{"id": 1, "problems": "aplusb lca ..."}, ...]}
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,12 +39,14 @@ MAX_SHARDS = 20
 DEFAULT_SECONDS = 30.0
 SLOW_SECONDS = 180.0
 # Problems that took more than three minutes of combined C++ and PyPy execution.
-SLOW_PROBLEMS = frozenset({
-    "sum_of_multiplicative_function_large",
-    "dirichlet_convolution_and_prefix_sums",
-    "composition_of_formal_power_series_large",
-    "convolution_mod_large",
-})
+SLOW_PROBLEMS = frozenset(
+    {
+        "sum_of_multiplicative_function_large",
+        "dirichlet_convolution_and_prefix_sums",
+        "composition_of_formal_power_series_large",
+        "convolution_mod_large",
+    }
+)
 
 
 def load_timings(path: Path) -> dict[str, float]:
@@ -55,18 +58,28 @@ def load_timings(path: Path) -> dict[str, float]:
     except (OSError, json.JSONDecodeError) as e:
         raise ValueError(f"タイミングを読めません: {path}: {e}") from e
     if not isinstance(data, dict):
-        raise ValueError(f"タイミングは、問題名をキーにした JSON オブジェクトにしてください: {path}")
+        raise ValueError(
+            f"タイミングは、問題名をキーにした JSON オブジェクトにしてください: {path}"
+        )
     timings: dict[str, float] = {}
     for name, seconds in data.items():
-        if (not isinstance(name, str) or isinstance(seconds, bool)
-                or not isinstance(seconds, (int, float))
-                or not math.isfinite(seconds) or seconds <= 0):
-            raise ValueError(f"タイミングの値が不正です（正の秒数にしてください）: {path}: {name!r}: {seconds!r}")
+        if (
+            not isinstance(name, str)
+            or isinstance(seconds, bool)
+            or not isinstance(seconds, (int, float))
+            or not math.isfinite(seconds)
+            or seconds <= 0
+        ):
+            raise ValueError(
+                f"タイミングの値が不正です（正の秒数にしてください）: {path}: {name!r}: {seconds!r}"
+            )
         timings[name] = float(seconds)
     return timings
 
 
-def problem_weights(names: list[str], timings: dict[str, float]) -> dict[str, float]:
+def problem_weights(
+    names: list[str], timings: dict[str, float]
+) -> dict[str, float]:
     """Return the weight of every problem, filling in the fallback values."""
     known = [timings[name] for name in names if name in timings]
     fallback = statistics.median(known) if known else DEFAULT_SECONDS
@@ -81,7 +94,9 @@ def problem_weights(names: list[str], timings: dict[str, float]) -> dict[str, fl
     return weights
 
 
-def split(names: list[str], shards: int, weights: dict[str, float]) -> list[list[str]]:
+def split(
+    names: list[str], shards: int, weights: dict[str, float]
+) -> list[list[str]]:
     """LPT: assign the slowest remaining problem to the least loaded group."""
     groups: list[list[str]] = [[] for _ in range(shards)]
     heap = [(0.0, i) for i in range(shards)]
@@ -97,12 +112,22 @@ def split(names: list[str], shards: int, weights: dict[str, float]) -> list[list
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Library Checker の検証を、時間が均等になるようにジョブへ分ける")
-    parser.add_argument("--chunks", type=int,
-                        help=f"ジョブの数（既定は min(問題数, {MAX_SHARDS})）")
-    parser.add_argument("--timings", type=Path, default=DEFAULT_TIMINGS,
-                        help=f"問題ごとの秒数の JSON（既定: {DEFAULT_TIMINGS.name}）")
-    parser.add_argument("names", nargs="*", help="検証する問題名（省略すると全件）")
+        description="Library Checker の検証を、時間が均等になるようにジョブへ分ける"
+    )
+    parser.add_argument(
+        "--chunks",
+        type=int,
+        help=f"ジョブの数（既定は min(問題数, {MAX_SHARDS})）",
+    )
+    parser.add_argument(
+        "--timings",
+        type=Path,
+        default=DEFAULT_TIMINGS,
+        help=f"問題ごとの秒数の JSON（既定: {DEFAULT_TIMINGS.name}）",
+    )
+    parser.add_argument(
+        "names", nargs="*", help="検証する問題名（省略すると全件）"
+    )
     args = parser.parse_args()
 
     if args.chunks is not None and args.chunks <= 0:
@@ -124,9 +149,15 @@ def main() -> int:
         print(e, file=sys.stderr)
         return 1
 
-    shards = min(len(names), args.chunks if args.chunks is not None else MAX_SHARDS)
+    shards = min(
+        len(names), args.chunks if args.chunks is not None else MAX_SHARDS
+    )
     groups = split(names, shards, problem_weights(names, timings))
-    include = [{"id": i + 1, "problems": " ".join(g)} for i, g in enumerate(groups) if g]
+    include = [
+        {"id": i + 1, "problems": " ".join(g)}
+        for i, g in enumerate(groups)
+        if g
+    ]
     print(json.dumps({"include": include}, ensure_ascii=False))
     return 0
 

@@ -13,8 +13,23 @@ LIBS.module("slice", runtime=("slice",))
 
 SLICE = LIBS.opaque_type("slice", "rt::SliceObj", unionable=True)
 
-LIBS.func("slice", [P("a", OPT_INT_KIND), P("b", OPT_INT_KIND, ""), P("c", OPT_INT_KIND, "")], SLICE, "",
-          build=lambda v: "rt::MakeSlice(" + ", ".join(x for x in (v["a"], v["b"], v["c"]) if x) + ")")
+LIBS.func(
+    "slice",
+    [P("a", OPT_INT_KIND), P("b", OPT_INT_KIND, ""), P("c", OPT_INT_KIND, "")],
+    SLICE,
+    "",
+    build=lambda v: (
+        "rt::MakeSlice("
+        + ", ".join(x for x in (v["a"], v["b"], v["c"]) if x)
+        + ")"
+    ),
+)
 for name in ("start", "stop", "step"):
     LIBS.attr(SLICE, name, opt_of(INT), f"({{self}}).{name}")
-LIBS.method(SLICE, "indices", [P("length", INT_KIND)], TTuple((INT, INT, INT)), "rt::SliceIndicesOf({self}, {length})")
+LIBS.method(
+    SLICE,
+    "indices",
+    [P("length", INT_KIND)],
+    TTuple((INT, INT, INT)),
+    "rt::SliceIndicesOf({self}, {length})",
+)

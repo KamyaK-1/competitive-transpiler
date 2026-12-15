@@ -16,23 +16,43 @@ from .errors import CompileError, Diagnostics
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="competitive-transpiler", description="Transpile Python to C++")
+    ap = argparse.ArgumentParser(
+        prog="competitive-transpiler", description="Transpile Python to C++"
+    )
     ap.add_argument("input", help="Input Python file")
-    ap.add_argument("-o", "--output", help="Output C++ file (stdout by default)")
-    ap.add_argument("--int-overflow", choices=INT_OVERFLOW_MODES, default=DEFAULT_INT_OVERFLOW,
-                    help="Integer overflow: wrap around signed 64-bit (default), "
-                         "raise OverflowError (check), or use arbitrary precision (promote).")
-    ap.add_argument("--bounds-check", choices=BOUNDS_CHECK_MODES, default=DEFAULT_BOUNDS_CHECK,
-                    help="Index bounds: out-of-range access has undefined behavior (off, default) "
-                         "or raises IndexError (check).")
-    ap.add_argument("--compact", action="store_true",
-                    help="Minify the C++ output for size (shorter names and macros, no comments or indentation)")
+    ap.add_argument(
+        "-o", "--output", help="Output C++ file (stdout by default)"
+    )
+    ap.add_argument(
+        "--int-overflow",
+        choices=INT_OVERFLOW_MODES,
+        default=DEFAULT_INT_OVERFLOW,
+        help="Integer overflow: wrap around signed 64-bit (default), "
+        "raise OverflowError (check), or use arbitrary precision (promote).",
+    )
+    ap.add_argument(
+        "--bounds-check",
+        choices=BOUNDS_CHECK_MODES,
+        default=DEFAULT_BOUNDS_CHECK,
+        help="Index bounds: out-of-range access has undefined behavior (off, default) "
+        "or raises IndexError (check).",
+    )
+    ap.add_argument(
+        "--compact",
+        action="store_true",
+        help="Minify the C++ output for size (shorter names and macros, no comments or indentation)",
+    )
     args = ap.parse_args(argv)
 
     diag = Diagnostics()
     try:
-        cpp = compile_file(args.input, diag, int_overflow=args.int_overflow,
-                           bounds_check=args.bounds_check, compact=args.compact)
+        cpp = compile_file(
+            args.input,
+            diag,
+            int_overflow=args.int_overflow,
+            bounds_check=args.bounds_check,
+            compact=args.compact,
+        )
     except CompileError as e:
         for lineno, msg in diag.warnings:
             print(f"{args.input}:{lineno}: warning: {msg}", file=sys.stderr)

@@ -7,6 +7,7 @@
 使い方（このディレクトリで）:
   uv run python make_verify_json.py [解答の名前...]
 """
+
 from __future__ import annotations
 
 import json
@@ -22,7 +23,9 @@ WORK = ROOT / "build" / "lc"
 VERIFIER_CONFIG = ROOT / ".cache" / "lc" / "competitive-verifier"
 CACHE = VERIFIER_CONFIG / "cache" / "library-checker-problems"
 # このマシンは、Library Checker のジャッジより遅いため、制限時間を 2 倍にする。info.toml も timelimits.json にもなければ、10 秒にする
-TLE_FACTOR = float(os.environ.get("LC_TLE_FACTOR", "2"))  # 環境変数 LC_TLE_FACTOR で変えられる
+TLE_FACTOR = float(
+    os.environ.get("LC_TLE_FACTOR", "2")
+)  # 環境変数 LC_TLE_FACTOR で変えられる
 DEFAULT_TLE = float(os.environ.get("LC_DEFAULT_TLE", "10"))
 ATTR = re.compile(r"#\s*competitive-verifier:\s*PROBLEM\s+(\S+)")
 
@@ -46,7 +49,9 @@ def main(names: list[str]) -> int:
     for src in sorted((HERE / "solutions").glob("*.py")):
         if names and src.stem not in names:
             continue
-        m = ATTR.search("\n".join(src.read_text(encoding="utf-8").splitlines()[:5]))
+        m = ATTR.search(
+            "\n".join(src.read_text(encoding="utf-8").splitlines()[:5])
+        )
         if not m:
             print(f"PROBLEM の行がありません: {src.name}", file=sys.stderr)
             continue
@@ -59,19 +64,30 @@ def main(names: list[str]) -> int:
             "type": "problem",
             "name": src.stem,
             "problem": m.group(1),
-            "compile": ["bash", str(HERE / "build_competitive_transpiler.sh"), str(src), str(build)],
+            "compile": [
+                "bash",
+                str(HERE / "build_competitive_transpiler.sh"),
+                str(src),
+                str(build),
+            ],
             "command": [str(build / "a.out")],
             "tle": tle,
         }
         if os.environ.get("LC_PYPY") == "1":
             del verification["compile"]
             verification["command"] = [
-                "env", "PYTHONINTMAXSTRDIGITS=0", "pypy3", str(src),
+                "env",
+                "PYTHONINTMAXSTRDIGITS=0",
+                "pypy3",
+                str(src),
             ]
         files[rel] = {"verification": [verification]}
     WORK.mkdir(parents=True, exist_ok=True)
     out = WORK / "verify_files.json"
-    out.write_text(json.dumps({"files": files}, ensure_ascii=False, indent=1), encoding="utf-8")
+    out.write_text(
+        json.dumps({"files": files}, ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
     print(f"{len(files)} 件: {out}")
     return 0
 

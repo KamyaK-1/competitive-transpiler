@@ -19,7 +19,11 @@ def import_names(n: ast.Import | ast.ImportFrom) -> set[str]:
     return {(a.asname or a.name).split(".")[0] for a in n.names}
 
 
-def bound_names(root: ast.AST, skip_ids: frozenset[int] | set[int] = frozenset(), imports: bool = False) -> set[str]:
+def bound_names(
+    root: ast.AST,
+    skip_ids: frozenset[int] | set[int] = frozenset(),
+    imports: bool = False,
+) -> set[str]:
     """Names bound somewhere under root (including nested scopes). Clauses in skip_ids are not counted.
 
     If imports=True, names introduced by imports are included.
@@ -30,7 +34,9 @@ def bound_names(root: ast.AST, skip_ids: frozenset[int] | set[int] = frozenset()
             continue
         if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
             names.add(n.id)
-        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        elif isinstance(
+            n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+        ):
             names.add(n.name)
         elif isinstance(n, ast.arg):
             names.add(n.arg)
@@ -45,7 +51,9 @@ def bound_names(root: ast.AST, skip_ids: frozenset[int] | set[int] = frozenset()
 
 def all_names(root: ast.AST) -> set[str]:
     """All names appearing under root (both bound and read). Used to check that new names do not collide."""
-    return bound_names(root, imports=True) | {n.id for n in ast.walk(root) if isinstance(n, ast.Name)}
+    return bound_names(root, imports=True) | {
+        n.id for n in ast.walk(root) if isinstance(n, ast.Name)
+    }
 
 
 def name_loads(nodes: list[ast.stmt] | list[ast.AST]) -> set[str]:
@@ -60,7 +68,12 @@ def name_loads(nodes: list[ast.stmt] | list[ast.AST]) -> set[str]:
 
 def global_names(tree: ast.AST) -> set[str]:
     """Names declared `global` somewhere."""
-    return {n for node in ast.walk(tree) if isinstance(node, ast.Global) for n in node.names}
+    return {
+        n
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Global)
+        for n in node.names
+    }
 
 
 def count_binds(nodes: list[ast.AST], name: str) -> int:
@@ -71,7 +84,11 @@ def count_binds(nodes: list[ast.AST], name: str) -> int:
     """
     n = 0
     for x in nodes:
-        if isinstance(x, ast.Name) and x.id == name and isinstance(x.ctx, (ast.Store, ast.Del)):
+        if (
+            isinstance(x, ast.Name)
+            and x.id == name
+            and isinstance(x.ctx, (ast.Store, ast.Del))
+        ):
             n += 1
         elif isinstance(x, ast.arg) and x.arg == name:
             n += 2
@@ -79,7 +96,9 @@ def count_binds(nodes: list[ast.AST], name: str) -> int:
             n += 2
         elif isinstance(x, (ast.FunctionDef, ast.ClassDef)) and x.name == name:
             n += 2
-        elif isinstance(x, (ast.Import, ast.ImportFrom)) and name in import_names(x):
+        elif isinstance(
+            x, (ast.Import, ast.ImportFrom)
+        ) and name in import_names(x):
             n += 2
         elif isinstance(x, ast.ExceptHandler) and x.name == name:
             n += 2
@@ -95,7 +114,11 @@ def stmt_lists(node: ast.AST) -> list[list[ast.stmt]]:
     Used by processing that recursively walks statement lists. Code that visits all nodes with `ast.walk` also visits ExceptHandler and match_case nodes,
     so use walk_stmt_lists (using this function would process except and case bodies twice).
     """
-    out = [sub for field in ("body", "orelse", "finalbody") if isinstance(sub := getattr(node, field, None), list)]
+    out = [
+        sub
+        for field in ("body", "orelse", "finalbody")
+        if isinstance(sub := getattr(node, field, None), list)
+    ]
     out += [h.body for h in getattr(node, "handlers", [])]
     out += [c.body for c in getattr(node, "cases", [])]
     return out
@@ -115,12 +138,16 @@ def walrus_targets(stmt: ast.stmt) -> list[str]:
     out: list[str] = []
 
     def walk(n: ast.AST) -> None:
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+        if isinstance(
+            n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+        ):
             return
         if isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name):
             out.append(n.target.id)
         for c in ast.iter_child_nodes(n):
-            if not isinstance(c, ast.stmt):  # the caller walks nested statements
+            if not isinstance(
+                c, ast.stmt
+            ):  # the caller walks nested statements
                 walk(c)
 
     for c in ast.iter_child_nodes(stmt):
@@ -135,14 +162,19 @@ def module_binding_counts(tree: ast.Module) -> Counter[str]:
 
     def targets(t: ast.AST) -> None:
         for n in ast.walk(t):
-            if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):  # names merely read inside subscripts/attributes (f in a[f(0)] = ...) are not bindings
+            if (
+                isinstance(n, ast.Name)
+                and isinstance(n.ctx, (ast.Store, ast.Del))
+            ):  # names merely read inside subscripts/attributes (f in a[f(0)] = ...) are not bindings
                 count[n.id] += 1
 
     def walk(body: list[ast.stmt]) -> None:
         for s in body:
             for w in walrus_targets(s):
                 count[w] += 1
-            if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if isinstance(
+                s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            ):
                 count[s.name] += 1
             elif isinstance(s, ast.Assign):
                 for t in s.targets:
@@ -182,7 +214,9 @@ def class_definition_loads(cls: ast.ClassDef) -> set[str]:
             for d in getattr(n, "decorator_list", []):
                 walk(d)
             args = n.args  # defaults are evaluated at definition time
-            for d in list(args.defaults) + [x for x in args.kw_defaults if x is not None]:
+            for d in list(args.defaults) + [
+                x for x in args.kw_defaults if x is not None
+            ]:
                 walk(d)
             return
         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):

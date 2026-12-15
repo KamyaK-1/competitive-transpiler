@@ -37,6 +37,7 @@ NN = "__nn"  # internal function that unwraps a value known not to be None
 # ---------------------------------------------------------------------------
 # AST rewrites
 
+
 def _is_none(e: ast.expr) -> bool:
     return isinstance(e, ast.Constant) and e.value is None
 
@@ -44,17 +45,29 @@ def _is_none(e: ast.expr) -> bool:
 def _compare_names(test: ast.expr, want_none: bool) -> set[str]:
     """Names known to be non-None (want_none=False) or None (want_none=True) when test is true."""
     names: set[str] = set()
-    if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.left, ast.Name) \
-            and _is_none(test.comparators[0]):
+    if (
+        isinstance(test, ast.Compare)
+        and len(test.ops) == 1
+        and isinstance(test.left, ast.Name)
+        and _is_none(test.comparators[0])
+    ):
         op = test.ops[0]
         is_none_test = isinstance(op, (ast.Is, ast.Eq))
         is_not_none_test = isinstance(op, (ast.IsNot, ast.NotEq))
         if (want_none and is_none_test) or (not want_none and is_not_none_test):
             names.add(test.left.id)
-    elif isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And) and not want_none:
+    elif (
+        isinstance(test, ast.BoolOp)
+        and isinstance(test.op, ast.And)
+        and not want_none
+    ):
         for v in test.values:
             names |= _compare_names(v, False)
-    elif isinstance(test, ast.BoolOp) and isinstance(test.op, ast.Or) and want_none:
+    elif (
+        isinstance(test, ast.BoolOp)
+        and isinstance(test.op, ast.Or)
+        and want_none
+    ):
         for v in test.values:
             names |= _compare_names(v, True)
     elif isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
@@ -76,7 +89,9 @@ def _stored_names(nodes: list[ast.AST]) -> set[str]:
     out: set[str] = set()
     for n in nodes:
         for x in ast.walk(n):
-            if isinstance(x, ast.Name) and isinstance(x.ctx, (ast.Store, ast.Del)):
+            if isinstance(x, ast.Name) and isinstance(
+                x.ctx, (ast.Store, ast.Del)
+            ):
                 out.add(x.id)
             elif isinstance(x, (ast.Global, ast.Nonlocal)):
                 out.update(x.names)
@@ -91,7 +106,9 @@ class _Wrap(ast.NodeTransformer):
 
     def visit_Name(self, node: ast.Name) -> ast.AST:
         if node.id in self.names and isinstance(node.ctx, ast.Load):
-            call = ast.Call(func=ast.Name(id=NN, ctx=ast.Load()), args=[node], keywords=[])
+            call = ast.Call(
+                func=ast.Name(id=NN, ctx=ast.Load()), args=[node], keywords=[]
+            )
             return ast.copy_location(ast.fix_missing_locations(call), node)
         return node
 
@@ -103,7 +120,9 @@ class _Wrap(ast.NodeTransformer):
 
 
 def _wrap_list(stmts: list, names: set[str]) -> list:
-    names = names - _stored_names(stmts)  # do not narrow names reassigned in the middle
+    names = names - _stored_names(
+        stmts
+    )  # do not narrow names reassigned in the middle
     if not names:
         return stmts
     w = _Wrap(names)
@@ -179,6 +198,7 @@ def narrow_none_checks(tree: ast.Module) -> ast.Module:
 # ---------------------------------------------------------------------------
 # code generation helpers
 
+
 def pyname(t: Type) -> str:
     """The Python name of a type (used in TypeError messages)."""
     t = unopt(t)
@@ -220,20 +240,37 @@ BUILTIN_NONE_MESSAGES = {
     "round": "type NoneType doesn't define __round__ method",
     "ord": "ord() expected string of length 1, but NoneType found",
 }
-ITERABLE_BUILTINS = {"sum", "min", "max", "sorted", "list", "set", "tuple", "any", "all", "enumerate", "zip",
-                     "map", "filter", "reversed", "iter"}
+ITERABLE_BUILTINS = {
+    "sum",
+    "min",
+    "max",
+    "sorted",
+    "list",
+    "set",
+    "tuple",
+    "any",
+    "all",
+    "enumerate",
+    "zip",
+    "map",
+    "filter",
+    "reversed",
+    "iter",
+}
 
 
 class OptGen:
     """Optional code generation mixed into CodeGen."""
 
     if TYPE_CHECKING:
+
         def type_of(self, e: ast.expr) -> Type: ...
         def cg(self, e: ast.expr, expected: Type | None = None) -> str: ...
         def new_tmp(self, prefix: str = "t") -> str: ...
 
     def unwrap(self, code: str, exc: str, msg: str) -> str:
         from .codegen import cpp_str
+
         return f"rt::Unwrap({code}, {cpp_str(exc)}, {cpp_str(msg)})"
 
     def type_v(self, e: ast.expr) -> Type:
@@ -245,17 +282,27 @@ class OptGen:
         code = self.cg(e, expected)
         if isinstance(self.type_of(e), TOpt):
             if name in BUILTIN_NONE_MESSAGES:
-                return self.unwrap(code, "TypeError", BUILTIN_NONE_MESSAGES[name])
+                return self.unwrap(
+                    code, "TypeError", BUILTIN_NONE_MESSAGES[name]
+                )
             if name in ITERABLE_BUILTINS:
-                return self.unwrap(code, "TypeError", "'NoneType' object is not iterable")
-            return self.unwrap(code, "TypeError", f"'NoneType' object cannot be used as a value in {name}()")
+                return self.unwrap(
+                    code, "TypeError", "'NoneType' object is not iterable"
+                )
+            return self.unwrap(
+                code,
+                "TypeError",
+                f"'NoneType' object cannot be used as a value in {name}()",
+            )
         return code
 
     def sub_base(self, e: ast.expr) -> str:
         """Code for the subscript target; None raises TypeError."""
         code = self.cg(e)
         if isinstance(self.type_of(e), TOpt):
-            return self.unwrap(code, "TypeError", "'NoneType' object is not subscriptable")
+            return self.unwrap(
+                code, "TypeError", "'NoneType' object is not subscriptable"
+            )
         return code
 
     def recv_code(self, f: ast.Attribute, mutable: bool = False) -> str:
@@ -264,26 +311,39 @@ class OptGen:
         if isinstance(self.type_of(f.value), TOpt):
             if mutable:
                 from .codegen import cpp_str
+
                 msg = f"'NoneType' object has no attribute '{f.attr}'"
                 return f"rt::UnwrapRef({code}, {cpp_str('AttributeError')}, {cpp_str(msg)})"
-            return self.unwrap(code, "AttributeError", f"'NoneType' object has no attribute '{f.attr}'")
+            return self.unwrap(
+                code,
+                "AttributeError",
+                f"'NoneType' object has no attribute '{f.attr}'",
+            )
         return code
 
-    def opt_binop(self, sym: str, lc: str, lt0: Type, rc: str, rt0: Type, build) -> str:
+    def opt_binop(
+        self, sym: str, lc: str, lt0: Type, rc: str, rt0: Type, build
+    ) -> str:
         """Binary operation. If either side is Optional, check it is non-None, then build(left code, right code)."""
         if not (isinstance(lt0, TOpt) or isinstance(rt0, TOpt)):
             return build(lc, rc)
         from .codegen import cpp_str
+
         a, b = self.new_tmp("o"), self.new_tmp("o")
         inner = build(f"rt::Val({a})", f"rt::Val({b})")
-        return (f"([&]() {{ auto {a} = {lc}; auto {b} = {rc}; "
-                f"rt::CheckBin({a}, {b}, {cpp_str(sym)}, {cpp_str(pyname(lt0))}, {cpp_str(pyname(rt0))}); "
-                f"return {inner}; }})()")
+        return (
+            f"([&]() {{ auto {a} = {lc}; auto {b} = {rc}; "
+            f"rt::CheckBin({a}, {b}, {cpp_str(sym)}, {cpp_str(pyname(lt0))}, {cpp_str(pyname(rt0))}); "
+            f"return {inner}; }})()"
+        )
 
-    def opt_compare_code(self, op, a: str, at: Type, b: str, bt: Type) -> str | None:
+    def opt_compare_code(
+        self, op, a: str, at: Type, b: str, bt: Type
+    ) -> str | None:
         """Comparison involving Optional; None when the ordinary path (C++ operators) is fine."""
         from .classes import SYMBOLS
         from .codegen import cpp_str
+
         a_opt, b_opt = isinstance(at, TOpt), isinstance(bt, TOpt)
         if isinstance(op, (ast.Is, ast.IsNot, ast.Eq, ast.NotEq)):
             res = None
@@ -296,14 +356,20 @@ class OptGen:
             return res if isinstance(op, (ast.Is, ast.Eq)) else f"(!{res})"
         if isinstance(op, (ast.In, ast.NotIn)):
             if b_opt:
-                b = self.unwrap(b, "TypeError", "argument of type 'NoneType' is not iterable")
+                b = self.unwrap(
+                    b,
+                    "TypeError",
+                    "argument of type 'NoneType' is not iterable",
+                )
                 code = f"rt::In({a}, {b})"
                 return code if isinstance(op, ast.In) else f"(!{code})"
             return None
         if isinstance(op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE)):
             o1, o2 = self.new_tmp("o"), self.new_tmp("o")
             sym = SYMBOLS[type(op)]
-            return (f"([&]() {{ auto {o1} = {a}; auto {o2} = {b}; "
-                    f"rt::CheckCmp({o1}, {o2}, {cpp_str(sym)}, {cpp_str(pyname(at))}, {cpp_str(pyname(bt))}); "
-                    f"return (rt::Val({o1}) {sym} rt::Val({o2})); }})()")
+            return (
+                f"([&]() {{ auto {o1} = {a}; auto {o2} = {b}; "
+                f"rt::CheckCmp({o1}, {o2}, {cpp_str(sym)}, {cpp_str(pyname(at))}, {cpp_str(pyname(bt))}); "
+                f"return (rt::Val({o1}) {sym} rt::Val({o2})); }})()"
+            )
         return None

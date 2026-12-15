@@ -134,9 +134,13 @@ def is_negative_int_literal(e: ast.expr) -> bool:
     """True for a negative integer literal (-1 is parsed as UnaryOp(USub, 1))."""
     if isinstance(e, ast.Constant) and type(e.value) is int:
         return e.value < 0
-    return (isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.USub)
-            and isinstance(e.operand, ast.Constant) and type(e.operand.value) is int
-            and e.operand.value > 0)
+    return (
+        isinstance(e, ast.UnaryOp)
+        and isinstance(e.op, ast.USub)
+        and isinstance(e.operand, ast.Constant)
+        and type(e.operand.value) is int
+        and e.operand.value > 0
+    )
 
 
 def expand_const_star_args(e: ast.Call) -> None:
@@ -147,7 +151,9 @@ def expand_const_star_args(e: ast.Call) -> None:
         if isinstance(a, ast.Starred) and isinstance(a.value, ast.Constant):
             v = a.value.value
             if isinstance(v, (str, bytes, tuple, list)) and all(
-                    x is None or isinstance(x, (int, float, bool, str, bytes)) for x in v):
+                x is None or isinstance(x, (int, float, bool, str, bytes))
+                for x in v
+            ):
                 for x in v:
                     out.append(ast.copy_location(ast.Constant(value=x), a))
                 changed = True
@@ -157,16 +163,22 @@ def expand_const_star_args(e: ast.Call) -> None:
         e.args = out
 
 
-
-
 def is_typevar_decl(s: ast.stmt) -> bool:
     """Whether this is `T = TypeVar("T")` (a type-variable declaration)."""
-    if not (isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name)
-            and isinstance(s.value, ast.Call)):
+    if not (
+        isinstance(s, ast.Assign)
+        and len(s.targets) == 1
+        and isinstance(s.targets[0], ast.Name)
+        and isinstance(s.value, ast.Call)
+    ):
         return False
     f = s.value.func
     return (isinstance(f, ast.Name) and f.id == "TypeVar") or (
-        isinstance(f, ast.Attribute) and f.attr == "TypeVar" and isinstance(f.value, ast.Name) and f.value.id == "typing")
+        isinstance(f, ast.Attribute)
+        and f.attr == "TypeVar"
+        and isinstance(f.value, ast.Name)
+        and f.value.id == "typing"
+    )
 
 
 def target_names(t: ast.expr) -> list[str]:
@@ -183,11 +195,18 @@ def target_names(t: ast.expr) -> list[str]:
 
 
 def unsupported(node: ast.AST, what: str) -> CompileError:
-    return CompileError(f"unsupported {what}: {type(node).__name__}", getattr(node, "lineno", None))
+    return CompileError(
+        f"unsupported {what}: {type(node).__name__}",
+        getattr(node, "lineno", None),
+    )
 
 
-def collect_assigned(stmts: list[ast.stmt], nested: list[ast.FunctionDef] | None = None,
-                     nonlocals: set[str] | None = None, at_module: bool = False) -> tuple[list[str], set[str]]:
+def collect_assigned(
+    stmts: list[ast.stmt],
+    nested: list[ast.FunctionDef] | None = None,
+    nonlocals: set[str] | None = None,
+    at_module: bool = False,
+) -> tuple[list[str], set[str]]:
     """Names assigned directly under a function (or module) and names declared global.
 
     If nested and nonlocals are passed, collect nested function definitions and nonlocal names there
@@ -229,15 +248,23 @@ def collect_assigned(stmts: list[ast.stmt], nested: list[ast.FunctionDef] | None
                 globals_.update(s.names)
             elif isinstance(s, ast.Nonlocal):
                 if nonlocals is None:
-                    raise CompileError("nonlocal is only allowed inside a function", s.lineno)
+                    raise CompileError(
+                        "nonlocal is only allowed inside a function", s.lineno
+                    )
                 nonlocals.update(s.names)
             elif isinstance(s, ast.FunctionDef):
                 if nested is None:
-                    raise CompileError("nested functions are not supported", s.lineno)
-                nested.append(s)  # the function name is not a variable; its body is handled when analyzing that function
+                    raise CompileError(
+                        "nested functions are not supported", s.lineno
+                    )
+                nested.append(
+                    s
+                )  # the function name is not a variable; its body is handled when analyzing that function
             elif isinstance(s, ast.ClassDef):
                 if nested is not None and not at_module:
-                    raise CompileError("classes inside functions are not supported", s.lineno)
+                    raise CompileError(
+                        "classes inside functions are not supported", s.lineno
+                    )
 
     walk(stmts)
     return assigned, globals_
@@ -248,12 +275,16 @@ def walrus_names(s: ast.stmt) -> list[str]:
     out: list[str] = []
 
     def walk(n: ast.AST) -> None:
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+        if isinstance(
+            n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+        ):
             return
         if isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name):
             out.append(n.target.id)
         for c in ast.iter_child_nodes(n):
-            if not isinstance(c, ast.stmt):  # collect_assigned walks nested statements separately
+            if not isinstance(
+                c, ast.stmt
+            ):  # collect_assigned walks nested statements separately
                 walk(c)
 
     for c in ast.iter_child_nodes(s):
@@ -264,12 +295,16 @@ def walrus_names(s: ast.stmt) -> list[str]:
 
 def has_yield(stmts: list[ast.stmt]) -> bool:
     """Whether the function body contains yield (nested functions, lambdas, and classes have their own scopes)."""
+
     def walk(n: ast.AST) -> bool:
         if isinstance(n, (ast.Yield, ast.YieldFrom)):
             return True
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+        if isinstance(
+            n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+        ):
             return False
         return any(walk(c) for c in ast.iter_child_nodes(n))
+
     return any(walk(s) for s in stmts)
 
 
@@ -285,39 +320,83 @@ def has_value_return(stmts: list[ast.stmt]) -> bool:
 
 
 class Infer(ClassInfer, StrInfer, UnionInfer):
-    int_overflow = "check"  # --int-overflow (set by the compiler before running)
+    int_overflow = (
+        "check"  # --int-overflow (set by the compiler before running)
+    )
 
-    def __init__(self, tree: ast.Module, diag: Diagnostics, facts: PassFacts | None = None):
+    def __init__(
+        self,
+        tree: ast.Module,
+        diag: Diagnostics,
+        facts: PassFacts | None = None,
+    ):
         self.tree = tree
         self.default_initializers = {
-            s.targets[0].id: s.value for s in tree.body
-            if isinstance(s, ast.Assign) and len(s.targets) == 1
-            and isinstance(s.targets[0], ast.Name) and s.targets[0].id.startswith("__default_")
+            s.targets[0].id: s.value
+            for s in tree.body
+            if isinstance(s, ast.Assign)
+            and len(s.targets) == 1
+            and isinstance(s.targets[0], ast.Name)
+            and s.targets[0].id.startswith("__default_")
         }
-        self.callable_results: dict[int, bool] = {}  # statically decided result of callable(x)
-        self.eta_nodes: dict[int, ast.Lambda] = {}  # functions passed by name, rewritten to lambdas (codegen uses the same lambda)
+        self.callable_results: dict[
+            int, bool
+        ] = {}  # statically decided result of callable(x)
+        self.eta_nodes: dict[
+            int, ast.Lambda
+        ] = {}  # functions passed by name, rewritten to lambdas (codegen uses the same lambda)
         self.eta_cache: dict[int, ast.Lambda] = {}
-        self.union_narrow: dict[int, tuple[Type, Type, str]] = {}  # expression id -> (current type, extracted type, use): use a union where the type is decided (checked and extracted at runtime)
-        self.union_applied: set[int] = set()  # expressions (ids) needing extraction in the final iteration
-        self.recv_ty: tuple[ast.expr, Type] | None = None  # receiver expression and type decided by class_call (used by call_method)
-        self.bound_class_attributes: set[int] = set()  # expressions (ids) reading a class-attribute function bound to an instance in the final iteration
+        self.union_narrow: dict[
+            int, tuple[Type, Type, str]
+        ] = {}  # expression id -> (current type, extracted type, use): use a union where the type is decided (checked and extracted at runtime)
+        self.union_applied: set[int] = (
+            set()
+        )  # expressions (ids) needing extraction in the final iteration
+        self.recv_ty: tuple[ast.expr, Type] | None = (
+            None  # receiver expression and type decided by class_call (used by call_method)
+        )
+        self.bound_class_attributes: set[int] = (
+            set()
+        )  # expressions (ids) reading a class-attribute function bound to an instance in the final iteration
         self.user_stream = False  # a user-defined IOBase stream is assigned to sys.stdin or sys.stdout
-        self.kwargs_pops: dict[int, Type] = {}  # kwargs.pop(key, default) call -> default type
-        self.module_fields: dict[tuple[str, str], str] = {}  # (class, field) -> module path
-        self.cond_groups: list[list[FuncInfo]] = []  # conditional definitions of the same name (all scopes)
+        self.kwargs_pops: dict[
+            int, Type
+        ] = {}  # kwargs.pop(key, default) call -> default type
+        self.module_fields: dict[
+            tuple[str, str], str
+        ] = {}  # (class, field) -> module path
+        self.cond_groups: list[
+            list[FuncInfo]
+        ] = []  # conditional definitions of the same name (all scopes)
         self.scope_class: dict[int, str] = {}  # id(method scope) -> class name
-        self.union_seen = False  # whether a union was created (if not, skip dispatch checks)
-        self.union_memo: dict[int, tuple[tuple[Type, ...], UnionDispatch | UnionDispatchStmt]] = {}
-        self.union_keep: list[object] = []  # discarded UnionDispatch objects kept so their ids are not reused
+        self.union_seen = (
+            False  # whether a union was created (if not, skip dispatch checks)
+        )
+        self.union_memo: dict[
+            int, tuple[tuple[Type, ...], UnionDispatch | UnionDispatchStmt]
+        ] = {}
+        self.union_keep: list[
+            object
+        ] = []  # discarded UnionDispatch objects kept so their ids are not reused
         self.union_counter = 0
-        self.chain_lowered: dict[int, ast.expr] = {}  # chained comparison (id) with a union -> expression rewritten as `a < b and b < c`
+        self.chain_lowered: dict[
+            int, ast.expr
+        ] = {}  # chained comparison (id) with a union -> expression rewritten as `a < b and b < c`
         self.pending_cond = False  # whether static_truth met an undecided value (read by record_static_cond)
         self.had_pending = False  # whether this iteration skipped branch analysis while waiting for a type
         self.open_pending = False  # True: analyze both branches even for conditions whose type stays undecided
-        self.static_conds: dict[int, bool] = {}  # results for statically decided if/conditional conditions (untaken sides are neither checked nor emitted)
-        self.aug_extend: dict[int, ast.stmt] = {}  # statements replacing `x += iterable` (x is a list) with x.extend(...)
-        self.dunder_calls: dict[int, ast.expr] = {}  # expressions replacing x.__repr__() etc. (on built-in values) with repr(x) etc.
-        self.facts = facts or PassFacts()  # facts passed by rewrite passes (passes.py)
+        self.static_conds: dict[
+            int, bool
+        ] = {}  # results for statically decided if/conditional conditions (untaken sides are neither checked nor emitted)
+        self.aug_extend: dict[
+            int, ast.stmt
+        ] = {}  # statements replacing `x += iterable` (x is a list) with x.extend(...)
+        self.dunder_calls: dict[
+            int, ast.expr
+        ] = {}  # expressions replacing x.__repr__() etc. (on built-in values) with repr(x) etc.
+        self.facts = (
+            facts or PassFacts()
+        )  # facts passed by rewrite passes (passes.py)
         CLASS_BASE.clear()
         self.diag = diag
         self.module_scope = Scope("module")
@@ -334,25 +413,55 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         self.store_var: dict[int, Var] = {}
         self.comp_counter = 0
         self.classes: dict[str, ClassInfo] = {}
-        self.str_args: dict[int, tuple] = {}  # str method call (id) -> (positional arguments, argument kinds)
-        self.format_plans: dict[int, FormatPlan] = {}  # str.format call (id) -> parsed format
-        self.none_binops: dict[int, str] = {}  # binary operation with None (id) -> TypeError message
-        self.percent_plans: dict[int, tuple] = {}  # % formatting expression (id) -> (parsed format, arguments)
-        self.func_by_node: dict[int, FuncInfo] = {}  # function-definition node (id) -> FuncInfo
-        self.ref_sigs: dict[FuncRef, tuple[tuple, Type]] = {}  # function used as a value -> called argument types and return type
-        self.fn_arg_types: dict[int, Type] = {}  # operator.itemgetter(...) call (id) -> type of the value passed
+        self.str_args: dict[
+            int, tuple
+        ] = {}  # str method call (id) -> (positional arguments, argument kinds)
+        self.format_plans: dict[
+            int, FormatPlan
+        ] = {}  # str.format call (id) -> parsed format
+        self.none_binops: dict[
+            int, str
+        ] = {}  # binary operation with None (id) -> TypeError message
+        self.percent_plans: dict[
+            int, tuple
+        ] = {}  # % formatting expression (id) -> (parsed format, arguments)
+        self.func_by_node: dict[
+            int, FuncInfo
+        ] = {}  # function-definition node (id) -> FuncInfo
+        self.ref_sigs: dict[
+            FuncRef, tuple[tuple, Type]
+        ] = {}  # function used as a value -> called argument types and return type
+        self.fn_arg_types: dict[
+            int, Type
+        ] = {}  # operator.itemgetter(...) call (id) -> type of the value passed
         self.star_arg_counts: dict[int, tuple[int, bool]] = {}
-        self.star_seq_nodes: dict[int, ast.expr] = {}  # call (id) -> synthesized list(...) expr for an iterator starred argument
+        self.star_seq_nodes: dict[
+            int, ast.expr
+        ] = {}  # call (id) -> synthesized list(...) expr for an iterator starred argument
         self.builtin_class_refs: dict[int, str] = {}
-        self.bound: dict[int, list[ast.expr]] = {}  # call (id) -> actual arguments rearranged to parameters (including defaults)
-        self.os_calls: list[tuple[str, ast.Call]] = []  # os.read, os.write, os.close calls
+        self.bound: dict[
+            int, list[ast.expr]
+        ] = {}  # call (id) -> actual arguments rearranged to parameters (including defaults)
+        self.os_calls: list[
+            tuple[str, ast.Call]
+        ] = []  # os.read, os.write, os.close calls
         self.rebinds_stdio = rebinds_standard_stream(tree)
         self.exit_callback_calls: dict[int, ast.Call] = {}
-        self.used_libs: set[str] = set()  # libs libraries used (decides runtime files to emit)
-        self.used_paths: dict[str, int] = {}  # called standard-library/builtin name -> first line number
-        self.native: dict[str, str] = {"exit": "sys.exit", "quit": "sys.exit", "__zip_star": "builtins.zip_star",
-                                     "__dec_set_prec": "decimal.set_prec", "__dec_set_rounding": "decimal.set_rounding",
-                                     "__dec_set_emax": "decimal.set_emax", "__dec_set_emin": "decimal.set_emin"}  # names from imports/aliases -> standard-library path (e.g. "math.sqrt")
+        self.used_libs: set[str] = (
+            set()
+        )  # libs libraries used (decides runtime files to emit)
+        self.used_paths: dict[
+            str, int
+        ] = {}  # called standard-library/builtin name -> first line number
+        self.native: dict[str, str] = {
+            "exit": "sys.exit",
+            "quit": "sys.exit",
+            "__zip_star": "builtins.zip_star",
+            "__dec_set_prec": "decimal.set_prec",
+            "__dec_set_rounding": "decimal.set_rounding",
+            "__dec_set_emax": "decimal.set_emax",
+            "__dec_set_emin": "decimal.set_emin",
+        }  # names from imports/aliases -> standard-library path (e.g. "math.sqrt")
         self.collect()
         self.split_variables()
 
@@ -367,7 +476,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             sc = sc.parent
         return self.funcs.get(name)
 
-    def var_of(self, node: ast.Name, scope: Scope, store: bool = False) -> Var | None:
+    def var_of(
+        self, node: ast.Name, scope: Scope, store: bool = False
+    ) -> Var | None:
         """The variable a Name node refers to. Split variables are decided per position (node)."""
         v = (self.store_var if store else self.load_var).get(id(node))
         if v is not None:
@@ -377,22 +488,44 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     def split_variables(self) -> None:
         """Split variables into webs per function and at module level."""
         # Module variables referenced from functions stay one variable (cross-function flow is not tracked)
-        self.walrus = {n.target.id for n in ast.walk(self.tree) if isinstance(n, ast.NamedExpr)
-                       and isinstance(n.target, ast.Name)}  # variables assigned inside expressions are not split
+        self.walrus = {
+            n.target.id
+            for n in ast.walk(self.tree)
+            if isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name)
+        }  # variables assigned inside expressions are not split
         # Variables appearing in try statements are not split (an exception anywhere in the body jumps to except, so flow cannot be tracked)
-        self.walrus |= {n.id for t in ast.walk(self.tree) if isinstance(t, ast.Try) for n in ast.walk(t)
-                        if isinstance(n, ast.Name)} | {h.name for t in ast.walk(self.tree) if isinstance(t, ast.Try)
-                                                       for h in t.handlers if h.name}
+        self.walrus |= {
+            n.id
+            for t in ast.walk(self.tree)
+            if isinstance(t, ast.Try)
+            for n in ast.walk(t)
+            if isinstance(n, ast.Name)
+        } | {
+            h.name
+            for t in ast.walk(self.tree)
+            if isinstance(t, ast.Try)
+            for h in t.handlers
+            if h.name
+        }
         module_vars = set(self.module_scope.vars) - self.walrus
         shared: set[str] = set()
         for fi in self.func_order:
             assert fi.scope is not None
-            referenced = {n.id for n in ast.walk(fi.node) if isinstance(n, ast.Name)}
+            referenced = {
+                n.id for n in ast.walk(fi.node) if isinstance(n, ast.Name)
+            }
             shared |= (referenced & module_vars) - set(fi.scope.vars)
             shared |= fi.scope.global_names & module_vars
         for ci in self.classes.values():
-            shared |= {n.id for st in ci.body_stmts for n in ast.walk(st) if isinstance(n, ast.Name)} & module_vars
-        self.split_region(self.module_stmts, self.module_scope, module_vars - shared, {})
+            shared |= {
+                n.id
+                for st in ci.body_stmts
+                for n in ast.walk(st)
+                if isinstance(n, ast.Name)
+            } & module_vars
+        self.split_region(
+            self.module_stmts, self.module_scope, module_vars - shared, {}
+        )
         for fi in self.func_order:
             assert fi.scope is not None
             names = set(fi.scope.vars) - fi.scope.global_names - self.walrus
@@ -401,12 +534,21 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 for c in fi.children:
                     assert c.scope is not None
                     own = set(c.scope.vars) - c.scope.nonlocal_names
-                    names -= {n.id for n in ast.walk(c.node) if isinstance(n, ast.Name)} - own
+                    names -= {
+                        n.id
+                        for n in ast.walk(c.node)
+                        if isinstance(n, ast.Name)
+                    } - own
             params = {p.name: p for p in fi.params if p.name in names}
             self.split_region(fi.node.body, fi.scope, names, params)
 
-    def split_region(self, body: list[ast.stmt], scope: Scope, splittable: set[str],
-                     params: dict[str, Var]) -> None:
+    def split_region(
+        self,
+        body: list[ast.stmt],
+        scope: Scope,
+        splittable: set[str],
+        params: dict[str, Var],
+    ) -> None:
         if not splittable:
             return
         wa = WebAnalysis(splittable, list(params)).run(body)
@@ -416,12 +558,20 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         for d in range(len(wa.parent)):
             r = wa.find(d)
             first_def[r] = min(first_def.get(r, d), d)
-        roots = sorted(set(load_web.values()) | set(store_web.values()), key=lambda r: first_def[r])
+        roots = sorted(
+            set(load_web.values()) | set(store_web.values()),
+            key=lambda r: first_def[r],
+        )
         param_root = {wa.find(d): n for d, n in wa.param_def.items()}
         by_name: dict[str, list[int]] = {}
         for r in roots:
             by_name.setdefault(wa.def_name[r], []).append(r)
-        taken = set(scope.vars) | set(self.module_scope.vars) | set(self.funcs) | set(params)
+        taken = (
+            set(scope.vars)
+            | set(self.module_scope.vars)
+            | set(self.funcs)
+            | set(params)
+        )
         web_var: dict[int, Var] = {}
         for name, rs in by_name.items():
             base = scope.vars[name]
@@ -455,17 +605,30 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if isinstance(n, ast.Await):
                 raise CompileError("await is not supported", n.lineno)
         for s in self.tree.body:
-            if (isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name)
-                    and isinstance(s.value, ast.Lambda)):
+            if (
+                isinstance(s, ast.Assign)
+                and len(s.targets) == 1
+                and isinstance(s.targets[0], ast.Name)
+                and isinstance(s.value, ast.Lambda)
+            ):
                 # `f = lambda x: ...` is the same as `def f(x): return ...`
-                fd = ast.FunctionDef(name=s.targets[0].id, args=s.value.args, body=[ast.Return(value=s.value.body)],
-                                     decorator_list=[], returns=None, type_comment=None, type_params=[])
+                fd = ast.FunctionDef(
+                    name=s.targets[0].id,
+                    args=s.value.args,
+                    body=[ast.Return(value=s.value.body)],
+                    decorator_list=[],
+                    returns=None,
+                    type_comment=None,
+                    type_params=[],
+                )
                 ast.copy_location(fd, s)
                 ast.copy_location(fd.body[0], s)
                 s = fd
             if isinstance(s, ast.FunctionDef):
                 if s.name in self.funcs:
-                    raise CompileError(f"function {s.name} is defined more than once", s.lineno)
+                    raise CompileError(
+                        f"function {s.name} is defined more than once", s.lineno
+                    )
                 self.funcs[s.name] = FuncInfo(s)
                 self.func_order.append(self.funcs[s.name])
                 self.func_by_node[id(s)] = self.funcs[s.name]
@@ -477,16 +640,24 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 continue  # `T = TypeVar("T")`: used only in annotations, so skip it
             elif isinstance(s, ast.ClassDef):
                 self.collect_class(s)
-                self.module_stmts.append(s)  # keep class-variable assignments at their execution position
+                self.module_stmts.append(
+                    s
+                )  # keep class-variable assignments at their execution position
             else:
                 self.module_stmts.append(s)
         cond_nested: list[ast.FunctionDef] = []
-        names, _ = collect_assigned(self.module_stmts, cond_nested, at_module=True)
+        names, _ = collect_assigned(
+            self.module_stmts, cond_nested, at_module=True
+        )
         for n in names:
             self.module_scope.vars[n] = Var(n, "global")
-        for fi in list(self.func_order):  # nested functions are registered by the enclosing function's setup_func
+        for fi in list(
+            self.func_order
+        ):  # nested functions are registered by the enclosing function's setup_func
             self.setup_func(fi)
-        for nd in cond_nested:  # definitions inside module-level branches (conditional definitions)
+        for nd in (
+            cond_nested
+        ):  # definitions inside module-level branches (conditional definitions)
             self.add_cond_func(self.module_scope, None, nd)
         self.check_annotation_names()
 
@@ -497,15 +668,24 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         so leaving it would change the output.
         """
         import builtins
+
         tree = self.tree
-        if any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
-               and any(a.name == "annotations" for a in n.names) for n in ast.walk(tree)):
+        if any(
+            isinstance(n, ast.ImportFrom)
+            and n.module == "__future__"
+            and any(a.name == "annotations" for a in n.names)
+            for n in ast.walk(tree)
+        ):
             return  # annotations are not evaluated
         bound = set(dir(builtins))
         for n in ast.walk(tree):
-            if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+            if isinstance(n, ast.Name) and isinstance(
+                n.ctx, (ast.Store, ast.Del)
+            ):
                 bound.add(n.id)
-            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            elif isinstance(
+                n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            ):
                 bound.add(n.name)
             elif isinstance(n, ast.arg):
                 bound.add(n.arg)
@@ -518,7 +698,12 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
         def signature(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
             a = fn.args
-            for arg in a.posonlyargs + a.args + a.kwonlyargs + [x for x in (a.vararg, a.kwarg) if x]:
+            for arg in (
+                a.posonlyargs
+                + a.args
+                + a.kwonlyargs
+                + [x for x in (a.vararg, a.kwarg) if x]
+            ):
                 if arg.annotation is not None:
                     exprs.append(arg.annotation)
             if fn.returns is not None:
@@ -533,15 +718,24 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     walk(s.body, in_func)
                 elif isinstance(s, ast.AnnAssign) and not in_func:
                     exprs.append(s.annotation)
-                if not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if not isinstance(
+                    s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                ):
                     for sub in stmt_lists(s):
                         walk(sub, in_func)
 
         walk(tree.body, False)
         for e in exprs:
             for n in ast.walk(e):
-                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in bound:
-                    raise CompileError(f"name {n.id} is not defined (type annotations are evaluated at runtime)", n.lineno)
+                if (
+                    isinstance(n, ast.Name)
+                    and isinstance(n.ctx, ast.Load)
+                    and n.id not in bound
+                ):
+                    raise CompileError(
+                        f"name {n.id} is not defined (type annotations are evaluated at runtime)",
+                        n.lineno,
+                    )
 
     def collect_import(self, s: ast.Import | ast.ImportFrom) -> None:
         supported = ", ".join(SUPPORTED_MODULES)
@@ -550,7 +744,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 if a.name in IGNORED_MODULES:
                     continue
                 if a.name not in SUPPORTED_MODULES:
-                    raise CompileError(f"import {a.name} is not supported (supported modules: {supported})", s.lineno)
+                    raise CompileError(
+                        f"import {a.name} is not supported (supported modules: {supported})",
+                        s.lineno,
+                    )
                 self.native[a.asname or a.name] = a.name
                 if a.asname is None and "." in a.name:
                     top = a.name.split(".", 1)[0]
@@ -561,7 +758,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if s.module in IGNORED_MODULES:
             return
         if s.module not in SUPPORTED_MODULES:
-            raise CompileError(f"from {s.module} import ... is not supported (supported modules: {supported})", s.lineno)
+            raise CompileError(
+                f"from {s.module} import ... is not supported (supported modules: {supported})",
+                s.lineno,
+            )
         for a in s.names:
             if a.name == "*":  # from M import *: bring in all supported names
                 for n in star_names(s.module):
@@ -574,14 +774,21 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def is_native_alias(self, s: ast.stmt) -> bool:
         """If this assigns an alias of a standard-library function (e.g. `input = sys.stdin.readline`), register it and return True."""
-        if not (isinstance(s, ast.Assign) and all(isinstance(t, ast.Name) for t in s.targets)):
+        if not (
+            isinstance(s, ast.Assign)
+            and all(isinstance(t, ast.Name) for t in s.targets)
+        ):
             return False
         path = self.native_path(s.value, None)
         if path is None or not is_known(path) or path in DECORATOR_ONLY:
             return False
-        if self.rebinds_stdio and (path in STDIO_METHOD_RECEIVERS or path in STREAM_SLOTS):
+        if self.rebinds_stdio and (
+            path in STDIO_METHOD_RECEIVERS or path in STREAM_SLOTS
+        ):
             return False
-        for t in s.targets:  # chained assignments like `a = b = bisect_left` also become aliases
+        for t in (
+            s.targets
+        ):  # chained assignments like `a = b = bisect_left` also become aliases
             self.native[t.id] = path  # type: ignore[attr-defined]
         return True
 
@@ -590,14 +797,24 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         f = e.func
         path = self.native_path(f, scope)
         if path != "builtins.open":
-            if path is not None or not (isinstance(f, ast.Name) and f.id == "open" and f.id not in self.funcs):
+            if path is not None or not (
+                isinstance(f, ast.Name)
+                and f.id == "open"
+                and f.id not in self.funcs
+            ):
                 return False
             if scope is not None and self.var_of(f, scope) is not None:
                 return False
         a = e.args[0] if len(e.args) == 1 and not e.keywords else None
-        if isinstance(a, ast.NamedExpr) and isinstance(a.target, ast.Name):  # open(x := 0): assign 0 to x and open stdin
+        if isinstance(a, ast.NamedExpr) and isinstance(
+            a.target, ast.Name
+        ):  # open(x := 0): assign 0 to x and open stdin
             a = a.value
-        return isinstance(a, ast.Constant) and a.value == 0 and type(a.value) is int
+        return (
+            isinstance(a, ast.Constant)
+            and a.value == 0
+            and type(a.value) is int
+        )
 
     def native_path(self, e: ast.expr, scope: Scope | None) -> str | None:
         """The path if the expression refers to a standard-library name (`math.sqrt`, `sys.stdin.readline`, `gcd`, etc.)."""
@@ -610,10 +827,16 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if isinstance(e, ast.Attribute):
             if isinstance(e.value, ast.Name) and e.value.id == "self":
                 cls = self.class_of_scope(scope)
-                path = self.module_fields.get((cls, e.attr)) if cls is not None else None
+                path = (
+                    self.module_fields.get((cls, e.attr))
+                    if cls is not None
+                    else None
+                )
                 if path is not None:
                     return path
-            if isinstance(e.value, ast.Call) and self.is_open_stdin(e.value, scope):
+            if isinstance(e.value, ast.Call) and self.is_open_stdin(
+                e.value, scope
+            ):
                 base: str | None = "sys.__stdin__"
             else:
                 base = self.native_path(e.value, scope)
@@ -630,10 +853,15 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         return None
 
     def is_module_field(self, e: ast.Attribute, scope: Scope | None) -> bool:
-        return (isinstance(e.value, ast.Name) and e.value.id == "self"
-                and (self.class_of_scope(scope), e.attr) in self.module_fields)
+        return (
+            isinstance(e.value, ast.Name)
+            and e.value.id == "self"
+            and (self.class_of_scope(scope), e.attr) in self.module_fields
+        )
 
-    def add_cond_func(self, scope: Scope, parent: FuncInfo | None, nd: ast.FunctionDef) -> FuncInfo:
+    def add_cond_func(
+        self, scope: Scope, parent: FuncInfo | None, nd: ast.FunctionDef
+    ) -> FuncInfo:
         """Register one conditional definition (a def inside a branch).
 
         Definitions of the same name form a
@@ -643,7 +871,11 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         child = FuncInfo(nd)
         child.parent = parent
         var = scope.vars.get(nd.name)
-        if var is not None and nd.name not in scope.cond_funcs and nd.name not in scope.local_funcs:
+        if (
+            var is not None
+            and nd.name not in scope.cond_funcs
+            and nd.name not in scope.local_funcs
+        ):
             child.target_var = var
             child.called = True  # calls go through the variable, so this definition is always emitted
             if parent is not None:
@@ -666,21 +898,36 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         self.func_by_node[id(nd)] = child
         self.setup_func(child)
         if len(child.params) != len(group[0].params):
-            raise CompileError(f"conditional definitions of {nd.name} must have the same number of parameters", nd.lineno)
+            raise CompileError(
+                f"conditional definitions of {nd.name} must have the same number of parameters",
+                nd.lineno,
+            )
         return child
 
     def setup_func(self, fi: FuncInfo) -> None:
         node = fi.node
         a = node.args
-        positional = a.posonlyargs + a.args  # treat positional-only parameters like positional ones (slightly widens what can be passed by keyword)
+        positional = (
+            a.posonlyargs + a.args
+        )  # treat positional-only parameters like positional ones (slightly widens what can be passed by keyword)
         for d in a.defaults + [d for d in a.kw_defaults if d is not None]:
             if not is_const_expr(d):
-                raise CompileError("default arguments must be constant expressions (list values are not supported in a nested def)", d.lineno)
-        fi.defaults = ([None] * (len(positional) - len(a.defaults)) + list(a.defaults)
-                       + list(a.kw_defaults) + [None] * (int(a.vararg is not None) + int(a.kwarg is not None)))
+                raise CompileError(
+                    "default arguments must be constant expressions (list values are not supported in a nested def)",
+                    d.lineno,
+                )
+        fi.defaults = (
+            [None] * (len(positional) - len(a.defaults))
+            + list(a.defaults)
+            + list(a.kw_defaults)
+            + [None] * (int(a.vararg is not None) + int(a.kwarg is not None))
+        )
         if node.decorator_list:
             raise CompileError("decorators are not supported", node.lineno)
-        scope = Scope("func", fi.parent.scope if fi.parent is not None else self.module_scope)
+        scope = Scope(
+            "func",
+            fi.parent.scope if fi.parent is not None else self.module_scope,
+        )
         fi.scope = scope
         for arg in positional + a.kwonlyargs:
             v = Var(arg.arg, "param")
@@ -694,7 +941,11 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if arg is None:
                 continue
             v = Var(arg.arg, "param")
-            elem = self.ann_to_type(arg.annotation) if arg.annotation is not None else None
+            elem = (
+                self.ann_to_type(arg.annotation)
+                if arg.annotation is not None
+                else None
+            )
             if kind == "vararg":  # *args is a variable-length tuple
                 v.raw = TVTuple(BOTTOM)
                 v.ann = TVTuple(elem) if elem is not None else None
@@ -710,7 +961,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 fi.params[0].ty = TClass(fi.cls.name)
             elif fi.kind == "classmethod":
                 if not fi.params:
-                    raise CompileError(f"classmethod {node.name} has no cls (the first argument)", node.lineno)
+                    raise CompileError(
+                        f"classmethod {node.name} has no cls (the first argument)",
+                        node.lineno,
+                    )
                 fi.params[0].ty = TClassObj(fi.cls.name)
         nested: list[ast.FunctionDef] = []
         nonlocals: set[str] = set()
@@ -724,18 +978,30 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         for n in sorted(nonlocals):
             outer = scope.parent.lookup(n) if scope.parent is not None else None
             if fi.parent is None or outer is None or outer.kind == "global":
-                raise CompileError(f"nonlocal {n} does not refer to a variable in an enclosing function", node.lineno)
-        for n in sorted(globals_):  # sort because set order depends on the hash seed (keep output deterministic)
+                raise CompileError(
+                    f"nonlocal {n} does not refer to a variable in an enclosing function",
+                    node.lineno,
+                )
+        for n in sorted(
+            globals_
+        ):  # sort because set order depends on the hash seed (keep output deterministic)
             if n not in self.module_scope.vars:
                 self.module_scope.vars[n] = Var(n, "global")
         fi.has_value_return = has_value_return(node.body)
         fi.is_gen = has_yield(node.body)
         if fi.is_gen:
             if fi.has_value_return:
-                raise CompileError("returning a value from a generator is not supported", node.lineno)
+                raise CompileError(
+                    "returning a value from a generator is not supported",
+                    node.lineno,
+                )
             if nonlocals:
-                raise CompileError("nonlocal inside a generator is not supported", node.lineno)
-            fi.ret = TIter(BOTTOM)  # ignore the return annotation (decide from yielded value types)
+                raise CompileError(
+                    "nonlocal inside a generator is not supported", node.lineno
+                )
+            fi.ret = TIter(
+                BOTTOM
+            )  # ignore the return annotation (decide from yielded value types)
         else:
             if node.returns is not None:
                 fi.ret_ann = self.ann_to_type(node.returns)
@@ -771,12 +1037,20 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return NONE
             if isinstance(a.value, str):  # string annotation "list[int]"
                 try:
-                    return self.ann_to_type(ast.parse(a.value, mode="eval").body)
+                    return self.ann_to_type(
+                        ast.parse(a.value, mode="eval").body
+                    )
                 except SyntaxError:
                     return None
             return None
-        if isinstance(a, ast.Attribute) and isinstance(a.value, ast.Name) and a.value.id in ("typing", "t", "tp"):
-            return self.ann_to_type(ast.Name(id=a.attr, ctx=ast.Load()))  # e.g. typing.List
+        if (
+            isinstance(a, ast.Attribute)
+            and isinstance(a.value, ast.Name)
+            and a.value.id in ("typing", "t", "tp")
+        ):
+            return self.ann_to_type(
+                ast.Name(id=a.attr, ctx=ast.Load())
+            )  # e.g. typing.List
         if isinstance(a, ast.BinOp) and isinstance(a.op, ast.BitOr):  # X | None
             left, right = self.ann_to_type(a.left), self.ann_to_type(a.right)
             if right == NONE and left not in (None, NONE):
@@ -803,9 +1077,16 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return TSet(hole(parts[0]))
             if name in ("dict", "Dict") and len(parts) == 2:
                 return TDict(hole(parts[0]), hole(parts[1]))
-            if name in ("tuple", "Tuple") and not any(isinstance(e, ast.Constant) and e.value is Ellipsis for e in elts):
+            if name in ("tuple", "Tuple") and not any(
+                isinstance(e, ast.Constant) and e.value is Ellipsis
+                for e in elts
+            ):
                 return TTuple(tuple(hole(p) for p in parts))
-            if name == "Optional" and len(parts) == 1 and parts[0] not in (None, NONE):
+            if (
+                name == "Optional"
+                and len(parts) == 1
+                and parts[0] not in (None, NONE)
+            ):
                 return opt_of(parts[0])
         return None
 
@@ -823,13 +1104,25 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 break
         else:
             raise CompileError("type inference did not converge")
-        for group in self.cond_groups:  # conditional definitions share the joined return type
+        for group in (
+            self.cond_groups
+        ):  # conditional definitions share the joined return type
             joined = group[0].ret_raw
             for m in group[1:]:
                 try:
-                    joined = join(joined, m.ret_raw, self.lossy_cb(group[0].node, "return value of a conditional function"))
+                    joined = join(
+                        joined,
+                        m.ret_raw,
+                        self.lossy_cb(
+                            group[0].node,
+                            "return value of a conditional function",
+                        ),
+                    )
                 except JoinError:
-                    raise CompileError(f"conditional definitions of {group[0].name} return incompatible types", group[0].node.lineno)
+                    raise CompileError(
+                        f"conditional definitions of {group[0].name} return incompatible types",
+                        group[0].node.lineno,
+                    )
             for m in group:
                 m.ret_raw = joined
         self.final = True
@@ -853,7 +1146,11 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     if fi.cls is not None:
                         self.scope_class[id(fi.scope)] = fi.cls.name
                     self.stmts(fi.node.body, fi.scope)
-                    if fi.has_value_return and not self.final and self.can_fall_through(fi.node.body, fi.scope):
+                    if (
+                        fi.has_value_return
+                        and not self.final
+                        and self.can_fall_through(fi.node.body, fi.scope)
+                    ):
                         self.join_none_ret(fi, fi.node)
                     self.cur_func = None
         if not self.final:
@@ -864,14 +1161,20 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     continue
                 for param, default in zip(fi.params, fi.defaults):
                     pt = self.resolve_funcs(param.ty)
-                    if default is None or not isinstance(pt, TFunc) or pt.params is None:
+                    if (
+                        default is None
+                        or not isinstance(pt, TFunc)
+                        or pt.params is None
+                    ):
                         continue
                     dt = self.ty(default, self.module_scope)
                     if isinstance(dt, TFunc) and dt.params is None:
                         sig = TFunc(frozenset(), pt.params, pt.ret)
                         self.refine(default, sig, self.module_scope)
                         if isinstance(default, ast.Name):
-                            initializer = self.default_initializers.get(default.id)
+                            initializer = self.default_initializers.get(
+                                default.id
+                            )
                             if isinstance(initializer, (ast.Name, ast.Call)):
                                 self.refine(initializer, sig, self.module_scope)
 
@@ -886,9 +1189,18 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 "differently from Python",
                 getattr(node, "lineno", None),
             )
+
         return cb
 
-    def widen(self, old: Type, new: Type, node: ast.AST, label: str, error: str, note: str = "") -> Type:
+    def widen(
+        self,
+        old: Type,
+        new: Type,
+        node: ast.AST,
+        label: str,
+        error: str,
+        note: str = "",
+    ) -> Type:
         """Return the join of old and new. If the type changes, mark that iteration must continue (mark_changed). The caller writes the result.
 
         The post-convergence scan does not update types and returns old unchanged. If the join fails, raise a compile error `error: {old} and {new}{note}`.
@@ -907,24 +1219,46 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 t = join(old, new, self.lossy_cb(node, label))
             except JoinError:
                 try:  # container element mismatches widen to a union (list[int] and list[str] become list[union[int | str]])
-                    t = join(old, new, self.lossy_cb(node, label), elem_union=True)
+                    t = join(
+                        old, new, self.lossy_cb(node, label), elem_union=True
+                    )
                 except JoinError:
                     if not (self.union_ok(old) and self.union_ok(new)):
-                        raise CompileError(f"{error}: {old} and {new}{note}", getattr(node, "lineno", None))
-                    t = join(old, new, self.lossy_cb(node, label), union=True)  # may be any of several value types (a union)
+                        raise CompileError(
+                            f"{error}: {old} and {new}{note}",
+                            getattr(node, "lineno", None),
+                        )
+                    t = join(
+                        old, new, self.lossy_cb(node, label), union=True
+                    )  # may be any of several value types (a union)
                     self.union_seen = True
         if titer_depth(t) > 2:
-            t = cap_titer_depth(t)  # recursive generators nest iterator types; truncate so inference reaches a fixed point
-        if type_depth(t) > MAX_TYPE_DEPTH:  # types growing one level per iteration (e.g. D = [f(x) for x in D]) never converge
-            raise CompileError(f"type inference did not converge because the type nesting kept growing: {label}", getattr(node, "lineno", None))
+            t = cap_titer_depth(
+                t
+            )  # recursive generators nest iterator types; truncate so inference reaches a fixed point
+        if (
+            type_depth(t) > MAX_TYPE_DEPTH
+        ):  # types growing one level per iteration (e.g. D = [f(x) for x in D]) never converge
+            raise CompileError(
+                f"type inference did not converge because the type nesting kept growing: {label}",
+                getattr(node, "lineno", None),
+            )
         if t != old:
             self.mark_changed()
         if not self.union_seen and self.has_union(t):
-            self.union_seen = True  # operations on union values are typed per arm
+            self.union_seen = (
+                True  # operations on union values are typed per arm
+            )
         return t
 
     def join_var(self, var: Var, t: Type, node: ast.AST) -> None:
-        var.raw = self.widen(var.raw, t, node, f"variable {var.name}", f"type conflict for variable {var.name}")
+        var.raw = self.widen(
+            var.raw,
+            t,
+            node,
+            f"variable {var.name}",
+            f"type conflict for variable {var.name}",
+        )
 
     def refine(self, expr: ast.expr, t: Type, scope: Scope) -> None:
         """Require the type of expr to be at least t (e.g. deciding an empty container's element type)."""
@@ -934,13 +1268,27 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             v = self.var_of(expr, scope)
             if v is not None:
                 self.join_var(v, t, expr)
-        elif (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)
-              and (fi := self.func_of(expr.func.id, scope)) is not None and self.var_of(expr.func, scope) is None
-              and (is_shared_ref(t) or isinstance(t, TFunc))):
+        elif (
+            isinstance(expr, ast.Call)
+            and isinstance(expr.func, ast.Name)
+            and (fi := self.func_of(expr.func.id, scope)) is not None
+            and self.var_of(expr.func, scope) is None
+            and (is_shared_ref(t) or isinstance(t, TFunc))
+        ):
             # Propagate the required container or callable type to the function return.
-            fi.ret_raw = self.widen(fi.ret_raw, t, expr, f"return value of {fi.name}", f"return type conflict for {fi.name}")
-        elif (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute)
-              and expr.func.attr == "setdefault" and len(expr.args) == 2):
+            fi.ret_raw = self.widen(
+                fi.ret_raw,
+                t,
+                expr,
+                f"return value of {fi.name}",
+                f"return type conflict for {fi.name}",
+            )
+        elif (
+            isinstance(expr, ast.Call)
+            and isinstance(expr.func, ast.Attribute)
+            and expr.func.attr == "setdefault"
+            and len(expr.args) == 2
+        ):
             # Propagate the value type to d, as in d.setdefault(k, []).append(x)
             kt = self.ty(expr.args[0], scope)
             self.refine(expr.func.value, TDict(kt, t), scope)
@@ -948,7 +1296,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             v = self.field_var(expr, scope)
             if v is not None:
                 self.join_var(v, t, expr)
-        elif isinstance(expr, ast.Subscript) and not isinstance(expr.slice, ast.Slice):
+        elif isinstance(expr, ast.Subscript) and not isinstance(
+            expr.slice, ast.Slice
+        ):
             bt = self.ty(expr.value, scope)
             if self.tyv(expr.slice, scope) == LIBS.slice_type():
                 if isinstance(bt, TList) and isinstance(t, TList):
@@ -962,7 +1312,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 k = self.const_index(expr.slice)
                 if k is not None and -len(bt.elems) <= k < len(bt.elems):
                     k %= len(bt.elems)
-                    elems = tuple(t if i == k else e for i, e in enumerate(bt.elems))
+                    elems = tuple(
+                        t if i == k else e for i, e in enumerate(bt.elems)
+                    )
                     self.refine(expr.value, TTuple(elems), scope)
             else:
                 self.refine(expr.value, self.like_list(bt, t), scope)
@@ -971,9 +1323,13 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     def like_list(like: Type, elem: Type) -> Type:
         """The same kind as like (list or array) with element type elem."""
         like = unopt(like)
-        return TArray(elem, like.code) if isinstance(like, TArray) else TList(elem)
+        return (
+            TArray(elem, like.code) if isinstance(like, TArray) else TList(elem)
+        )
 
-    def is_user_text_stream(self, t: Type, slot: str, node: ast.AST | None = None) -> bool:
+    def is_user_text_stream(
+        self, t: Type, slot: str, node: ast.AST | None = None
+    ) -> bool:
         """Whether a user-defined class provides the text-stream methods a stdio slot needs."""
         if not isinstance(t, TClass):
             return False
@@ -990,9 +1346,21 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     f = ci.fields[name]
                     if isinstance(f.ty, TFunc):
                         refs = f.ty.refs
-                        lam = next((r for r in refs if isinstance(r, FuncRef) and isinstance(r.node, ast.Lambda)), None)
+                        lam = next(
+                            (
+                                r
+                                for r in refs
+                                if isinstance(r, FuncRef)
+                                and isinstance(r.node, ast.Lambda)
+                            ),
+                            None,
+                        )
                         if lam is not None:
-                            n = len(f.ty.params) if f.ty.params is not None else 0
+                            n = (
+                                len(f.ty.params)
+                                if f.ty.params is not None
+                                else 0
+                            )
                             args = []
                             if n:
                                 args.append(STR if name == "write" else INT)
@@ -1011,22 +1379,38 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             self.user_stream = True
         return found
 
-    def assign_target(self, target: ast.expr, t: Type, scope: Scope, node: ast.AST) -> None:
+    def assign_target(
+        self, target: ast.expr, t: Type, scope: Scope, node: ast.AST
+    ) -> None:
         if isinstance(target, ast.Name):
             v = self.var_of(target, scope, store=True)
             if v is None:
-                raise CompileError(f"cannot resolve name {target.id}", target.lineno)
+                raise CompileError(
+                    f"cannot resolve name {target.id}", target.lineno
+                )
             self.join_var(v, t, node)
         elif isinstance(target, (ast.Tuple, ast.List)):
             t = value_type(t)
             n = len(target.elts)
-            stars = [i for i, e in enumerate(target.elts) if isinstance(e, ast.Starred)]
+            stars = [
+                i
+                for i, e in enumerate(target.elts)
+                if isinstance(e, ast.Starred)
+            ]
             if len(stars) > 1:
-                raise CompileError("only one starred assignment target is allowed", target.lineno)
+                raise CompileError(
+                    "only one starred assignment target is allowed",
+                    target.lineno,
+                )
             if stars:
-                if t != BOTTOM and not isinstance(t, (TList, TIter, TTuple, TVTuple, TSet)):
+                if t != BOTTOM and not isinstance(
+                    t, (TList, TIter, TTuple, TVTuple, TSet)
+                ):
                     if not (isinstance(t, TOpaque) and t.name == "file"):
-                        raise CompileError(f"starred assignment only supports unpacking a list ({t})", target.lineno)
+                        raise CompileError(
+                            f"starred assignment only supports unpacking a list ({t})",
+                            target.lineno,
+                        )
                 if t == BOTTOM:
                     elem = BOTTOM
                 elif isinstance(t, TTuple):
@@ -1043,7 +1427,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return
             if isinstance(t, TTuple):
                 if len(t.elems) != n:
-                    raise CompileError(f"tuple unpacking count mismatch ({n} targets for {len(t.elems)} values)", target.lineno)
+                    raise CompileError(
+                        f"tuple unpacking count mismatch ({n} targets for {len(t.elems)} values)",
+                        target.lineno,
+                    )
                 for e, et in zip(target.elts, t.elems):
                     self.assign_target(e, et, scope, node)
             elif isinstance(t, (TList, TVTuple, TIter)):
@@ -1051,14 +1438,22 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     self.assign_target(e, t.elem, scope, node)
             elif isinstance(t, TOpaque) and t.name == "file":
                 for e in target.elts:
-                    self.assign_target(e, STR, scope, node)  # a file expands to a list of lines
+                    self.assign_target(
+                        e, STR, scope, node
+                    )  # a file expands to a list of lines
             elif t == BOTTOM:
                 for e in target.elts:
                     self.assign_target(e, BOTTOM, scope, node)
-            elif isinstance(t, TClass) and (fields := self.classes[t.name].nt_fields) is not None:
+            elif (
+                isinstance(t, TClass)
+                and (fields := self.classes[t.name].nt_fields) is not None
+            ):
                 ci = self.classes[t.name]
                 if len(fields) != n:
-                    raise CompileError(f"namedtuple unpacking count mismatch ({n} targets for {len(fields)} values)", target.lineno)
+                    raise CompileError(
+                        f"namedtuple unpacking count mismatch ({n} targets for {len(fields)} values)",
+                        target.lineno,
+                    )
                 for e, fname in zip(target.elts, fields):
                     self.assign_target(e, ci.fields[fname].ty, scope, node)
             else:
@@ -1067,8 +1462,13 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             path = self.native_path(target, scope)
             if path is not None and path in STREAM_SLOTS:
                 slot = STREAM_SLOTS[path]
-                if not is_text_stream_type(t) and not self.is_user_text_stream(t, slot, node):
-                    raise CompileError("Standard streams must be text streams or None", target.lineno)
+                if not is_text_stream_type(t) and not self.is_user_text_stream(
+                    t, slot, node
+                ):
+                    raise CompileError(
+                        "Standard streams must be text streams or None",
+                        target.lineno,
+                    )
                 return
             self.assign_attr(target, t, scope, node)
         elif isinstance(target, ast.Subscript):
@@ -1081,13 +1481,23 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 if bt == MEMORYVIEW:
                     return
                 if bt != BOTTOM and not isinstance(bt, TList):
-                    raise CompileError(f"slice assignment to {bt} is supported only for lists", target.lineno)
+                    raise CompileError(
+                        f"slice assignment to {bt} is supported only for lists",
+                        target.lineno,
+                    )
                 vt = value_type(t)
                 lv = None if vt == BOTTOM else self.as_list_type(vt)
                 if vt != BOTTOM and lv is None:
-                    raise CompileError(f"the value assigned to a slice must be iterable ({vt})", target.lineno)
+                    raise CompileError(
+                        f"the value assigned to a slice must be iterable ({vt})",
+                        target.lineno,
+                    )
                 if lv is not None:
-                    self.refine(target.value, self.like_list(self.tyv(target.value, scope), lv.elem), scope)
+                    self.refine(
+                        target.value,
+                        self.like_list(self.tyv(target.value, scope), lv.elem),
+                        scope,
+                    )
                 return
             bt = self.tyv(target.value, scope)
             it_raw = self.ty(target.slice, scope)  # dict keys stay Optional
@@ -1104,8 +1514,14 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if bt == STR:
                 raise CompileError("str is immutable", target.lineno)
             if bt != BOTTOM and not isinstance(bt, (TList, TDeque)):
-                raise CompileError(f"item assignment to {bt} is not supported", target.lineno)
-            self.refine(target.value, TDeque(t) if isinstance(bt, TDeque) else self.like_list(bt, t), scope)
+                raise CompileError(
+                    f"item assignment to {bt} is not supported", target.lineno
+                )
+            self.refine(
+                target.value,
+                TDeque(t) if isinstance(bt, TDeque) else self.like_list(bt, t),
+                scope,
+            )
         else:
             raise unsupported(target, "assignment target")
 
@@ -1125,13 +1541,22 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             self.stmt(s, scope)
 
     def stmt(self, s: ast.stmt, scope: Scope) -> None:
-        if isinstance(s, ast.Assign) and getattr(s, "narrow_class_else", None) is not None:
+        if (
+            isinstance(s, ast.Assign)
+            and getattr(s, "narrow_class_else", None) is not None
+        ):
             raw = self.ty(s.value, scope)
             narrow = self.nullable_class_else_type(raw, s.narrow_class_else)  # type: ignore[attr-defined]
             if narrow is not None:
-                self.union_narrow[id(s.value)] = (raw, narrow, f"class_else:{s.narrow_class_else}")  # type: ignore[attr-defined]
+                self.union_narrow[id(s.value)] = (
+                    raw,
+                    narrow,
+                    f"class_else:{s.narrow_class_else}",
+                )  # type: ignore[attr-defined]
         if self.union_seen and isinstance(s, (ast.Assign, ast.AugAssign)):
-            if self.union_store_dispatch(s, scope) is not None:  # item assignment to a union is typed per arm
+            if (
+                self.union_store_dispatch(s, scope) is not None
+            ):  # item assignment to a union is typed per arm
                 return
         if isinstance(s, ast.Assign) and getattr(s, "narrow", None) is not None:
             self.narrow_assign(s, scope)
@@ -1141,7 +1566,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 raise unsupported(s, "statement")
             m(s, scope)
         except JoinError as e:
-            raise CompileError(f"type conflict: {e}", getattr(s, "lineno", None))
+            raise CompileError(
+                f"type conflict: {e}", getattr(s, "lineno", None)
+            )
 
     def st_Expr(self, s: ast.Expr, scope: Scope) -> None:
         if isinstance(s.value, ast.Constant):
@@ -1162,18 +1589,30 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             t = NONE if y.value is None else self.ty(y.value, scope)
         if self.final:
             return
-        new = self.widen(fi.ret.elem, t, y, f"yield of {fi.name}", f"yielded value type conflict for {fi.name}")  # type: ignore[union-attr]
+        new = self.widen(
+            fi.ret.elem,
+            t,
+            y,
+            f"yield of {fi.name}",
+            f"yielded value type conflict for {fi.name}",
+        )  # type: ignore[union-attr]
         if new != fi.ret.elem:  # type: ignore[union-attr]
             fi.ret = TIter(new)
 
     def ty_Yield(self, e: ast.Yield, scope: Scope) -> Type:
         self.yield_stmt(e, scope)
         fi = self.cur_func
-        return fi.ret.elem if fi is not None and isinstance(fi.ret, TIter) else BOTTOM  # type: ignore[union-attr]
+        return (
+            fi.ret.elem
+            if fi is not None and isinstance(fi.ret, TIter)
+            else BOTTOM
+        )  # type: ignore[union-attr]
 
     def ty_YieldFrom(self, e: ast.YieldFrom, scope: Scope) -> Type:
         self.yield_stmt(e, scope)
-        return NONE  # the delegated generator returns no value in this transpiler
+        return (
+            NONE  # the delegated generator returns no value in this transpiler
+        )
 
     def st_Pass(self, s, scope) -> None:
         pass
@@ -1198,11 +1637,23 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             target = s.targets[0]
             cls = self.class_of_scope(scope)
             path = self.native_path(s.value, scope)
-            if (cls is not None and isinstance(target.value, ast.Name) and target.value.id == "self"
-                    and (cls, target.attr) in self.module_fields and path not in MODULE_PATHS):
-                raise CompileError(f"module alias field {target.attr} is reassigned", target.lineno)
-            if (cls is not None and isinstance(target.value, ast.Name) and target.value.id == "self"
-                    and path in MODULE_PATHS):
+            if (
+                cls is not None
+                and isinstance(target.value, ast.Name)
+                and target.value.id == "self"
+                and (cls, target.attr) in self.module_fields
+                and path not in MODULE_PATHS
+            ):
+                raise CompileError(
+                    f"module alias field {target.attr} is reassigned",
+                    target.lineno,
+                )
+            if (
+                cls is not None
+                and isinstance(target.value, ast.Name)
+                and target.value.id == "self"
+                and path in MODULE_PATHS
+            ):
                 self.module_fields[(cls, target.attr)] = path
                 return
         hint = self.facts.generic_container_hints.get(id(s))
@@ -1257,17 +1708,37 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if at is not None:
                 arg._py_type = at  # type: ignore[attr-defined]
             args.append(arg)
-        call = ast.Call(func=ast.copy_location(ast.Attribute(value=e.value, attr=e.attr, ctx=ast.Load()), e),
-                        args=[ast.Name(id=name, ctx=ast.Load()) for name in params], keywords=[])
-        lam = ast.Lambda(args=ast.arguments(posonlyargs=[], args=args, vararg=None, kwonlyargs=[],
-                                            kw_defaults=[], kwarg=None, defaults=[]),
-                         body=ast.copy_location(call, e))
+        call = ast.Call(
+            func=ast.copy_location(
+                ast.Attribute(value=e.value, attr=e.attr, ctx=ast.Load()), e
+            ),
+            args=[ast.Name(id=name, ctx=ast.Load()) for name in params],
+            keywords=[],
+        )
+        lam = ast.Lambda(
+            args=ast.arguments(
+                posonlyargs=[],
+                args=args,
+                vararg=None,
+                kwonlyargs=[],
+                kw_defaults=[],
+                kwarg=None,
+                defaults=[],
+            ),
+            body=ast.copy_location(call, e),
+        )
         lam._py_escape = True  # type: ignore[attr-defined]
         return ast.copy_location(lam, e)
 
     @staticmethod
     def kind_type(kind) -> Type | None:
-        return {"int": INT, "str": STR, "bytes": BYTES, "bool": BOOL, "float": FLOAT}.get(kind.name)
+        return {
+            "int": INT,
+            "str": STR,
+            "bytes": BYTES,
+            "bool": BOOL,
+            "float": FLOAT,
+        }.get(kind.name)
 
     def st_AnnAssign(self, s: ast.AnnAssign, scope: Scope) -> None:
         at = self.ann_to_type(s.annotation)
@@ -1297,14 +1768,28 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def union_chain(self, e: ast.Compare, scope: Scope) -> ast.expr | None:
         operands = [e.left] + list(e.comparators)
-        if not any(isinstance(unopt(self.ty(c, scope)), TUnion) for c in operands):
+        if not any(
+            isinstance(unopt(self.ty(c, scope)), TUnion) for c in operands
+        ):
             return None
         if not all(self.pure_expr(c) for c in operands[1:-1]):
-            raise CompileError("in a chained comparison involving a union, intermediate operands must be side-effect-free expressions", e.lineno)
+            raise CompileError(
+                "in a chained comparison involving a union, intermediate operands must be side-effect-free expressions",
+                e.lineno,
+            )
         low = self.chain_lowered.get(id(e))
         if low is None:
-            parts: list[ast.expr] = [ast.copy_location(ast.Compare(left=operands[i], ops=[e.ops[i]], comparators=[operands[i + 1]]), e)
-                     for i in range(len(e.ops))]
+            parts: list[ast.expr] = [
+                ast.copy_location(
+                    ast.Compare(
+                        left=operands[i],
+                        ops=[e.ops[i]],
+                        comparators=[operands[i + 1]],
+                    ),
+                    e,
+                )
+                for i in range(len(e.ops))
+            ]
             low = ast.copy_location(ast.BoolOp(op=ast.And(), values=parts), e)
             self.chain_lowered[id(e)] = low
         return low
@@ -1316,30 +1801,77 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     def st_AugAssign(self, s: ast.AugAssign, scope: Scope) -> None:
         lt = self.ty(s.target, scope)
         rt = self.ty(s.value, scope)
-        if isinstance(unopt(lt), TUnion) or isinstance(unopt(rt), TUnion):  # union operand: rewrite `x op= y` as `x = x op y` and type per arm
+        if isinstance(unopt(lt), TUnion) or isinstance(
+            unopt(rt), TUnion
+        ):  # union operand: rewrite `x op= y` as `x = x op y` and type per arm
             if not self.pure_target(s.target):
-                raise CompileError("augmented assignment to a union value supports only variables, attributes, and subscriptions (side-effect-free expressions)", s.lineno)
+                raise CompileError(
+                    "augmented assignment to a union value supports only variables, attributes, and subscriptions (side-effect-free expressions)",
+                    s.lineno,
+                )
             memo: dict = {}
-            load = copy.deepcopy(s.target, memo)  # evaluating twice is safe because the target has no side effects
-            self.copy_webs(memo, load)  # the cloned name refers to the same variable as the original (after splitting)
+            load = copy.deepcopy(
+                s.target, memo
+            )  # evaluating twice is safe because the target has no side effects
+            self.copy_webs(
+                memo, load
+            )  # the cloned name refers to the same variable as the original (after splitting)
             for n in ast.walk(load):
-                if isinstance(n, (ast.Name, ast.Attribute, ast.Subscript, ast.Starred, ast.List, ast.Tuple)):
+                if isinstance(
+                    n,
+                    (
+                        ast.Name,
+                        ast.Attribute,
+                        ast.Subscript,
+                        ast.Starred,
+                        ast.List,
+                        ast.Tuple,
+                    ),
+                ):
                     n.ctx = ast.Load()
-            node = ast.copy_location(ast.Assign(targets=[s.target], value=ast.copy_location(
-                ast.BinOp(left=load, op=s.op, right=s.value), s)), s)
+            node = ast.copy_location(
+                ast.Assign(
+                    targets=[s.target],
+                    value=ast.copy_location(
+                        ast.BinOp(left=load, op=s.op, right=s.value), s
+                    ),
+                ),
+                s,
+            )
             self.aug_extend[id(s)] = node  # codegen emits the same statement
             self.stmt(node, scope)
             return
-        if (isinstance(s.op, ast.Add) and isinstance(unopt(lt), TList) and not isinstance(unopt(lt), TArray)
-                and rt != BOTTOM and not isinstance(unopt(rt), TList) and self.as_list_type(rt) is not None):
+        if (
+            isinstance(s.op, ast.Add)
+            and isinstance(unopt(lt), TList)
+            and not isinstance(unopt(lt), TArray)
+            and rt != BOTTOM
+            and not isinstance(unopt(rt), TList)
+            and self.as_list_type(rt) is not None
+        ):
             # list += iterable (tuple, str, set, dict, etc.) is the same as extend
-            call = ast.copy_location(ast.Call(func=ast.copy_location(
-                ast.Attribute(value=s.target, attr="extend", ctx=ast.Load()), s), args=[s.value], keywords=[]), s)
+            call = ast.copy_location(
+                ast.Call(
+                    func=ast.copy_location(
+                        ast.Attribute(
+                            value=s.target, attr="extend", ctx=ast.Load()
+                        ),
+                        s,
+                    ),
+                    args=[s.value],
+                    keywords=[],
+                ),
+                s,
+            )
             node = ast.copy_location(ast.Expr(value=call), s)
             self.aug_extend[id(s)] = node
             self.stmt(node, scope)
             return
-        t = self.class_inplace(s.op, lt, rt, s) if isinstance(lt, TClass) else None
+        t = (
+            self.class_inplace(s.op, lt, rt, s)
+            if isinstance(lt, TClass)
+            else None
+        )
         if t is None:
             t = self.binop_ty(s.op, lt, rt, s)
         self.assign_target(s.target, t, scope, s)
@@ -1348,7 +1880,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     NEVER_NONE = (TList, TDict, TSet, TDeque, TTuple, TVTuple)
     PENDING = "pending"  # record_static_cond result: wait for the type before analyzing branches
 
-    def record_static_cond(self, node: ast.AST, test: ast.expr, scope: Scope) -> bool | Literal["pending"] | None:
+    def record_static_cond(
+        self, node: ast.AST, test: ast.expr, scope: Scope
+    ) -> bool | Literal["pending"] | None:
         """If an if/conditional condition is statically decided, its result (untaken sides are neither checked nor emitted), or None."""
         self.pending_cond = False
         r = self.static_truth(test, scope)
@@ -1381,7 +1915,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             r = self.static_truth(test.operand, scope)
             return None if r is None else not r
         if isinstance(test, ast.BoolOp):
-            decisive = isinstance(test.op, ast.Or)  # or is decided by True, and by False
+            decisive = isinstance(
+                test.op, ast.Or
+            )  # or is decided by True, and by False
             pure_before = True
             all_known = True
             for v in test.values:
@@ -1393,23 +1929,43 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     if not self.is_pure_ref(v):
                         pure_before = False
             return (not decisive) if all_known else None
-        if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.comparators[0], ast.Constant) \
-                and test.comparators[0].value is None and isinstance(test.ops[0], (ast.Is, ast.IsNot, ast.Eq, ast.NotEq)) \
-                and self.is_pure_ref(test.left):
+        if (
+            isinstance(test, ast.Compare)
+            and len(test.ops) == 1
+            and isinstance(test.comparators[0], ast.Constant)
+            and test.comparators[0].value is None
+            and isinstance(test.ops[0], (ast.Is, ast.IsNot, ast.Eq, ast.NotEq))
+            and self.is_pure_ref(test.left)
+        ):
             t = self.ty(test.left, scope)
-            if not is_complete(t):  # part of the type is undecided: another flow may add None
+            if not is_complete(
+                t
+            ):  # part of the type is undecided: another flow may add None
                 self.pending_cond = True
                 return None
             if t == NONE:
                 is_none = True
-            elif t in (INT, FLOAT, BOOL, STR, BYTES) or isinstance(t, self.NEVER_NONE):
+            elif t in (INT, FLOAT, BOOL, STR, BYTES) or isinstance(
+                t, self.NEVER_NONE
+            ):
                 is_none = False
             else:
                 return None
-            return is_none if isinstance(test.ops[0], (ast.Is, ast.Eq)) else not is_none
-        if isinstance(test, ast.Call) and isinstance(test.func, ast.Name) and len(test.args) == 2 and not test.keywords \
-                and self.is_pure_ref(test.args[0]) and test.func.id in ("isinstance", "__type_is") \
-                and self.var_of(test.func, scope) is None and test.func.id not in self.funcs:
+            return (
+                is_none
+                if isinstance(test.ops[0], (ast.Is, ast.Eq))
+                else not is_none
+            )
+        if (
+            isinstance(test, ast.Call)
+            and isinstance(test.func, ast.Name)
+            and len(test.args) == 2
+            and not test.keywords
+            and self.is_pure_ref(test.args[0])
+            and test.func.id in ("isinstance", "__type_is")
+            and self.var_of(test.func, scope) is None
+            and test.func.id not in self.funcs
+        ):
             return self.static_type_test(test, scope)
         if self.is_pure_ref(test) and not isinstance(test, ast.Constant):
             tt = self.ty(test, scope)
@@ -1426,21 +1982,33 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             self.pending_cond = True
             return None
         assert isinstance(call.func, ast.Name)
-        exact = call.func.id == "__type_is"  # type(x) is T: exact match (bool is not int)
+        exact = (
+            call.func.id == "__type_is"
+        )  # type(x) is T: exact match (bool is not int)
         try:
             specs = self.isinstance_specs(call.args[1], scope, call)
         except CompileError:
             return None
-        if isinstance(st, TUnion):  # union: decided if all arms agree; otherwise decided by the runtime arm
+        if isinstance(
+            st, TUnion
+        ):  # union: decided if all arms agree; otherwise decided by the runtime arm
             tests = self.union_type_tests(st, specs, exact)
             if any(r is None for r in tests) and not isinstance(raw, TOpt):
                 return None
             if isinstance(raw, TOpt):
                 return False if all(r is False for r in tests) else None
-            return True if all(r is True for r in tests) else False if all(r is False for r in tests) else None
+            return (
+                True
+                if all(r is True for r in tests)
+                else False
+                if all(r is False for r in tests)
+                else None
+            )
         return self.type_test(st, raw, specs, exact)
 
-    def union_type_tests(self, st: TUnion, specs, exact: bool) -> list[bool | None]:
+    def union_type_tests(
+        self, st: TUnion, specs, exact: bool
+    ) -> list[bool | None]:
         """Return the isinstance result per union arm, or None for inheritance."""
         return [self.type_test(a, a, specs, exact, arm=True) for a in st.arms]
 
@@ -1461,35 +2029,74 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return False
         return True
 
-    def type_test(self, st: Type, raw: Type, specs, exact: bool, arm: bool = False) -> bool | None:
+    def type_test(
+        self, st: Type, raw: Type, specs, exact: bool, arm: bool = False
+    ) -> bool | None:
         results: list[bool | None] = []
         for kind, ref in specs:
             if kind == "class":
                 if not isinstance(st, TClass):
-                    results.append(False)  # a non-class value is not an instance of a class
-                elif exact and st.name != ref.name and not is_subclass(ref.name, st.name):
+                    results.append(
+                        False
+                    )  # a non-class value is not an instance of a class
+                elif (
+                    exact
+                    and st.name != ref.name
+                    and not is_subclass(ref.name, st.name)
+                ):
                     results.append(False)
-                elif exact and st.name == ref.name and not ref.children and not st.nullable:
+                elif (
+                    exact
+                    and st.name == ref.name
+                    and not ref.children
+                    and not st.nullable
+                ):
                     results.append(True)
-                elif not exact and is_subclass(st.name, ref.name) and not st.nullable:
+                elif (
+                    not exact
+                    and is_subclass(st.name, ref.name)
+                    and not st.nullable
+                ):
                     results.append(True)
-                elif not exact and not is_subclass(st.name, ref.name) and not is_subclass(ref.name, st.name):
+                elif (
+                    not exact
+                    and not is_subclass(st.name, ref.name)
+                    and not is_subclass(ref.name, st.name)
+                ):
                     results.append(False)
                 else:
-                    results.append(None)  # inheritance and nullness are decided at runtime
+                    results.append(
+                        None
+                    )  # inheritance and nullness are decided at runtime
                 continue
             if isinstance(st, TClass):
                 results.append(False)
                 continue
-            if ref == "GeneratorType":  # only generator-backed iterators are generators; decided at runtime
+            if (
+                ref == "GeneratorType"
+            ):  # only generator-backed iterators are generators; decided at runtime
                 results.append(None if isinstance(st, TIter) else False)
                 continue
-            m = {"int": st == INT or (not exact and st == BOOL), "float": st == FLOAT, "str": st == STR, "bool": st == BOOL,
-                 "bytes": st == BYTES, "list": isinstance(st, TList) and not isinstance(st, TArray) or (not exact and isinstance(st, TArray)),
-                 "dict": isinstance(st, TDict), "set": isinstance(st, TSet), "tuple": isinstance(st, (TTuple, TVTuple)),
-                 "slice": st == LIBS.slice_type(), "range": isinstance(st, TRange), "FunctionType": self.is_python_function_type(st)}[ref]
+            m = {
+                "int": st == INT or (not exact and st == BOOL),
+                "float": st == FLOAT,
+                "str": st == STR,
+                "bool": st == BOOL,
+                "bytes": st == BYTES,
+                "list": isinstance(st, TList)
+                and not isinstance(st, TArray)
+                or (not exact and isinstance(st, TArray)),
+                "dict": isinstance(st, TDict),
+                "set": isinstance(st, TSet),
+                "tuple": isinstance(st, (TTuple, TVTuple)),
+                "slice": st == LIBS.slice_type(),
+                "range": isinstance(st, TRange),
+                "FunctionType": self.is_python_function_type(st),
+            }[ref]
             results.append(bool(m))
-        if isinstance(raw, TOpt):  # Optional can be true only with a value: decide only when false is certain
+        if isinstance(
+            raw, TOpt
+        ):  # Optional can be true only with a value: decide only when false is certain
             return False if all(r is False for r in results) else None
         if any(r is True for r in results):
             return True
@@ -1510,13 +2117,24 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if live is not True:
             self.stmts(s.orelse, scope)
 
-    NARROW_FORBIDDEN = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.Global, ast.Nonlocal,
-                        ast.NamedExpr, ast.Delete, ast.Match)
+    NARROW_FORBIDDEN = (
+        ast.FunctionDef,
+        ast.AsyncFunctionDef,
+        ast.ClassDef,
+        ast.Lambda,
+        ast.Global,
+        ast.Nonlocal,
+        ast.NamedExpr,
+        ast.Delete,
+        ast.Match,
+    )
 
     def nullable_class_else_type(self, raw: Type, cls: str) -> Type | None:
         inner = unopt(raw)
         arms = inner.arms if isinstance(inner, TUnion) else (inner,)
-        if not any(isinstance(a, TClass) and a.name == cls and a.nullable for a in arms):
+        if not any(
+            isinstance(a, TClass) and a.name == cls and a.nullable for a in arms
+        ):
             return None
         result: Type = NONE if isinstance(raw, TOpt) else BOTTOM
         for arm in arms:
@@ -1529,18 +2147,36 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def narrow_nullable_class_else(self, stmt: ast.If, scope: Scope) -> None:
         test = stmt.test
-        if not (scope.kind in ("module", "func") and stmt.orelse
-                and isinstance(test, ast.Call) and isinstance(test.func, ast.Name)
-                and test.func.id == "__type_is" and len(test.args) == 2 and not test.keywords
-                and isinstance(test.args[0], ast.Name) and isinstance(test.args[1], ast.Name)):
+        if not (
+            scope.kind in ("module", "func")
+            and stmt.orelse
+            and isinstance(test, ast.Call)
+            and isinstance(test.func, ast.Name)
+            and test.func.id == "__type_is"
+            and len(test.args) == 2
+            and not test.keywords
+            and isinstance(test.args[0], ast.Name)
+            and isinstance(test.args[1], ast.Name)
+        ):
             return
         name, cls = test.args[0].id, test.args[1].id
         info = self.classes.get(cls)
-        if info is None or info.children or self.var_of(test.args[0], scope) is None:
+        if (
+            info is None
+            or info.children
+            or self.var_of(test.args[0], scope) is None
+        ):
             return
-        if any(name in n.names for n in ast.walk(self.tree) if isinstance(n, (ast.Global, ast.Nonlocal))):
+        if any(
+            name in n.names
+            for n in ast.walk(self.tree)
+            if isinstance(n, (ast.Global, ast.Nonlocal))
+        ):
             return
-        if self.nullable_class_else_type(self.ty(test.args[0], scope), cls) is None:
+        if (
+            self.nullable_class_else_type(self.ty(test.args[0], scope), cls)
+            is None
+        ):
             return
         branch = stmt.orelse
         if getattr(branch[0], "narrow_class_else", None) is not None:
@@ -1553,11 +2189,16 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return
         new = f"__n{self.union_counter}"
         self.union_counter += 1
-        scope.vars[new] = Var(new, "global" if scope.kind == "module" else "local")
+        scope.vars[new] = Var(
+            new, "global" if scope.kind == "module" else "local"
+        )
         for n in uses:
             n.id = new
             self.load_var.pop(id(n), None)
-        assign = ast.Assign(targets=[ast.Name(id=new, ctx=ast.Store())], value=ast.Name(id=name, ctx=ast.Load()))
+        assign = ast.Assign(
+            targets=[ast.Name(id=new, ctx=ast.Store())],
+            value=ast.Name(id=name, ctx=ast.Load()),
+        )
         ast.copy_location(assign, branch[0])
         ast.fix_missing_locations(assign)
         assign.narrow_class_else = cls  # type: ignore[attr-defined]
@@ -1573,9 +2214,16 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         test, neg = s.test, False
         if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
             test, neg = test.operand, True
-        if not (isinstance(test, ast.Call) and isinstance(test.func, ast.Name) and test.func.id in ("isinstance", "__type_is")
-                and len(test.args) == 2 and not test.keywords and isinstance(test.args[0], ast.Name)
-                and self.var_of(test.func, scope) is None and test.func.id not in self.funcs):
+        if not (
+            isinstance(test, ast.Call)
+            and isinstance(test.func, ast.Name)
+            and test.func.id in ("isinstance", "__type_is")
+            and len(test.args) == 2
+            and not test.keywords
+            and isinstance(test.args[0], ast.Name)
+            and self.var_of(test.func, scope) is None
+            and test.func.id not in self.funcs
+        ):
             return
         name = test.args[0].id
         if self.var_of(test.args[0], scope) is None:
@@ -1592,7 +2240,12 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if any(r is None for r in tests):
             return
         if not hasattr(self, "declared_global"):
-            self.declared_global = {n for x in ast.walk(self.tree) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names}
+            self.declared_global = {
+                n
+                for x in ast.walk(self.tree)
+                if isinstance(x, (ast.Global, ast.Nonlocal))
+                for n in x.names
+            }
         if name in self.declared_global:
             return
         for branch, want in ((s.body, not neg), (s.orelse, neg)):
@@ -1603,33 +2256,68 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             nodes = [n for st in branch for n in ast.walk(st)]
             if any(isinstance(n, self.NARROW_FORBIDDEN) for n in nodes):
                 continue
-            uses = [n for n in nodes if isinstance(n, ast.Name) and n.id == name]
+            uses = [
+                n for n in nodes if isinstance(n, ast.Name) and n.id == name
+            ]
             if any(not isinstance(n.ctx, ast.Load) for n in uses):
                 # Narrow reads up to the first simple assignment. Later reads use
                 # the merged variable, which may hold the newly assigned value.
-                first_write = next((i for i, st in enumerate(branch) if any(
-                    isinstance(n, ast.Name) and n.id == name and not isinstance(n.ctx, ast.Load)
-                    for n in ast.walk(st))), None)
+                first_write = next(
+                    (
+                        i
+                        for i, st in enumerate(branch)
+                        if any(
+                            isinstance(n, ast.Name)
+                            and n.id == name
+                            and not isinstance(n.ctx, ast.Load)
+                            for n in ast.walk(st)
+                        )
+                    ),
+                    None,
+                )
                 if first_write is None:
                     continue
                 first = branch[first_write]
-                if not (isinstance(first, ast.Assign) and len(first.targets) == 1
-                        and isinstance(first.targets[0], ast.Name) and first.targets[0].id == name):
+                if not (
+                    isinstance(first, ast.Assign)
+                    and len(first.targets) == 1
+                    and isinstance(first.targets[0], ast.Name)
+                    and first.targets[0].id == name
+                ):
                     continue
                 before = [*branch[:first_write], first.value]
-                uses = [n for st in before for n in ast.walk(st)
-                        if isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Load)]
-            if not uses \
-                    or any(isinstance(n, ast.ExceptHandler) and n.name == name for n in nodes) \
-                    or any(isinstance(n, ast.alias) and (n.asname or n.name) == name for n in nodes):
+                uses = [
+                    n
+                    for st in before
+                    for n in ast.walk(st)
+                    if isinstance(n, ast.Name)
+                    and n.id == name
+                    and isinstance(n.ctx, ast.Load)
+                ]
+            if (
+                not uses
+                or any(
+                    isinstance(n, ast.ExceptHandler) and n.name == name
+                    for n in nodes
+                )
+                or any(
+                    isinstance(n, ast.alias) and (n.asname or n.name) == name
+                    for n in nodes
+                )
+            ):
                 continue
             new = f"__n{self.union_counter}"
             self.union_counter += 1
-            scope.vars[new] = Var(new, "global" if scope.kind == "module" else "local")
+            scope.vars[new] = Var(
+                new, "global" if scope.kind == "module" else "local"
+            )
             for n in uses:
                 n.id = new
                 self.load_var.pop(id(n), None)
-            asg = ast.Assign(targets=[ast.Name(id=new, ctx=ast.Store())], value=ast.Name(id=name, ctx=ast.Load()))
+            asg = ast.Assign(
+                targets=[ast.Name(id=new, ctx=ast.Store())],
+                value=ast.Name(id=name, ctx=ast.Load()),
+            )
             ast.copy_location(asg, branch[0])
             ast.fix_missing_locations(asg)
             asg.narrow = (test.args[1], exact, want)  # type: ignore[attr-defined]
@@ -1642,12 +2330,18 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         raw = self.ty(s.value, scope)
         if isinstance(raw, TUnion):
             try:
-                tests = self.union_type_tests(raw, self.isinstance_specs(spec, scope, s), exact)
+                tests = self.union_type_tests(
+                    raw, self.isinstance_specs(spec, scope, s), exact
+                )
             except CompileError:
                 tests = []
             picks = [i for i, r in enumerate(tests) if r is want]
             if len(picks) == 1 and None not in tests:
-                self.union_narrow[id(s.value)] = (raw, raw.arms[picks[0]], f"pick{picks[0]}")
+                self.union_narrow[id(s.value)] = (
+                    raw,
+                    raw.arms[picks[0]],
+                    f"pick{picks[0]}",
+                )
 
     def st_While(self, s: ast.While, scope: Scope) -> None:
         self.cond_ty(s.test, scope)
@@ -1656,12 +2350,20 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def st_For(self, s: ast.For, scope: Scope) -> None:
         et = self.iter_elem(s.iter, scope)
-        if isinstance(unopt(et), TUnion) and isinstance(s.target, (ast.Tuple, ast.List)) and scope.kind in ("module", "func"):
+        if (
+            isinstance(unopt(et), TUnion)
+            and isinstance(s.target, (ast.Tuple, ast.List))
+            and scope.kind in ("module", "func")
+        ):
             # Union elements: rewrite `for a, b in xs:` as `for __fe in xs: a, b = __fe` and unpack per arm in the assignment
             name = f"__fe{self.union_counter}"
             self.union_counter += 1
-            scope.vars[name] = Var(name, "global" if scope.kind == "module" else "local")
-            unpack = ast.Assign(targets=[s.target], value=ast.Name(id=name, ctx=ast.Load()))
+            scope.vars[name] = Var(
+                name, "global" if scope.kind == "module" else "local"
+            )
+            unpack = ast.Assign(
+                targets=[s.target], value=ast.Name(id=name, ctx=ast.Load())
+            )
             ast.copy_location(unpack, s)
             ast.fix_missing_locations(unpack)
             s.target = ast.copy_location(ast.Name(id=name, ctx=ast.Store()), s)
@@ -1676,18 +2378,32 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             raise CompileError("return outside a function", s.lineno)
         if s.value is None:
             if fi.has_value_return and not self.final:
-                self.join_none_ret(fi, s)  # a bare return in a value-returning function returns None
+                self.join_none_ret(
+                    fi, s
+                )  # a bare return in a value-returning function returns None
             return
         t = self.ty(s.value, scope)
         if self.final:
             return
-        fi.ret_raw = self.widen(fi.ret_raw, t, s, f"return value of {fi.name}", f"return type conflict for {fi.name}")
+        fi.ret_raw = self.widen(
+            fi.ret_raw,
+            t,
+            s,
+            f"return value of {fi.name}",
+            f"return type conflict for {fi.name}",
+        )
         # Returned list/dict/set are references, so when the return type widens, propagate it to the returned variable
         if is_shared_ref(fi.ret):
             self.refine(s.value, fi.ret, scope)
 
     def join_none_ret(self, fi: FuncInfo, node: ast.AST) -> None:
-        fi.ret_raw = self.widen(fi.ret_raw, NONE, node, f"return value of {fi.name}", f"return type conflict for {fi.name}")
+        fi.ret_raw = self.widen(
+            fi.ret_raw,
+            NONE,
+            node,
+            f"return value of {fi.name}",
+            f"return type conflict for {fi.name}",
+        )
 
     def terminates(self, s: ast.stmt, scope: Scope) -> bool:
         """Whether execution cannot continue after statement s (return, raise, sys.exit, non-terminating loop, etc.)."""
@@ -1696,17 +2412,29 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if isinstance(s, ast.Expr) and isinstance(s.value, ast.Call):
             return self.native_path(s.value.func, scope) == "sys.exit"
         if isinstance(s, ast.If):
-            return bool(s.orelse) and not self.can_fall_through(s.body, scope) \
+            return (
+                bool(s.orelse)
+                and not self.can_fall_through(s.body, scope)
                 and not self.can_fall_through(s.orelse, scope)
+            )
         if isinstance(s, ast.Try):
             # Whether the body and else finish and every except finishes, or finally finishes
             body_ends = not self.can_fall_through(s.body + s.orelse, scope)
-            handlers_end = all(not self.can_fall_through(h.body, scope) for h in s.handlers)
-            return (body_ends and handlers_end) or (bool(s.finalbody) and not self.can_fall_through(s.finalbody, scope))
+            handlers_end = all(
+                not self.can_fall_through(h.body, scope) for h in s.handlers
+            )
+            return (body_ends and handlers_end) or (
+                bool(s.finalbody)
+                and not self.can_fall_through(s.finalbody, scope)
+            )
         if isinstance(s, ast.While):
             always = isinstance(s.test, ast.Constant) and bool(s.test.value)
-            has_break = any(isinstance(n, ast.Break) for st in s.body for n in ast.walk(st)
-                            if not isinstance(n, (ast.For, ast.While)))
+            has_break = any(
+                isinstance(n, ast.Break)
+                for st in s.body
+                for n in ast.walk(st)
+                if not isinstance(n, (ast.For, ast.While))
+            )
             return always and not has_break
         return False
 
@@ -1714,11 +2442,18 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         """Whether execution of a statement list can reach the point after it (for a function, fall through to an implicit None)."""
         return not any(self.terminates(s, scope) for s in stmts)
 
-    def alias_back(self, value: ast.expr, target: ast.expr, t: Type, scope: Scope) -> None:
+    def alias_back(
+        self, value: ast.expr, target: ast.expr, t: Type, scope: Scope
+    ) -> None:
         """list/dict/set are references, so when the target variable type widens, propagate it back to the source."""
-        if self.final or not (is_shared_ref(t) or (isinstance(t, TUnion) and any(is_shared_ref(x) for x in t.arms))):
+        if self.final or not (
+            is_shared_ref(t)
+            or (isinstance(t, TUnion) and any(is_shared_ref(x) for x in t.arms))
+        ):
             return
-        if isinstance(target, ast.Attribute):  # self.items = items: when the attribute type widens, propagate it back to the source
+        if isinstance(
+            target, ast.Attribute
+        ):  # self.items = items: when the attribute type widens, propagate it back to the source
             fv = self.field_var(target, scope)
             if fv is not None and fv.ty != t:
                 self.refine(value, fv.ty, scope)
@@ -1736,14 +2471,18 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     raise CompileError(f"name {t.id} is not defined", s.lineno)
                 continue
             if not isinstance(t, ast.Subscript):
-                raise CompileError("del supports only deleting dict or list items", s.lineno)
+                raise CompileError(
+                    "del supports only deleting dict or list items", s.lineno
+                )
             bt = self.ty(t.value, scope)
             if isinstance(t.slice, ast.Slice):
                 for part in (t.slice.lower, t.slice.upper, t.slice.step):
                     if part is not None:
                         self.expect_int(self.ty(part, scope), part)
                 if bt != BOTTOM and not isinstance(bt, TList):
-                    raise CompileError(f"a slice of {bt} cannot be deleted", s.lineno)
+                    raise CompileError(
+                        f"a slice of {bt} cannot be deleted", s.lineno
+                    )
                 continue
             it = self.ty(t.slice, scope)
             if isinstance(bt, TDict):
@@ -1779,18 +2518,50 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if not fi.called:
                 fi.called = True
                 self.mark_changed()
-            return TFunc(frozenset({FuncRef(e, scope)}), tuple(p.ty for p in fi.params), fi.ret)
-        if e.id in self.FUNC_BUILTINS:  # argument count and types are decided at the call site
+            return TFunc(
+                frozenset({FuncRef(e, scope)}),
+                tuple(p.ty for p in fi.params),
+                fi.ret,
+            )
+        if (
+            e.id in self.FUNC_BUILTINS
+        ):  # argument count and types are decided at the call site
             if e.id == "range":
                 return TRangeFunc()
             return TFunc(frozenset({FuncRef(e, scope)}))
         if e.id in BUILTINS or path is not None:
-            raise CompileError(f"using function {e.id} as a value is not supported", e.lineno)
+            raise CompileError(
+                f"using function {e.id} as a value is not supported", e.lineno
+            )
         raise CompileError(f"name {e.id} is not defined", e.lineno)
 
     # Builtins usable as values (fn_ret can decide the call result type)
-    FUNC_BUILTINS = {"int", "float", "str", "bool", "len", "ord", "chr", "round", "bin", "oct", "hex", "repr",
-                     "abs", "max", "min", "sum", "any", "all", "list", "tuple", "input", "print", "exit", "range"}
+    FUNC_BUILTINS = {
+        "int",
+        "float",
+        "str",
+        "bool",
+        "len",
+        "ord",
+        "chr",
+        "round",
+        "bin",
+        "oct",
+        "hex",
+        "repr",
+        "abs",
+        "max",
+        "min",
+        "sum",
+        "any",
+        "all",
+        "list",
+        "tuple",
+        "input",
+        "print",
+        "exit",
+        "range",
+    }
 
     def ty_Lambda(self, e: ast.Lambda, scope: Scope) -> Type:
         """Use a lambda as a value. Argument types are decided at call sites."""
@@ -1803,18 +2574,35 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 cs.vars[a.arg].raw = at
         if all(cs.vars[a.arg].ty != BOTTOM for a in e.args.args):
             self.ty(e.body, cs)
-        return TFunc(frozenset({FuncRef(e, scope)}), tuple(cs.vars[a.arg].ty for a in e.args.args))
+        return TFunc(
+            frozenset({FuncRef(e, scope)}),
+            tuple(cs.vars[a.arg].ty for a in e.args.args),
+        )
 
     def ty(self, e: ast.expr, scope: Scope, as_stmt: bool = False) -> Type:
         if self.union_seen and isinstance(e, ast.Compare) and len(e.ops) > 1:
-            lowered = self.union_chain(e, scope)  # rewrite chained comparisons involving a union as comparisons joined by `and`
+            lowered = self.union_chain(
+                e, scope
+            )  # rewrite chained comparisons involving a union as comparisons joined by `and`
             if lowered is not None:
                 t = self.ty(lowered, scope)
                 if self.final:
                     self.expr_types[id(e)] = t
                 return t
-        if self.union_seen and isinstance(e, (ast.Call, ast.Subscript, ast.Attribute, ast.BinOp, ast.UnaryOp, ast.Compare)):
-            ud = self.union_dispatch(e, scope, as_stmt)  # type union operands per arm
+        if self.union_seen and isinstance(
+            e,
+            (
+                ast.Call,
+                ast.Subscript,
+                ast.Attribute,
+                ast.BinOp,
+                ast.UnaryOp,
+                ast.Compare,
+            ),
+        ):
+            ud = self.union_dispatch(
+                e, scope, as_stmt
+            )  # type union operands per arm
             if ud is not None:
                 if self.final:
                     self.expr_types[id(e)] = ud.rtype
@@ -1827,7 +2615,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         else:
             t = m(e, scope)
         n = self.union_narrow.get(id(e))
-        if n is not None and t == n[0]:  # the use site decides the type (e.g. using a union value as int)
+        if (
+            n is not None and t == n[0]
+        ):  # the use site decides the type (e.g. using a union value as int)
             t = n[1]
             if self.final:
                 self.union_applied.add(id(e))
@@ -1835,7 +2625,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             self.expr_types[id(e)] = t
         return t
 
-    def narrow_union(self, e: ast.expr, t: Type, raw: Type, want: Type, what: str) -> Type:
+    def narrow_union(
+        self, e: ast.expr, t: Type, raw: Type, want: Type, what: str
+    ) -> Type:
         """Use expression e of type t as the wanted type when t is raw (e.g. a union). Codegen checks and extracts it at runtime (what: use site)."""
         if t != raw:
             return t
@@ -1861,11 +2653,21 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def expect_int(self, t: Type, node: ast.AST, what: str = "int") -> None:
         t = value_type(t)
-        if isinstance(t, TUnion) and isinstance(node, ast.expr) and any(a in (INT, BOOL) for a in t.arms):
-            self.union_narrow[id(node)] = (t, INT, what)  # read the int arm as int (other arms raise TypeError at runtime)
+        if (
+            isinstance(t, TUnion)
+            and isinstance(node, ast.expr)
+            and any(a in (INT, BOOL) for a in t.arms)
+        ):
+            self.union_narrow[id(node)] = (
+                t,
+                INT,
+                what,
+            )  # read the int arm as int (other arms raise TypeError at runtime)
             return
         if t not in (INT, BOOL, BOTTOM):
-            raise CompileError(f"integer required, but got {t}", getattr(node, "lineno", None))
+            raise CompileError(
+                f"integer required, but got {t}", getattr(node, "lineno", None)
+            )
 
     def ty_Constant(self, e: ast.Constant, scope: Scope) -> Type:
         v = e.value
@@ -1873,7 +2675,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return BOOL
         if isinstance(v, int):
             if abs(v) > INT64_MAX and self.int_overflow != "promote":
-                raise CompileError("integer literals beyond 64 bits are not supported", e.lineno)
+                raise CompileError(
+                    "integer literals beyond 64 bits are not supported",
+                    e.lineno,
+                )
             return INT
         if isinstance(v, float):
             return FLOAT
@@ -1881,7 +2686,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return STR
         if isinstance(v, bytes):
             if any(c > 127 for c in v):
-                raise CompileError("bytes literals support only ASCII", e.lineno)
+                raise CompileError(
+                    "bytes literals support only ASCII", e.lineno
+                )
             return BYTES
         if v is None:
             return NONE
@@ -1890,7 +2697,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     def ty_NamedExpr(self, e: ast.NamedExpr, scope: Scope) -> Type:
         """`(x := value)`: assign value to x; the value itself is the expression value."""
         if not isinstance(e.target, ast.Name):
-            raise CompileError("the target of an assignment expression must be a name", e.lineno)
+            raise CompileError(
+                "the target of an assignment expression must be a name",
+                e.lineno,
+            )
         t = self.ty(e.value, scope)
         self.assign_target(e.target, t, scope, e)
         return t
@@ -1905,17 +2715,30 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 dynamic = self.has_nested_spec(v.format_spec)
                 if dynamic:
                     assert v.format_spec is not None
-                    self.ty(v.format_spec, scope)  # type the {n} in f"{x:0{n}b}"
-                spec = "d" if dynamic else self.format_spec_text(v.format_spec)  # with nesting the content is decided at runtime (non-empty)
-                if spec and v.conversion == -1 and value_type(t) not in (BOTTOM, INT, BOOL, FLOAT, STR) \
-                        and value_type(t) not in LIBS.formattable_types and scalar_arms(value_type(t)) is None:
-                    raise CompileError(f"{t} cannot be used with a format spec", e.lineno)
+                    self.ty(
+                        v.format_spec, scope
+                    )  # type the {n} in f"{x:0{n}b}"
+                spec = (
+                    "d" if dynamic else self.format_spec_text(v.format_spec)
+                )  # with nesting the content is decided at runtime (non-empty)
+                if (
+                    spec
+                    and v.conversion == -1
+                    and value_type(t) not in (BOTTOM, INT, BOOL, FLOAT, STR)
+                    and value_type(t) not in LIBS.formattable_types
+                    and scalar_arms(value_type(t)) is None
+                ):
+                    raise CompileError(
+                        f"{t} cannot be used with a format spec", e.lineno
+                    )
         return STR
 
     @staticmethod
     def has_nested_spec(spec: ast.expr | None) -> TypeGuard[ast.expr]:
         """Whether an f-string format spec contains nested `{}` (the {n} in f"{x:0{n}b}")."""
-        return isinstance(spec, ast.JoinedStr) and any(isinstance(x, ast.FormattedValue) for x in spec.values)
+        return isinstance(spec, ast.JoinedStr) and any(
+            isinstance(x, ast.FormattedValue) for x in spec.values
+        )
 
     @staticmethod
     def format_spec_text(spec: ast.expr | None) -> str:
@@ -1923,12 +2746,21 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if spec is None:
             return ""
         if isinstance(spec, ast.JoinedStr) and all(
-                isinstance(x, ast.Constant) and isinstance(x.value, str) for x in spec.values):
+            isinstance(x, ast.Constant) and isinstance(x.value, str)
+            for x in spec.values
+        ):
             return "".join(x.value for x in spec.values)  # type: ignore[attr-defined]
-        raise CompileError("nested {} in a format spec is not supported", getattr(spec, "lineno", None))
+        raise CompileError(
+            "nested {} in a format spec is not supported",
+            getattr(spec, "lineno", None),
+        )
 
     def ty_UnaryOp(self, e: ast.UnaryOp, scope: Scope) -> Type:
-        t = self.cond_ty(e.operand, scope) if isinstance(e.op, ast.Not) else self.tyv(e.operand, scope)
+        t = (
+            self.cond_ty(e.operand, scope)
+            if isinstance(e.op, ast.Not)
+            else self.tyv(e.operand, scope)
+        )
         if isinstance(e.op, ast.Not):
             return BOOL
         if isinstance(t, TClass):
@@ -1939,7 +2771,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             sym = {ast.USub: "-", ast.UAdd: "+"}.get(type(e.op))
             if sym is not None and (sym, t) in LIBS.unaries:
                 return LIBS.unaries[(sym, t)].returns
-            raise CompileError(f"unary operation is not supported for {t}", e.lineno)
+            raise CompileError(
+                f"unary operation is not supported for {t}", e.lineno
+            )
         if isinstance(e.op, (ast.USub, ast.UAdd)):
             if is_intlike(t):
                 return INT
@@ -1949,21 +2783,44 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return t
         if isinstance(e.op, ast.Invert) and is_intlike(t):
             return INT
-        raise CompileError(f"unary operation is not supported for {t}", e.lineno)
+        raise CompileError(
+            f"unary operation is not supported for {t}", e.lineno
+        )
 
     def ty_BinOp(self, e: ast.BinOp, scope: Scope) -> Type:
         lt = self.ty(e.left, scope)
         rt = self.ty(e.right, scope)
-        if isinstance(e.op, ast.Pow) and is_intlike(lt) and is_intlike(rt) and is_negative_int_literal(e.right):
+        if (
+            isinstance(e.op, ast.Pow)
+            and is_intlike(lt)
+            and is_intlike(rt)
+            and is_negative_int_literal(e.right)
+        ):
             return FLOAT  # Python returns a float for a negative exponent
-        if self.final and (lt == NONE or rt == NONE) and not (isinstance(e.op, ast.Mod) and lt == STR):
+        if (
+            self.final
+            and (lt == NONE or rt == NONE)
+            and not (isinstance(e.op, ast.Mod) and lt == STR)
+        ):
             other = rt if lt == NONE else lt
-            if other != BOTTOM and not isinstance(unopt(other), (TClass, TUnion)) and not LIBS.involves(lt, rt):
-                self.none_binops[id(e)] = self.none_operand_error(e.op, lt, rt)  # None cannot be an arithmetic operand: runtime TypeError
+            if (
+                other != BOTTOM
+                and not isinstance(unopt(other), (TClass, TUnion))
+                and not LIBS.involves(lt, rt)
+            ):
+                self.none_binops[id(e)] = self.none_operand_error(
+                    e.op, lt, rt
+                )  # None cannot be an arithmetic operand: runtime TypeError
                 return BOTTOM
         if isinstance(e.op, ast.Mod) and lt == STR:
-            if not (isinstance(e.left, ast.Constant) and isinstance(e.left.value, str)):
-                raise CompileError("% formatting supports only a string literal on the left side", e.lineno)
+            if not (
+                isinstance(e.left, ast.Constant)
+                and isinstance(e.left.value, str)
+            ):
+                raise CompileError(
+                    "% formatting supports only a string literal on the left side",
+                    e.lineno,
+                )
             return self.percent_format(e, scope, rt)
         return self.binop_ty(e.op, lt, rt, e)
 
@@ -1971,40 +2828,67 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     def none_operand_error(op: ast.operator, lt: Type, rt: Type) -> str:
         """The Python TypeError message for a binary operation with None as an operand."""
         from .unions import OP_SYMBOLS, py_type_name
+
         def seq(t: Type) -> bool:
-            return unopt(t) in (STR, BYTES) or isinstance(unopt(t), (TList, TTuple, TVTuple))
+            return unopt(t) in (STR, BYTES) or isinstance(
+                unopt(t), (TList, TTuple, TVTuple)
+            )
+
         ln, rn = py_type_name(lt), py_type_name(rt)
         if isinstance(op, ast.Mult) and (seq(lt) or seq(rt)):
             return f"can't multiply sequence by non-int of type '{rn if seq(lt) else ln}'"
         return f"unsupported operand type(s) for {OP_SYMBOLS.get(type(op), '?')}: '{ln}' and '{rn}'"
 
-    def binop_ty(self, op: ast.operator, lt: Type, rt: Type, node: ast.AST) -> Type:
+    def binop_ty(
+        self, op: ast.operator, lt: Type, rt: Type, node: ast.AST
+    ) -> Type:
         ln = getattr(node, "lineno", None)
         lt, rt = value_type(lt), value_type(rt)
         if lt == BOTTOM or rt == BOTTOM:
             return BOTTOM
-        if isinstance(lt, TUnion) or isinstance(rt, TUnion):  # ty() types union operands per arm (st_AugAssign rewrites augmented assignments)
-            raise CompileError(f"operation {type(op).__name__} is not supported for {lt} and {rt} here", ln)
+        if (
+            isinstance(lt, TUnion) or isinstance(rt, TUnion)
+        ):  # ty() types union operands per arm (st_AugAssign rewrites augmented assignments)
+            raise CompileError(
+                f"operation {type(op).__name__} is not supported for {lt} and {rt} here",
+                ln,
+            )
         if LIBS.involves(lt, rt):  # library-type operation (libs registry)
             r = LIBS.binop_type(SYMBOLS.get(type(op), "?"), lt, rt)
             if r is None:
-                raise CompileError(f"operation {type(op).__name__} is not supported for {lt} and {rt}", ln)
+                raise CompileError(
+                    f"operation {type(op).__name__} is not supported for {lt} and {rt}",
+                    ln,
+                )
             return r
         if isinstance(lt, TClass) or isinstance(rt, TClass):
             return self.class_binop(op, lt, rt, node)
-        if isinstance(op, ast.Add) and isinstance(lt, (TVTuple, TTuple)) and isinstance(rt, (TVTuple, TTuple)) \
-                and (isinstance(lt, TVTuple) or isinstance(rt, TVTuple)):
-            elems = [t.elem if isinstance(t, TVTuple) else None for t in (lt, rt)]
-            fixed = [x for t in (lt, rt) if isinstance(t, TTuple) for x in t.elems]
+        if (
+            isinstance(op, ast.Add)
+            and isinstance(lt, (TVTuple, TTuple))
+            and isinstance(rt, (TVTuple, TTuple))
+            and (isinstance(lt, TVTuple) or isinstance(rt, TVTuple))
+        ):
+            elems = [
+                t.elem if isinstance(t, TVTuple) else None for t in (lt, rt)
+            ]
+            fixed = [
+                x for t in (lt, rt) if isinstance(t, TTuple) for x in t.elems
+            ]
             r = BOTTOM
             try:
                 for x in [e for e in elems if e is not None] + fixed:
                     r = join(r, x, self.lossy_cb(node, "tuple concatenation"))
             except JoinError:
-                raise CompileError(f"tuple concatenation element types differ: {lt} and {rt}", ln)
+                raise CompileError(
+                    f"tuple concatenation element types differ: {lt} and {rt}",
+                    ln,
+                )
             return TVTuple(r)
-        if isinstance(op, ast.Mult) and ((isinstance(lt, (TVTuple, TTuple)) and rt in (INT, BOOL))
-                                         or (isinstance(rt, (TVTuple, TTuple)) and lt in (INT, BOOL))):
+        if isinstance(op, ast.Mult) and (
+            (isinstance(lt, (TVTuple, TTuple)) and rt in (INT, BOOL))
+            or (isinstance(rt, (TVTuple, TTuple)) and lt in (INT, BOOL))
+        ):
             t = lt if isinstance(lt, (TVTuple, TTuple)) else rt
             if isinstance(t, TVTuple):
                 return t
@@ -2012,25 +2896,57 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return TVTuple(union_of(*t.elems) if t.elems else INT)
         if isinstance(op, ast.Add) and lt == BYTES and rt == BYTES:
             return BYTES
-        if isinstance(op, ast.Mult) and ((lt == BYTES and rt in (INT, BOOL)) or (rt == BYTES and lt in (INT, BOOL))):
+        if isinstance(op, ast.Mult) and (
+            (lt == BYTES and rt in (INT, BOOL))
+            or (rt == BYTES and lt in (INT, BOOL))
+        ):
             return BYTES
         if isinstance(op, ast.Add):
             if isinstance(lt, TArray) or isinstance(rt, TArray):
-                if isinstance(lt, TArray) and isinstance(rt, TArray) and lt.code == rt.code:
-                    return TArray(join(lt.elem, rt.elem, self.lossy_cb(node, "array concatenation")), lt.code)
-                raise CompileError(f"{lt} and {rt} cannot be concatenated (arrays can be concatenated only with the same typecode)", ln)
+                if (
+                    isinstance(lt, TArray)
+                    and isinstance(rt, TArray)
+                    and lt.code == rt.code
+                ):
+                    return TArray(
+                        join(
+                            lt.elem,
+                            rt.elem,
+                            self.lossy_cb(node, "array concatenation"),
+                        ),
+                        lt.code,
+                    )
+                raise CompileError(
+                    f"{lt} and {rt} cannot be concatenated (arrays can be concatenated only with the same typecode)",
+                    ln,
+                )
             if isinstance(lt, TList) and isinstance(rt, TList):
-                return TList(self.concat_elem(lt.elem, rt.elem, node, "list concatenation"))
+                return TList(
+                    self.concat_elem(
+                        lt.elem, rt.elem, node, "list concatenation"
+                    )
+                )
             if isinstance(lt, TTuple) and isinstance(rt, TTuple):
                 return TTuple(lt.elems + rt.elems)
             if lt == STR and rt == STR:
                 return STR
         if isinstance(lt, TSet) and isinstance(rt, TSet):
             if isinstance(op, (ast.BitOr, ast.BitAnd, ast.Sub, ast.BitXor)):
-                return TSet(join(lt.elem, rt.elem, self.lossy_cb(node, "set operation")))
-        if isinstance(lt, TDict) and isinstance(rt, TDict) and lt.kind == "counter" and rt.kind == "counter" \
-                and isinstance(op, (ast.Add, ast.Sub, ast.BitAnd, ast.BitOr)):
-            return TDict(join(lt.key, rt.key, self.lossy_cb(node, "Counter operation")), INT, "counter")
+                return TSet(
+                    join(lt.elem, rt.elem, self.lossy_cb(node, "set operation"))
+                )
+        if (
+            isinstance(lt, TDict)
+            and isinstance(rt, TDict)
+            and lt.kind == "counter"
+            and rt.kind == "counter"
+            and isinstance(op, (ast.Add, ast.Sub, ast.BitAnd, ast.BitOr))
+        ):
+            return TDict(
+                join(lt.key, rt.key, self.lossy_cb(node, "Counter operation")),
+                INT,
+                "counter",
+            )
         if isinstance(op, ast.Mult):
             if lt == STR and rt in (INT, BOOL):
                 return STR
@@ -2044,7 +2960,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return BOTTOM
         if is_numeric(lt) and is_numeric(rt):
             both_int = is_intlike(lt) and is_intlike(rt)
-            if isinstance(op, (ast.Add, ast.Sub, ast.Mult, ast.FloorDiv, ast.Mod, ast.Pow)):
+            if isinstance(
+                op, (ast.Add, ast.Sub, ast.Mult, ast.FloorDiv, ast.Mod, ast.Pow)
+            ):
                 return INT if both_int else FLOAT
             if isinstance(op, ast.Div):
                 return FLOAT
@@ -2052,7 +2970,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return BOOL if (lt == BOOL and rt == BOOL) else INT
             if isinstance(op, (ast.LShift, ast.RShift)) and both_int:
                 return INT
-        raise CompileError(f"operation {type(op).__name__} is not supported for {lt} and {rt}", ln)
+        raise CompileError(
+            f"operation {type(op).__name__} is not supported for {lt} and {rt}",
+            ln,
+        )
 
     def ty_BoolOp(self, e: ast.BoolOp, scope: Scope) -> Type:
         t = BOTTOM
@@ -2061,7 +2982,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             try:
                 t = self.join_expr(t, vt, self.lossy_cb(e, "and/or"))
             except JoinError:
-                raise CompileError(f"and/or operands have incompatible types: {t} and {vt}", e.lineno)
+                raise CompileError(
+                    f"and/or operands have incompatible types: {t} and {vt}",
+                    e.lineno,
+                )
         return t
 
     def ty_Compare(self, e: ast.Compare, scope: Scope) -> Type:
@@ -2070,8 +2994,13 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         def operand(node: ast.expr) -> Type:
             if identity:
                 name = qualified_builtin(self.native_path(node, scope))
-                if name is None and isinstance(node, ast.Name) and self.var_of(node, scope) is None \
-                        and node.id not in self.classes and self.func_of(node.id, scope) is None:
+                if (
+                    name is None
+                    and isinstance(node, ast.Name)
+                    and self.var_of(node, scope) is None
+                    and node.id not in self.classes
+                    and self.func_of(node.id, scope) is None
+                ):
                     name = node.id
                 if name in self.ISINSTANCE_BUILTINS:
                     if self.final:
@@ -2084,45 +3013,104 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         for op, c in zip(e.ops, e.comparators):
             ct = operand(c)
             left_t = prev
-            union_membership = (isinstance(op, (ast.In, ast.NotIn)) and isinstance(left_t, TUnion)
-                                and isinstance(ct, (TList, TTuple, TVTuple, TSet, TDict)))
-            if (isinstance(unopt(left_t), TUnion) or isinstance(unopt(ct), TUnion)) and not isinstance(
-                    op, (ast.Eq, ast.NotEq, ast.Is, ast.IsNot)) and not union_membership:
-                raise CompileError(f"comparison {type(op).__name__} on a union value is not supported ({left_t} and {ct})", e.lineno)
-            if isinstance(op, (ast.In, ast.NotIn)) and isinstance(left_union := unopt(left_t), TUnion) and not union_membership:
+            union_membership = (
+                isinstance(op, (ast.In, ast.NotIn))
+                and isinstance(left_t, TUnion)
+                and isinstance(ct, (TList, TTuple, TVTuple, TSet, TDict))
+            )
+            if (
+                (
+                    isinstance(unopt(left_t), TUnion)
+                    or isinstance(unopt(ct), TUnion)
+                )
+                and not isinstance(op, (ast.Eq, ast.NotEq, ast.Is, ast.IsNot))
+                and not union_membership
+            ):
+                raise CompileError(
+                    f"comparison {type(op).__name__} on a union value is not supported ({left_t} and {ct})",
+                    e.lineno,
+                )
+            if (
+                isinstance(op, (ast.In, ast.NotIn))
+                and isinstance(left_union := unopt(left_t), TUnion)
+                and not union_membership
+            ):
                 container = unopt(ct)
-                lv = TList(container.key) if isinstance(container, TDict) else self.as_list_type(container)
-                if lv is not None and lv.elem not in (BOTTOM,) and not (isinstance(lv.elem, TUnion) and all(a in lv.elem.arms for a in left_union.arms)):
-                    raise CompileError(f"a union value cannot be the left operand of in for {unopt(ct)} (containers with a fixed element type are not supported)", e.lineno)
+                lv = (
+                    TList(container.key)
+                    if isinstance(container, TDict)
+                    else self.as_list_type(container)
+                )
+                if (
+                    lv is not None
+                    and lv.elem not in (BOTTOM,)
+                    and not (
+                        isinstance(lv.elem, TUnion)
+                        and all(a in lv.elem.arms for a in left_union.arms)
+                    )
+                ):
+                    raise CompileError(
+                        f"a union value cannot be the left operand of in for {unopt(ct)} (containers with a fixed element type are not supported)",
+                        e.lineno,
+                    )
             if isinstance(op, (ast.Is, ast.IsNot)):
-                containers = isinstance(prev, (TList, TDict, TSet)) and type(prev) is type(ct)
-                containers = containers or (isinstance(prev, TClass) and isinstance(ct, TClass))
+                containers = isinstance(prev, (TList, TDict, TSet)) and type(
+                    prev
+                ) is type(ct)
+                containers = containers or (
+                    isinstance(prev, TClass) and isinstance(ct, TClass)
+                )
                 stream_identity = supports_text_stream_identity(prev, ct)
-                class_identity = (CLASS_REF in (unopt(prev), unopt(ct))
-                                  and all(unopt(t) in (CLASS_REF, NONE, BOTTOM) for t in (prev, ct)))
+                class_identity = CLASS_REF in (unopt(prev), unopt(ct)) and all(
+                    unopt(t) in (CLASS_REF, NONE, BOTTOM) for t in (prev, ct)
+                )
                 text_identity = unopt(prev) == unopt(ct) == STR
                 bool_identity = unopt(prev) == unopt(ct) == BOOL
                 int_identity = unopt(prev) == unopt(ct) == INT
                 unresolved = not self.final and BOTTOM in (prev, ct)
-                if not (containers or stream_identity or class_identity or text_identity or bool_identity
-                        or int_identity or unresolved or
-                        (isinstance(c, ast.Constant) and c.value is None)):
-                    raise CompileError("is supports only comparison with None or between lists, dicts, and sets", e.lineno)
+                if not (
+                    containers
+                    or stream_identity
+                    or class_identity
+                    or text_identity
+                    or bool_identity
+                    or int_identity
+                    or unresolved
+                    or (isinstance(c, ast.Constant) and c.value is None)
+                ):
+                    raise CompileError(
+                        "is supports only comparison with None or between lists, dicts, and sets",
+                        e.lineno,
+                    )
             if isinstance(op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE)) and (
-                    (isinstance(prev, TVTuple) and isinstance(ct, TTuple))
-                    or (isinstance(prev, TTuple) and isinstance(ct, TVTuple))):
-                raise CompileError("ordering comparisons between variable-length tuples (e.g. permutations) and fixed-length tuples are not supported", e.lineno)
+                (isinstance(prev, TVTuple) and isinstance(ct, TTuple))
+                or (isinstance(prev, TTuple) and isinstance(ct, TVTuple))
+            ):
+                raise CompileError(
+                    "ordering comparisons between variable-length tuples (e.g. permutations) and fixed-length tuples are not supported",
+                    e.lineno,
+                )
             self.class_compare(op, prev, ct, e)
-            if isinstance(op, (ast.Eq, ast.NotEq)) and {eq_family(unopt(prev)), eq_family(unopt(ct))} == {"list", "set"}:
+            if isinstance(op, (ast.Eq, ast.NotEq)) and {
+                eq_family(unopt(prev)),
+                eq_family(unopt(ct)),
+            } == {"list", "set"}:
                 # dict.keys() and items() are treated as lists; == with a set can be True in Python
-                raise CompileError("comparison between a list and a set is not supported (it may be a comparison of dict.keys()/items() with a set)",
-                                   e.lineno)
+                raise CompileError(
+                    "comparison between a list and a set is not supported (it may be a comparison of dict.keys()/items() with a set)",
+                    e.lineno,
+                )
             prev = ct
             if isinstance(op, (ast.In, ast.NotIn)):
-                if ct not in (BOTTOM, STR, BYTES) and not isinstance(ct, (TList, TDict, TSet, TClass)) \
-                        and self.as_list_type(ct) is None:
+                if (
+                    ct not in (BOTTOM, STR, BYTES)
+                    and not isinstance(ct, (TList, TDict, TSet, TClass))
+                    and self.as_list_type(ct) is None
+                ):
                     raise CompileError(
-                        f"in supports only lists, str, dicts, sets, and tuples with a uniform element type ({ct})", e.lineno)
+                        f"in supports only lists, str, dicts, sets, and tuples with a uniform element type ({ct})",
+                        e.lineno,
+                    )
         return BOOL
 
     def has_union(self, t: Type) -> bool:
@@ -2138,13 +3126,27 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return any(self.has_union(x) for x in t.elems)
         return False
 
-    UNION_ARMS = (TList, TTuple, TVTuple, TDict, TSet, TDeque, TClass, TUnion, TRange)
+    UNION_ARMS = (
+        TList,
+        TTuple,
+        TVTuple,
+        TDict,
+        TSet,
+        TDeque,
+        TClass,
+        TUnion,
+        TRange,
+    )
 
     @classmethod
     def union_ok(cls, t: Type) -> bool:
         """Whether type t can be a union arm (scalars, list, tuple, dict, set, deque, range, and class instances)."""
         t = unopt(t)
-        return isinstance(t, cls.UNION_ARMS) or t in (INT, FLOAT, BOOL, STR, BYTES) or t in LIBS.union_types
+        return (
+            isinstance(t, cls.UNION_ARMS)
+            or t in (INT, FLOAT, BOOL, STR, BYTES)
+            or t in LIBS.union_types
+        )
 
     def join_value_elem(self, a: Type, b: Type, on_lossy=None) -> Type:
         """Join of list-element/dict-value types. int and float become a union, not float (each element keeps its type)."""
@@ -2168,7 +3170,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         try:
             return join(a, b, on_lossy)
         except JoinError:
-            if isinstance(unopt(a), (TTuple, TVTuple)) and isinstance(unopt(b), (TTuple, TVTuple)):
+            if isinstance(unopt(a), (TTuple, TVTuple)) and isinstance(
+                unopt(b), (TTuple, TVTuple)
+            ):
                 return join(a, b, on_lossy, elem_union=True)
             if self.union_ok(a) and self.union_ok(b):
                 self.union_seen = True
@@ -2188,11 +3192,18 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         b = self.ty(e.orelse, scope)
         if {unopt(a), unopt(b)} == {INT, FLOAT}:
             self.union_seen = True
-            return union_of(INT, FLOAT)  # the result is one of the branches, so preserve its type
+            return union_of(
+                INT, FLOAT
+            )  # the result is one of the branches, so preserve its type
         try:
-            return self.join_expr(a, b, self.lossy_cb(e, "conditional expression"))
+            return self.join_expr(
+                a, b, self.lossy_cb(e, "conditional expression")
+            )
         except JoinError:
-            raise CompileError(f"conditional expression branches have incompatible types: {a} and {b}", e.lineno)
+            raise CompileError(
+                f"conditional expression branches have incompatible types: {a} and {b}",
+                e.lineno,
+            )
 
     def ty_List(self, e: ast.List, scope: Scope) -> Type:
         t = BOTTOM
@@ -2201,15 +3212,25 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 st = self.ty(x.value, scope)
                 lv = None if st == BOTTOM else self.as_list_type(st)
                 if st != BOTTOM and lv is None:
-                    raise CompileError(f"[*{st}] is not supported (only iterable types)", e.lineno)
+                    raise CompileError(
+                        f"[*{st}] is not supported (only iterable types)",
+                        e.lineno,
+                    )
                 xt = BOTTOM if lv is None else lv.elem
             else:
                 xt = self.ty(x, scope)
             try:
-                join_elem = self.join_expr if getattr(e, "_float_elems", False) else self.join_value_elem
+                join_elem = (
+                    self.join_expr
+                    if getattr(e, "_float_elems", False)
+                    else self.join_value_elem
+                )
                 t = join_elem(t, xt, self.lossy_cb(e, "list element"))
             except JoinError:
-                raise CompileError(f"list elements have incompatible types: {t} and {xt}", e.lineno)
+                raise CompileError(
+                    f"list elements have incompatible types: {t} and {xt}",
+                    e.lineno,
+                )
         return TList(t)
 
     def ty_Tuple(self, e: ast.Tuple, scope: Scope) -> Type:
@@ -2221,15 +3242,25 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     st = self.ty(x.value, scope)
                     lv = None if st == BOTTOM else self.as_list_type(st)
                     if st != BOTTOM and lv is None:
-                        raise CompileError(f"(*{st}) is not supported (only iterable types)", e.lineno)
+                        raise CompileError(
+                            f"(*{st}) is not supported (only iterable types)",
+                            e.lineno,
+                        )
                     xt = BOTTOM if lv is None else lv.elem
                 else:
                     xt = self.ty(x, scope)
                 try:
-                    join_elem = self.join_expr if getattr(e, "_float_elems", False) else self.join_value_elem
+                    join_elem = (
+                        self.join_expr
+                        if getattr(e, "_float_elems", False)
+                        else self.join_value_elem
+                    )
                     t = join_elem(t, xt, self.lossy_cb(e, "tuple element"))
                 except JoinError:
-                    raise CompileError(f"tuple elements have incompatible types: {t} and {xt}", e.lineno)
+                    raise CompileError(
+                        f"tuple elements have incompatible types: {t} and {xt}",
+                        e.lineno,
+                    )
             return TVTuple(t)
         return TTuple(tuple(self.ty(x, scope) for x in e.elts))
 
@@ -2263,17 +3294,29 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def check_hashable(self, t: Type, node: ast.AST, what: str) -> None:
         """list/dict/set cannot be dict keys or set elements (TypeError in Python)."""
-        if t == LIBS.slice_type():  # hashing slice (Python 3.12+) is not supported
-            raise CompileError(f"using a slice as {what} is not supported", getattr(node, "lineno", None))
+        if (
+            t == LIBS.slice_type()
+        ):  # hashing slice (Python 3.12+) is not supported
+            raise CompileError(
+                f"using a slice as {what} is not supported",
+                getattr(node, "lineno", None),
+            )
         if isinstance(t, TRange):
-            raise CompileError(f"using a range as {what} is not supported (range hashing is not implemented)",
-                               getattr(node, "lineno", None))
+            raise CompileError(
+                f"using a range as {what} is not supported (range hashing is not implemented)",
+                getattr(node, "lineno", None),
+            )
         bad = is_unhashable(t)
-        self.touch_cmp(t, "__eq__", node)  # using a class value as a key uses __eq__ and __hash__
+        self.touch_cmp(
+            t, "__eq__", node
+        )  # using a class value as a key uses __eq__ and __hash__
         if isinstance(t, TClass):
             self.touch(self.classes[t.name], "__hash__")
         if bad:
-            raise CompileError(f"{t} cannot be {what} (unhashable type)", getattr(node, "lineno", None))
+            raise CompileError(
+                f"{t} cannot be {what} (unhashable type)",
+                getattr(node, "lineno", None),
+            )
 
     def ty_Set(self, e: ast.Set, scope: Scope) -> Type:
         t = BOTTOM
@@ -2282,14 +3325,20 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 xt = self.ty(x.value, scope)
                 lv = self.as_list_type(xt)
                 if lv is None:
-                    raise CompileError(f"cannot unpack a starred element in a set ({xt})", e.lineno)
+                    raise CompileError(
+                        f"cannot unpack a starred element in a set ({xt})",
+                        e.lineno,
+                    )
                 xt = lv.elem
             else:
                 xt = self.ty(x, scope)
             try:
                 t = join(t, xt, self.lossy_cb(e, "set element"))
             except JoinError:
-                raise CompileError(f"set elements have incompatible types: {t} and {xt}", e.lineno)
+                raise CompileError(
+                    f"set elements have incompatible types: {t} and {xt}",
+                    e.lineno,
+                )
         self.check_hashable(t, e, "set element")
         return TSet(t)
 
@@ -2298,14 +3347,19 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         vt = BOTTOM
         for k, v in zip(e.keys, e.values):
             if k is None:
-                raise CompileError("** expansion in a dict is not supported", e.lineno)
+                raise CompileError(
+                    "** expansion in a dict is not supported", e.lineno
+                )
             a = self.ty(k, scope)
             b = self.ty(v, scope)
             try:
                 kt = join(kt, a, self.lossy_cb(e, "dict key"))
                 vt = self.join_value_elem(vt, b, self.lossy_cb(e, "dict value"))
             except JoinError:
-                raise CompileError(f"dict keys or values have incompatible types: {kt}/{vt} and {a}/{b}", e.lineno)
+                raise CompileError(
+                    f"dict keys or values have incompatible types: {kt}/{vt} and {a}/{b}",
+                    e.lineno,
+                )
         self.check_hashable(kt, e, "dict key")
         return TDict(kt, vt)
 
@@ -2331,7 +3385,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return MEMORYVIEW
             self.expect_int(self.tyv(sl, scope), sl, "index")
             return INT
-        if LIBS.is_opaque(bt) and not isinstance(sl, ast.Slice):  # library-type subscript (e.g. m[1] on a Match)
+        if LIBS.is_opaque(bt) and not isinstance(
+            sl, ast.Slice
+        ):  # library-type subscript (e.g. m[1] on a Match)
             spec = LIBS.methods.get((bt, "__getitem__"))
             if spec is None:
                 raise CompileError(f"{bt} is not subscriptable", e.lineno)
@@ -2353,57 +3409,112 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     return TTuple(tuple(bt.elems[i] for i in indices))
                 if bt.elems and all(t == bt.elems[0] for t in bt.elems):
                     return TVTuple(bt.elems[0])
-            if bt == BOTTOM or bt == STR or bt == BYTES or isinstance(bt, (TList, TVTuple)):
+            if (
+                bt == BOTTOM
+                or bt == STR
+                or bt == BYTES
+                or isinstance(bt, (TList, TVTuple))
+            ):
                 return bt
             if isinstance(bt, TDeque):
-                raise CompileError("deque cannot be sliced (TypeError in Python)", e.lineno)
+                raise CompileError(
+                    "deque cannot be sliced (TypeError in Python)", e.lineno
+                )
             raise CompileError(f"slicing {bt} is not supported", e.lineno)
-        if not isinstance(sl, ast.Slice) and self.tyv(sl, scope) == LIBS.slice_type():  # a[slice(1, 3)]
+        if (
+            not isinstance(sl, ast.Slice)
+            and self.tyv(sl, scope) == LIBS.slice_type()
+        ):  # a[slice(1, 3)]
             if isinstance(bt, TRange):
                 return TRange()
             if isinstance(bt, TClass):
                 slice_ty = LIBS.slice_type()
                 assert slice_ty is not None
                 return self.class_getitem(bt, slice_ty, e)
-            if (isinstance(bt, TTuple) and isinstance(sl, ast.Call)
-                    and ((isinstance(sl.func, ast.Name) and sl.func.id == "slice"
-                          and self.var_of(sl.func, scope) is None and self.func_of("slice", scope) is None
-                          and "slice" not in self.classes)
-                         or qualified_builtin(self.native_path(sl.func, scope)) == "slice")):
+            if (
+                isinstance(bt, TTuple)
+                and isinstance(sl, ast.Call)
+                and (
+                    (
+                        isinstance(sl.func, ast.Name)
+                        and sl.func.id == "slice"
+                        and self.var_of(sl.func, scope) is None
+                        and self.func_of("slice", scope) is None
+                        and "slice" not in self.classes
+                    )
+                    or qualified_builtin(self.native_path(sl.func, scope))
+                    == "slice"
+                )
+            ):
                 indices = self.const_tuple_slice(sl, len(bt.elems))
                 if indices is not None:
                     return TTuple(tuple(bt.elems[i] for i in indices))
-            if isinstance(bt, TTuple) and bt.elems and all(t == bt.elems[0] for t in bt.elems):
+            if (
+                isinstance(bt, TTuple)
+                and bt.elems
+                and all(t == bt.elems[0] for t in bt.elems)
+            ):
                 return TVTuple(bt.elems[0])
-            if bt == BOTTOM or bt == STR or bt == BYTES or isinstance(bt, (TList, TVTuple)):
+            if (
+                bt == BOTTOM
+                or bt == STR
+                or bt == BYTES
+                or isinstance(bt, (TList, TVTuple))
+            ):
                 return bt
-            raise CompileError(f"reading {bt} with a slice object is not supported", e.lineno)
+            raise CompileError(
+                f"reading {bt} with a slice object is not supported", e.lineno
+            )
         it_raw = self.ty(sl, scope)  # dict keys stay Optional
         it = value_type(it_raw)
-        if isinstance(bt, TDict) and isinstance(it, TUnion) and bt.key != BOTTOM and not (
-                isinstance(bt.key, TUnion) and all(a in bt.key.arms for a in it.arms)):
-            raise CompileError(f"a union value cannot be a key of {bt} (dicts with a fixed key type are not supported)", e.lineno)
-        if isinstance(bt, TClass) and (fields := self.classes[bt.name].nt_fields) is not None:
+        if (
+            isinstance(bt, TDict)
+            and isinstance(it, TUnion)
+            and bt.key != BOTTOM
+            and not (
+                isinstance(bt.key, TUnion)
+                and all(a in bt.key.arms for a in it.arms)
+            )
+        ):
+            raise CompileError(
+                f"a union value cannot be a key of {bt} (dicts with a fixed key type are not supported)",
+                e.lineno,
+            )
+        if (
+            isinstance(bt, TClass)
+            and (fields := self.classes[bt.name].nt_fields) is not None
+        ):
             k = self.const_index(sl)
-            if k is not None and -len(fields) <= k < len(fields):  # constant indices keep field types
+            if k is not None and -len(fields) <= k < len(
+                fields
+            ):  # constant indices keep field types
                 return self.classes[bt.name].fields[fields[k]].ty
         if isinstance(bt, TClass):
             return self.class_getitem(bt, it, e)
         if isinstance(bt, TDict):
             if bt.key == BOTTOM and it_raw != BOTTOM:
-                self.refine(e.value, TDict(it_raw, BOTTOM), scope)  # e.g. defaultdict d[k].append(x) when the first use is a read
+                self.refine(
+                    e.value, TDict(it_raw, BOTTOM), scope
+                )  # e.g. defaultdict d[k].append(x) when the first use is a read
             return bt.val
         if isinstance(bt, TTuple):
             k = self.const_index(sl)
-            if k is None:  # dynamic indices unify element types (different types become poly)
+            if (
+                k is None
+            ):  # dynamic indices unify element types (different types become poly)
                 if not bt.elems:
-                    raise CompileError("indexing an empty tuple is not supported", e.lineno)
+                    raise CompileError(
+                        "indexing an empty tuple is not supported", e.lineno
+                    )
                 r: Type = BOTTOM
                 try:
                     for x in bt.elems:
                         r = join(r, x, self.lossy_cb(e, "tuple element"))
                 except JoinError:
-                    raise CompileError("tuple element types do not unify when the index is not constant", e.lineno)
+                    raise CompileError(
+                        "tuple element types do not unify when the index is not constant",
+                        e.lineno,
+                    )
                 return r
             n = len(bt.elems)
             if not -n <= k < n:
@@ -2426,14 +3537,27 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     def const_tuple_slice(node: ast.AST, length: int) -> range | None:
         if isinstance(node, ast.Slice):
             parts = [node.lower, node.upper, node.step]
-        elif isinstance(node, ast.Call) and not node.keywords and 1 <= len(node.args) <= 3:
-            parts = ([None, node.args[0], None] if len(node.args) == 1 else
-                     [node.args[0], node.args[1], node.args[2] if len(node.args) == 3 else None])
+        elif (
+            isinstance(node, ast.Call)
+            and not node.keywords
+            and 1 <= len(node.args) <= 3
+        ):
+            parts = (
+                [None, node.args[0], None]
+                if len(node.args) == 1
+                else [
+                    node.args[0],
+                    node.args[1],
+                    node.args[2] if len(node.args) == 3 else None,
+                ]
+            )
         else:
             return None
         values = []
         for part in parts:
-            if part is None or (isinstance(part, ast.Constant) and part.value is None):
+            if part is None or (
+                isinstance(part, ast.Constant) and part.value is None
+            ):
                 values.append(None)
             else:
                 try:
@@ -2449,10 +3573,18 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     @staticmethod
     def const_index(sl: ast.expr) -> int | None:
-        if isinstance(sl, ast.Constant) and isinstance(sl.value, int) and not isinstance(sl.value, bool):
+        if (
+            isinstance(sl, ast.Constant)
+            and isinstance(sl.value, int)
+            and not isinstance(sl.value, bool)
+        ):
             return sl.value
-        if (isinstance(sl, ast.UnaryOp) and isinstance(sl.op, ast.USub)
-                and isinstance(sl.operand, ast.Constant) and isinstance(sl.operand.value, int)):
+        if (
+            isinstance(sl, ast.UnaryOp)
+            and isinstance(sl.op, ast.USub)
+            and isinstance(sl.operand, ast.Constant)
+            and isinstance(sl.operand.value, int)
+        ):
             return -sl.operand.value
         return None
 
@@ -2470,7 +3602,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if spec is not None and spec.callable_type is not None:
             return spec.callable_type
         if path is not None:
-            raise CompileError(f"{path} is not supported (only constants and calls are supported)", e.lineno)
+            raise CompileError(
+                f"{path} is not supported (only constants and calls are supported)",
+                e.lineno,
+            )
         ci = self.class_ref(e.value, scope)
         if ci is not None:  # Class.variable
             if e.attr == "__name__" and e.attr not in ci.class_vars:
@@ -2483,7 +3618,15 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if e.attr == "__class__":
             if isinstance(bt, TClass):
                 cls = self.classes[bt.name]
-                if any(e.attr in members for members in (cls.fields, cls.props, cls.class_vars, cls.methods)):
+                if any(
+                    e.attr in members
+                    for members in (
+                        cls.fields,
+                        cls.props,
+                        cls.class_vars,
+                        cls.methods,
+                    )
+                ):
                     return self.attr_type(cls, e.attr, e)
             return self.class_reference_type(raw, e)
         if isinstance(bt, TIter) and e.attr == "__next__":
@@ -2491,7 +3634,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if isinstance(bt, TClass):
             ci = self.classes[bt.name]
             t = self.attr_type(ci, e.attr, e)
-            class_t = ci.class_vars[e.attr].ty if e.attr in ci.class_vars else BOTTOM
+            class_t = (
+                ci.class_vars[e.attr].ty if e.attr in ci.class_vars else BOTTOM
+            )
             if isinstance(class_t, TFunc):
                 for descendant in self.cv_overriders(ci, e.attr):
                     class_t = join(class_t, descendant.class_vars[e.attr].ty)
@@ -2500,14 +3645,24 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 if e.attr in ci.fields:
                     # An override decides at runtime whether it is a raw or bound function
                     raise CompileError(
-                        f"overriding a function in class attribute {e.attr} with an instance attribute is not supported", e.lineno)
+                        f"overriding a function in class attribute {e.attr} with an instance attribute is not supported",
+                        e.lineno,
+                    )
                 refs = {BoundFuncRef(ref, bt) for ref in class_t.refs}
-                bound_t = TFunc(frozenset(refs), None if class_t.params is None else class_t.params[1:], class_t.ret)
+                bound_t = TFunc(
+                    frozenset(refs),
+                    None if class_t.params is None else class_t.params[1:],
+                    class_t.ret,
+                )
                 if self.final:
                     self.bound_class_attributes.add(id(e))
                 return bound_t
             return t
-        if isinstance(bt, TArray) and bt.code != "bytearray" and e.attr in ("typecode", "itemsize"):
+        if (
+            isinstance(bt, TArray)
+            and bt.code != "bytearray"
+            and e.attr in ("typecode", "itemsize")
+        ):
             return STR if e.attr == "typecode" else INT
         if isinstance(bt, TQueue) and e.attr == "maxsize":
             return INT
@@ -2519,11 +3674,20 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         attr = LIBS.attrs.get((bt, e.attr))
         if attr is not None:
             return attr.returns
-        if bt == STR and e.attr in ("index", "find", "rindex", "rfind", "count"):
+        if bt == STR and e.attr in (
+            "index",
+            "find",
+            "rindex",
+            "rfind",
+            "count",
+        ):
             # A bound str method used as a value; the argument types are
             # refined from the call sites.
             return TFunc(frozenset(), None, INT)
-        raise CompileError(f"attribute access on {bt} is not supported (only method calls)", e.lineno)
+        raise CompileError(
+            f"attribute access on {bt} is not supported (only method calls)",
+            e.lineno,
+        )
 
     def class_callable_descriptor(self, t: Type, e: ast.AST) -> bool:
         """Whether a class-attribute function is a Python function bound to an instance (not an already-bound callable)."""
@@ -2532,71 +3696,96 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         binding = set()
         for ref in t.refs:
             node = ref.node if isinstance(ref, FuncRef) else None
-            binding.add(isinstance(node, ast.Lambda) or (
-                isinstance(node, ast.Name) and self.var_of(node, ref.scope) is None
-                and self.func_of(node.id, ref.scope) is not None))
+            binding.add(
+                isinstance(node, ast.Lambda)
+                or (
+                    isinstance(node, ast.Name)
+                    and self.var_of(node, ref.scope) is None
+                    and self.func_of(node.id, ref.scope) is not None
+                )
+            )
         if len(binding) > 1:
             raise CompileError(
                 "class attribute functions mix Python functions bound to an instance and already-bound callables",
-                getattr(e, "lineno", None))
+                getattr(e, "lineno", None),
+            )
         return binding == {True}
 
     # ------------------------------------------------------------ iteration element types
     def iter_elem(self, it: ast.expr, scope: Scope) -> Type:
         r = self._iter_elem(it, scope)
-        if self.final and isinstance(it, ast.Call) and isinstance(it.func, ast.Name) \
-                and it.func.id in ("range", "enumerate", "zip"):
+        if (
+            self.final
+            and isinstance(it, ast.Call)
+            and isinstance(it.func, ast.Name)
+            and it.func.id in ("range", "enumerate", "zip")
+        ):
             # Record the types of these calls themselves for nested iterators (e.g. enumerate(zip(...)))
             if it.func.id == "range":
                 self.expr_types[id(it)] = TRange()
             else:
-                self.expr_types[id(it)] = TIter(r) if self.is_lazy_iter(it, scope) else TList(r)
+                self.expr_types[id(it)] = (
+                    TIter(r) if self.is_lazy_iter(it, scope) else TList(r)
+                )
         return r
 
     def is_lazy_iter(self, it: ast.Call, scope: Scope) -> bool:
         """Whether a zip/enumerate argument is an iterator such as a generator; if so, consume it lazily instead of making a list first."""
         args = it.args[:1] if it.func.id == "enumerate" else it.args  # type: ignore[attr-defined]
         return it.func.id in ("zip", "enumerate") and any(  # type: ignore[attr-defined]
-            isinstance(unopt(self.tyv(a, scope)), TIter) for a in args)
+            isinstance(unopt(self.tyv(a, scope)), TIter) for a in args
+        )
 
     def _iter_elem(self, it: ast.expr, scope: Scope) -> Type:
         if isinstance(it, ast.Call) and isinstance(it.func, ast.Name):
             n = it.func.id
             if n == "range":
                 if not 1 <= len(it.args) <= 3 or it.keywords:
-                    raise CompileError("range takes 1 to 3 arguments", it.lineno)
+                    raise CompileError(
+                        "range takes 1 to 3 arguments", it.lineno
+                    )
                 for a in it.args:
                     self.expect_int(self.tyv(a, scope), a)
                 return INT
             if n == "enumerate":
                 if not 1 <= len(it.args) <= 2 or it.keywords:
-                    raise CompileError("enumerate takes 1 to 2 arguments", it.lineno)
+                    raise CompileError(
+                        "enumerate takes 1 to 2 arguments", it.lineno
+                    )
                 if len(it.args) == 2:
                     self.expect_int(self.tyv(it.args[1], scope), it.args[1])
                 return TTuple((INT, self.iter_elem(it.args[0], scope)))
             if n == "zip":
                 if len(it.args) < 2 or it.keywords:
-                    raise CompileError("zip takes at least 2 arguments", it.lineno)
+                    raise CompileError(
+                        "zip takes at least 2 arguments", it.lineno
+                    )
                 return TTuple(tuple(self.iter_elem(a, scope) for a in it.args))
         t = self.tyv(it, scope)
         if t == BOTTOM:
             return BOTTOM
         lv = self.as_list_type(t)
         if lv is None:
-            raise CompileError(f"{t} is not iterable", getattr(it, "lineno", None))
+            raise CompileError(
+                f"{t} is not iterable", getattr(it, "lineno", None)
+            )
         return lv.elem
 
     def as_list_type(self, t: Type) -> TList | None:
         """The type as a list of elements when the type is iterable, or None."""
         t = unopt(t)
         if isinstance(t, TUnion):
-            return self.union_list_type(t)  # list of the union of arm element types (non-iterable numeric arms raise TypeError at runtime)
+            return self.union_list_type(
+                t
+            )  # list of the union of arm element types (non-iterable numeric arms raise TypeError at runtime)
         if isinstance(t, TClass):
             return self.class_iter(t)
         if isinstance(t, TRange):
             return TList(INT)
         if isinstance(t, TList):
-            return TList(t.elem) if isinstance(t, TArray) else t  # iterating an array or sorted(array) yields a list
+            return (
+                TList(t.elem) if isinstance(t, TArray) else t
+            )  # iterating an array or sorted(array) yields a list
         if isinstance(t, (TSet, TDeque, TVTuple, TIter)):
             return TList(t.elem)
         if isinstance(t, TDict):
@@ -2604,22 +3793,32 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if t == STR:
             return TList(STR)
         if t in LIBS.iterables:
-            return TList(LIBS.iterables[t])  # e.g. file objects (rt::AsList makes a list in C++)
+            return TList(
+                LIBS.iterables[t]
+            )  # e.g. file objects (rt::AsList makes a list in C++)
         if t == BYTES:
             return TList(INT)  # iterating bytes yields int
         if isinstance(t, TTuple) and t.elems:
             if all(e == t.elems[0] for e in t.elems):
-                return TList(t.elems[0])  # a uniform tuple is iterable like a list
+                return TList(
+                    t.elems[0]
+                )  # a uniform tuple is iterable like a list
             known = [e for e in t.elems if e != BOTTOM]
-            if len(known) < len(t.elems) and (not known or all(e == known[0] for e in known)):
-                return TList(known[0] if known else BOTTOM)  # some elements are not typed yet (mid-inference)
+            if len(known) < len(t.elems) and (
+                not known or all(e == known[0] for e in known)
+            ):
+                return TList(
+                    known[0] if known else BOTTOM
+                )  # some elements are not typed yet (mid-inference)
         return None
 
     # ------------------------------------------------------------ calls
     def use_path(self, path: str, e: ast.Call) -> None:
         """Record called standard-library and builtin names with their first line number (for mixed-use checks)."""
         self.used_paths.setdefault(path, e.lineno)
-        if path in ("os.read", "os.write", "os.close") and all(c is not e for _, c in self.os_calls):
+        if path in ("os.read", "os.write", "os.close") and all(
+            c is not e for _, c in self.os_calls
+        ):
             self.os_calls.append((path, e))
 
     def pipe_names(self) -> set[str]:
@@ -2627,14 +3826,27 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         ok: dict[str, bool] = {}
         for n in ast.walk(self.tree):
             if isinstance(n, ast.Assign):
-                piped = (isinstance(n.value, ast.Call) and self.native_path(n.value.func, None) == "os.pipe"
-                         and len(n.targets) == 1 and isinstance(n.targets[0], ast.Tuple)
-                         and all(isinstance(t, ast.Name) for t in n.targets[0].elts))
+                piped = (
+                    isinstance(n.value, ast.Call)
+                    and self.native_path(n.value.func, None) == "os.pipe"
+                    and len(n.targets) == 1
+                    and isinstance(n.targets[0], ast.Tuple)
+                    and all(isinstance(t, ast.Name) for t in n.targets[0].elts)
+                )
                 for t in n.targets:
                     for x in ast.walk(t):
                         if isinstance(x, ast.Name):
                             ok[x.id] = ok.get(x.id, True) and piped
-            elif isinstance(n, (ast.AugAssign, ast.AnnAssign, ast.For, ast.NamedExpr, ast.comprehension)):
+            elif isinstance(
+                n,
+                (
+                    ast.AugAssign,
+                    ast.AnnAssign,
+                    ast.For,
+                    ast.NamedExpr,
+                    ast.comprehension,
+                ),
+            ):
                 for x in ast.walk(n.target):  # type: ignore[attr-defined]
                     if isinstance(x, ast.Name):
                         ok[x.id] = False
@@ -2658,10 +3870,29 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return not (isinstance(a, ast.Name) and a.id in piped)
 
         used = self.used_paths
-        readers = [p for p in used if not p.endswith(".fileno") and (p in ("builtins.input", "builtins.open(0)", "sys.__stdin__")
-                   or p == "sys.stdin" or p.startswith(("sys.stdin.", "sys.__stdin__.")))]
-        writers = [p for p in used if not p.endswith(".fileno") and (p == "builtins.print" or p in ("pprint.pprint", "pprint.pp") or p == "sys.stdout" or p.startswith("sys.stdout.")
-                   or p == "sys.stderr" or p.startswith("sys.stderr."))]
+        readers = [
+            p
+            for p in used
+            if not p.endswith(".fileno")
+            and (
+                p in ("builtins.input", "builtins.open(0)", "sys.__stdin__")
+                or p == "sys.stdin"
+                or p.startswith(("sys.stdin.", "sys.__stdin__."))
+            )
+        ]
+        writers = [
+            p
+            for p in used
+            if not p.endswith(".fileno")
+            and (
+                p == "builtins.print"
+                or p in ("pprint.pprint", "pprint.pp")
+                or p == "sys.stdout"
+                or p.startswith("sys.stdout.")
+                or p == "sys.stderr"
+                or p.startswith("sys.stderr.")
+            )
+        ]
         for path, call in self.os_calls:
             fd = call.args[0] if call.args else None
             if fd is None:
@@ -2669,15 +3900,21 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if path == "os.read" and may_be(fd, {0}) and readers:
                 raise CompileError(
                     f"reading stdin with both os.read and {readers[0]} is not supported"
-                    "(in CPython the result depends on internal buffer sizes, not on the specification)", call.lineno)
+                    "(in CPython the result depends on internal buffer sizes, not on the specification)",
+                    call.lineno,
+                )
             if path == "os.write" and may_be(fd, {1, 2}) and writers:
                 raise CompileError(
                     f"writing output with both os.write and {writers[0]} is not supported"
-                    "(in CPython the order depends on buffer state, not on the specification)", call.lineno)
+                    "(in CPython the order depends on buffer state, not on the specification)",
+                    call.lineno,
+                )
             if path == "os.close" and may_be(fd, {0, 1, 2}):
                 raise CompileError(
                     "os.close on stdio is not supported (constant 0/1/2 or an unknown descriptor)."
-                    "Variables from `r, w = os.pipe()` are allowed.", call.lineno)
+                    "Variables from `r, w = os.pipe()` are allowed.",
+                    call.lineno,
+                )
 
     def resolve_call(self, e: ast.Call, scope: Scope) -> CallTarget:
         """What a call invokes. Type inference and code generation share this decision."""
@@ -2695,15 +3932,27 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 self.use_path("builtins.open(0)", e)
                 return SimpleTarget(OPEN_STDIN)
             self.use_path(path, e)
-            return NamedTarget(BUILTIN, builtin) if builtin is not None else NamedTarget(NATIVE, path)
+            return (
+                NamedTarget(BUILTIN, builtin)
+                if builtin is not None
+                else NamedTarget(NATIVE, path)
+            )
         if isinstance(f, ast.Name):
-            if f.id == "open" and f.id not in self.funcs and self.var_of(f, scope) is None:
+            if (
+                f.id == "open"
+                and f.id not in self.funcs
+                and self.var_of(f, scope) is None
+            ):
                 if self.is_open_stdin(e, scope):
                     self.use_path("builtins.open(0)", e)
                     return SimpleTarget(OPEN_STDIN)
                 self.use_path("builtins.open", e)
-                return NamedTarget(BUILTIN, "open")  # open a file (libs/file_lib.py)
-            if self.var_of(f, scope) is not None:  # function held in a variable or parameter
+                return NamedTarget(
+                    BUILTIN, "open"
+                )  # open a file (libs/file_lib.py)
+            if (
+                self.var_of(f, scope) is not None
+            ):  # function held in a variable or parameter
                 return SimpleTarget(VALUE)
             fi = self.func_of(f.id, scope)
             if fi is not None:
@@ -2716,21 +3965,37 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return NamedTarget(BUILTIN, f.id)
             raise CompileError(f"function {f.id} is not defined", e.lineno)
         if isinstance(f, ast.Attribute):
-            if (isinstance(f.value, ast.Call) and isinstance(f.value.func, ast.Name) and f.value.func.id == "super"
-                    and self.var_of(f.value.func, scope) is None):
+            if (
+                isinstance(f.value, ast.Call)
+                and isinstance(f.value.func, ast.Name)
+                and f.value.func.id == "super"
+                and self.var_of(f.value.func, scope) is None
+            ):
                 return NamedTarget(SUPER, f.attr)  # super().method(...)
             return SimpleTarget(METHOD)
         if isinstance(f, ast.Subscript):
             ft = self.ty(f, scope)
             if isinstance(ft, TFunc):
                 return SimpleTarget(VALUE)
-            raise CompileError(f"a non-function value ({ft}) cannot be called", e.lineno)
+            raise CompileError(
+                f"a non-function value ({ft}) cannot be called", e.lineno
+            )
         raise unsupported(e, "call")
 
     def ty_Call(self, e: ast.Call, scope: Scope, as_stmt: bool = False) -> Type:
         expand_const_star_args(e)
-        if (len(e.args) >= 2 and isinstance(e.args[1], ast.List) and isinstance(e.args[0], ast.Constant) and e.args[0].value == "d"
-                and (isinstance(e.func, ast.Name) and e.func.id == "array" or isinstance(e.func, ast.Attribute) and e.func.attr == "array")):
+        if (
+            len(e.args) >= 2
+            and isinstance(e.args[1], ast.List)
+            and isinstance(e.args[0], ast.Constant)
+            and e.args[0].value == "d"
+            and (
+                isinstance(e.func, ast.Name)
+                and e.func.id == "array"
+                or isinstance(e.func, ast.Attribute)
+                and e.func.attr == "array"
+            )
+        ):
             e.args[1]._float_elems = True  # type: ignore[attr-defined]  # array("d", [1, 2.5]) unifies initial elements to float
         target = self.resolve_call(e, scope)
         if target.kind == CLASS:
@@ -2740,7 +4005,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if target.kind == OPEN_STDIN:
             if isinstance(e.args[0], ast.NamedExpr):
                 self.ty(e.args[0], scope)  # the assignment x := 0
-            self.used_libs.add("builtins.open")  # open stdin as a file (47_file)
+            self.used_libs.add(
+                "builtins.open"
+            )  # open stdin as a file (47_file)
             returns = LIBS.funcs["open"].returns
             assert isinstance(returns, Type)
             return returns
@@ -2768,19 +4035,37 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         """The built-in exception type name if the name refers to one (aliases map to the canonical name)."""
         if self.native_path(e, scope) == "io.UnsupportedOperation":
             return "UnsupportedOperation"
-        if (isinstance(e, ast.Name) and e.id in EXC_NAMES and self.var_of(e, scope) is None
-                and e.id not in self.funcs and e.id not in self.classes):
+        if (
+            isinstance(e, ast.Name)
+            and e.id in EXC_NAMES
+            and self.var_of(e, scope) is None
+            and e.id not in self.funcs
+            and e.id not in self.classes
+        ):
             return EXC_ALIASES.get(e.id, e.id)
         return None
 
     def call_exception(self, e: ast.Call, scope: Scope) -> Type:
         """Creation of a built-in exception such as ValueError("msg", 1). Arguments are numbers, strings, or None."""
         if e.keywords or any(isinstance(a, ast.Starred) for a in e.args):
-            raise CompileError("exception arguments only support positional arguments", e.lineno)
+            raise CompileError(
+                "exception arguments only support positional arguments",
+                e.lineno,
+            )
         for a in e.args:
             t = self.tyv(a, scope)
-            if t not in (BOTTOM, INT, BOOL, FLOAT, STR, NONE) and not isinstance(t, TUnion):
-                raise CompileError(f"exception arguments only support numbers, strings, and None ({t})", e.lineno)
+            if t not in (
+                BOTTOM,
+                INT,
+                BOOL,
+                FLOAT,
+                STR,
+                NONE,
+            ) and not isinstance(t, TUnion):
+                raise CompileError(
+                    f"exception arguments only support numbers, strings, and None ({t})",
+                    e.lineno,
+                )
         return EXC
 
     def st_Try(self, s: ast.Try, scope: Scope) -> None:
@@ -2789,14 +4074,19 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             var_type: Type = EXC
             if h.type is not None:
                 kinds = []
-                for t in (h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]):
+                for t in (
+                    h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]
+                ):
                     c = self.exc_class(t, scope)
                     if c is not None:
                         kinds.append(TClass(c.name))
                     elif self.exc_name(t, scope) is not None:
                         kinds.append(EXC)
                     else:
-                        raise CompileError("except requires an exception type name (built-in or user-defined) or a tuple of them", h.lineno)
+                        raise CompileError(
+                            "except requires an exception type name (built-in or user-defined) or a tuple of them",
+                            h.lineno,
+                        )
                 var_type = kinds[0]
                 for k in kinds[1:]:
                     if k == EXC or var_type == EXC:
@@ -2805,7 +4095,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     try:
                         var_type = join(var_type, k)
                     except JoinError:
-                        var_type = EXC  # same when there is no common base class
+                        var_type = (
+                            EXC  # same when there is no common base class
+                        )
             if h.name:
                 v = scope.lookup(h.name)
                 if v is not None:
@@ -2818,45 +4110,73 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if s.exc is None:
             return  # re-raise inside exception handling
         if self.exc_name(s.exc, scope) is None:
-            if self.exc_class(s.exc, scope) is not None:  # raise MyError (create an instance without arguments)
-                s.exc = ast.copy_location(ast.Call(func=s.exc, args=[], keywords=[]), s.exc)
+            if (
+                self.exc_class(s.exc, scope) is not None
+            ):  # raise MyError (create an instance without arguments)
+                s.exc = ast.copy_location(
+                    ast.Call(func=s.exc, args=[], keywords=[]), s.exc
+                )
             t = self.ty(s.exc, scope)
             is_exc_obj = isinstance(t, TClass) and self.classes[t.name].is_exc
             if t not in (BOTTOM, EXC) and not is_exc_obj:
-                raise CompileError(f"raise requires an exception type or an exception instance ({t})", s.lineno)
-        if s.cause is not None and not (isinstance(s.cause, ast.Constant) and s.cause.value is None):
+                raise CompileError(
+                    f"raise requires an exception type or an exception instance ({t})",
+                    s.lineno,
+                )
+        if s.cause is not None and not (
+            isinstance(s.cause, ast.Constant) and s.cause.value is None
+        ):
             if self.exc_name(s.cause, scope) is None:
                 self.ty(s.cause, scope)
 
     def call_value(self, e: ast.Call, scope: Scope) -> Type:
         """Call of a function held in a variable, parameter, or attribute; type every possible function as called with these arguments."""
         stars = [a for a in e.args if isinstance(a, ast.Starred)]
-        if e.keywords or len(stars) > 1 or (stars and e.args[-1] is not stars[0]):
-            raise CompileError("calling a function value supports positional arguments only", e.lineno)
+        if (
+            e.keywords
+            or len(stars) > 1
+            or (stars and e.args[-1] is not stars[0])
+        ):
+            raise CompileError(
+                "calling a function value supports positional arguments only",
+                e.lineno,
+            )
         ft = self.ty(e.func, scope)
         if stars:
             return self.call_value_star(e, scope, ft, stars[0])
         arg_types = [self.ty(a, scope) for a in e.args]
         return self.callable_value_ret(e.func, ft, arg_types, scope, e)
 
-    def call_value_star(self, e: ast.Call, scope: Scope, ft: Type, star: ast.Starred) -> Type:
+    def call_value_star(
+        self, e: ast.Call, scope: Scope, ft: Type, star: ast.Starred
+    ) -> Type:
         """A starred call through a function value whose signature is fixed (no variadic refs)."""
         ft_u = unopt(ft)
         has_variadic = False
         for ref in getattr(ft_u, "refs", ()):
-            ref_node = ref.function.node if isinstance(ref, BoundFuncRef) else ref.node
+            ref_node = (
+                ref.function.node if isinstance(ref, BoundFuncRef) else ref.node
+            )
             ref_fi = self.func_by_node.get(id(ref_node))
-            if ref_fi is not None and (ref_fi.vararg is not None or ref_fi.kwarg is not None):
+            if ref_fi is not None and (
+                ref_fi.vararg is not None or ref_fi.kwarg is not None
+            ):
                 has_variadic = True
         if not isinstance(ft_u, TFunc) or ft_u.params is None or has_variadic:
             if not self.final:
                 return BOTTOM  # the signature may be decided by other calls in a later iteration
-            raise CompileError("calling a function value with a starred argument requires a fixed signature", e.lineno)
+            raise CompileError(
+                "calling a function value with a starred argument requires a fixed signature",
+                e.lineno,
+            )
         params = ft_u.params
         prefix = list(e.args[:-1])
         prefix_types = [self.ty(a, scope) for a in prefix]
         if len(prefix) > len(params):
-            raise CompileError(f"function value takes {len(params)} arguments but {len(prefix)} were passed", e.lineno)
+            raise CompileError(
+                f"function value takes {len(params)} arguments but {len(prefix)} were passed",
+                e.lineno,
+            )
 
         def synth(node: ast.expr) -> ast.expr:
             ast.copy_location(node, e)
@@ -2868,62 +4188,139 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         need = len(params) - len(prefix)
         if isinstance(st, TTuple):
             if len(st.elems) != need:
-                raise CompileError(f"function value takes {len(params)} arguments but {len(prefix) + len(st.elems)} were passed", e.lineno)
-            expanded = prefix + [synth(ast.Subscript(value=val, slice=synth(ast.Constant(value=i)), ctx=ast.Load())) for i in range(need)]
+                raise CompileError(
+                    f"function value takes {len(params)} arguments but {len(prefix) + len(st.elems)} were passed",
+                    e.lineno,
+                )
+            expanded = prefix + [
+                synth(
+                    ast.Subscript(
+                        value=val,
+                        slice=synth(ast.Constant(value=i)),
+                        ctx=ast.Load(),
+                    )
+                )
+                for i in range(need)
+            ]
             arg_types = prefix_types + list(st.elems)
         elif isinstance(st, (TList, TVTuple, TIter)) or st == BOTTOM:
             seq: ast.expr = val
             if isinstance(st, TIter):
-                seq = synth(ast.Call(func=synth(ast.Name(id="list", ctx=ast.Load())), args=[val], keywords=[]))
+                seq = synth(
+                    ast.Call(
+                        func=synth(ast.Name(id="list", ctx=ast.Load())),
+                        args=[val],
+                        keywords=[],
+                    )
+                )
                 self.star_seq_nodes[id(e)] = seq
             self.star_arg_counts[id(e)] = (need, True)
-            expanded = prefix + [synth(ast.Subscript(value=seq, slice=synth(ast.Constant(value=j)), ctx=ast.Load())) for j in range(need)]
-            elem = st.elem if isinstance(st, (TList, TVTuple, TIter)) else BOTTOM
+            expanded = prefix + [
+                synth(
+                    ast.Subscript(
+                        value=seq,
+                        slice=synth(ast.Constant(value=j)),
+                        ctx=ast.Load(),
+                    )
+                )
+                for j in range(need)
+            ]
+            elem = (
+                st.elem if isinstance(st, (TList, TVTuple, TIter)) else BOTTOM
+            )
             arg_types = prefix_types + [elem] * need
         else:
-            raise CompileError(f"starred arguments support only lists and tuples ({st})", e.lineno)
+            raise CompileError(
+                f"starred arguments support only lists and tuples ({st})",
+                e.lineno,
+            )
         self.bound[id(e)] = expanded
         return self.callable_value_ret(e.func, ft, arg_types, scope, e)
 
-    def callable_value_ret(self, func: ast.expr, ft: Type, arg_types: list[Type], scope: Scope, node: ast.AST) -> Type:
+    def callable_value_ret(
+        self,
+        func: ast.expr,
+        ft: Type,
+        arg_types: list[Type],
+        scope: Scope,
+        node: ast.AST,
+    ) -> Type:
         if ft == BOTTOM:  # the function value is not decided yet
             self.refine(func, TFunc(frozenset(), tuple(arg_types)), scope)
             return BOTTOM
         if isinstance(unopt(ft), TRangeFunc):
             if not 1 <= len(arg_types) <= 3:
-                raise CompileError(f"range() takes 1 to 3 arguments but {len(arg_types)} were passed", getattr(node, "lineno", None))
+                raise CompileError(
+                    f"range() takes 1 to 3 arguments but {len(arg_types)} were passed",
+                    getattr(node, "lineno", None),
+                )
             return TRange()
         if isinstance(ft, TOpt) and isinstance(ft.inner, TFunc):
             ft = ft.inner  # checked at the call: None raises AttributeError
         if not isinstance(ft, TFunc):
-            raise CompileError(f"a non-function value ({ft}) cannot be called", getattr(node, "lineno", None))
+            raise CompileError(
+                f"a non-function value ({ft}) cannot be called",
+                getattr(node, "lineno", None),
+            )
         if ft.params is not None and len(ft.params) != len(arg_types):
-            raise CompileError(f"function value takes {len(ft.params)} arguments but {len(arg_types)} were passed", getattr(node, "lineno", None))
+            raise CompileError(
+                f"function value takes {len(ft.params)} arguments but {len(arg_types)} were passed",
+                getattr(node, "lineno", None),
+            )
         ret = ft.ret
         for ref in ft.refs:
             original = ref.function if isinstance(ref, BoundFuncRef) else ref
-            args = [ref.receiver, *arg_types] if isinstance(ref, BoundFuncRef) else arg_types
+            args = (
+                [ref.receiver, *arg_types]
+                if isinstance(ref, BoundFuncRef)
+                else arg_types
+            )
             r = self.fn_ret(original.node, args, original.scope, node)
             if not self.final:
                 self.note_ref_call(original, args, r, node)
             try:
-                ret = join(ret, r, self.lossy_cb(node, "return value of a function value"))
+                ret = join(
+                    ret,
+                    r,
+                    self.lossy_cb(node, "return value of a function value"),
+                )
             except JoinError:
-                raise CompileError(f"function values have different return types: {ret} and {r}", getattr(node, "lineno", None))
+                raise CompileError(
+                    f"function values have different return types: {ret} and {r}",
+                    getattr(node, "lineno", None),
+                )
         self.refine(func, TFunc(frozenset(), tuple(arg_types), ret), scope)
         return ret
 
-    def note_ref_call(self, ref: FuncRef, args: list[Type], ret: Type, node: ast.AST) -> None:
+    def note_ref_call(
+        self, ref: FuncRef, args: list[Type], ret: Type, node: ast.AST
+    ) -> None:
         """Record that ref was called with these argument types and returned this type (shared regardless of the variable)."""
         old = self.ref_sigs.get(ref)
         try:
             if old is None:
                 new = (tuple(args), ret)
             else:
-                new = (tuple(join(a, b, self.lossy_cb(node, "argument of a function value")) for a, b in zip(old[0], args)),
-                       join(old[1], ret, self.lossy_cb(node, "return value of a function value")))
+                new = (
+                    tuple(
+                        join(
+                            a,
+                            b,
+                            self.lossy_cb(node, "argument of a function value"),
+                        )
+                        for a, b in zip(old[0], args)
+                    ),
+                    join(
+                        old[1],
+                        ret,
+                        self.lossy_cb(node, "return value of a function value"),
+                    ),
+                )
         except JoinError:
-            raise CompileError("the argument or return type of a function value differs between calls", getattr(node, "lineno", None))
+            raise CompileError(
+                "the argument or return type of a function value differs between calls",
+                getattr(node, "lineno", None),
+            )
         if new != old:
             self.ref_sigs[ref] = new
             self.mark_changed()
@@ -2932,11 +4329,19 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         """Argument and return types of ref (call records combined with the def declaration)."""
         params, ret = self.ref_sigs.get(ref, (None, BOTTOM))
         node = ref.node
-        fi = self.func_of(node.id, ref.scope) if isinstance(node, ast.Name) else None
+        fi = (
+            self.func_of(node.id, ref.scope)
+            if isinstance(node, ast.Name)
+            else None
+        )
         if fi is not None:
             declared = tuple(p.ty for p in fi.params)
             try:
-                params = declared if params is None else tuple(join(a, b) for a, b in zip(params, declared))
+                params = (
+                    declared
+                    if params is None
+                    else tuple(join(a, b) for a, b in zip(params, declared))
+                )
                 ret = join(ret, fi.ret)
             except JoinError:
                 pass
@@ -2947,12 +4352,18 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if isinstance(t, TFunc):
             params, ret = t.params, t.ret
             for ref in t.refs:
-                p, r = self.ref_sig(ref.function if isinstance(ref, BoundFuncRef) else ref)
+                p, r = self.ref_sig(
+                    ref.function if isinstance(ref, BoundFuncRef) else ref
+                )
                 if p is not None and isinstance(ref, BoundFuncRef):
                     p = p[1:]
                 try:
                     if p is not None:
-                        params = p if params is None else tuple(join(a, b) for a, b in zip(params, p))
+                        params = (
+                            p
+                            if params is None
+                            else tuple(join(a, b) for a, b in zip(params, p))
+                        )
                     ret = join(ret, r)
                 except JoinError:
                     pass
@@ -2965,64 +4376,116 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if isinstance(t, TOpt):
             return TOpt(self.resolve_funcs(t.inner))
         if isinstance(t, TDict):
-            return TDict(self.resolve_funcs(t.key), self.resolve_funcs(t.val), t.kind)
+            return TDict(
+                self.resolve_funcs(t.key), self.resolve_funcs(t.val), t.kind
+            )
         if isinstance(t, TTuple):
             return TTuple(tuple(self.resolve_funcs(e) for e in t.elems))
         return t
 
     def call_reduce(self, e: ast.Call, scope: Scope) -> Type:
         if e.keywords or not 2 <= len(e.args) <= 3:
-            raise CompileError("reduce takes a function, an iterable, and an optional initial value", e.lineno)
+            raise CompileError(
+                "reduce takes a function, an iterable, and an optional initial value",
+                e.lineno,
+            )
         elems = self.iter_elems([e.args[1]], scope, "reduce", e)
         init = self.ty(e.args[2], scope) if len(e.args) == 3 else None
         if elems is None:
             return BOTTOM if init is None else init
         acc = elems[0] if init is None else init
-        for _ in range(2):  # the return type may widen the accumulator type; check once more
+        for _ in range(
+            2
+        ):  # the return type may widen the accumulator type; check once more
             r = self.fn_ret(e.args[0], [acc, elems[0]], scope, e)
             try:
                 acc = join(acc, r, self.lossy_cb(e, "reduce"))
             except JoinError:
-                raise CompileError(f"reduce accumulator types differ: {acc} and {r}", e.lineno)
+                raise CompileError(
+                    f"reduce accumulator types differ: {acc} and {r}", e.lineno
+                )
         return acc
 
     def call_generic(self, path: str, e: ast.Call, scope: Scope) -> Type:
         """Functions depending on element types (functools.reduce, zip(*x))."""
         if path == "functools.reduce":
             return self.call_reduce(e, scope)
-        if path == "builtins.zip_star":  # zip(*x): x is a list of iterables; the result is a list of column tuples (runtime length)
+        if (
+            path == "builtins.zip_star"
+        ):  # zip(*x): x is a list of iterables; the result is a list of column tuples (runtime length)
             t = self.ty(e.args[0], scope)
             ut = unopt(t)
-            if isinstance(ut, TUnion) or (isinstance(ut, TList) and isinstance(unopt(ut.elem), TUnion)):
-                raise CompileError(f"zip(*x) does not support x containing a union ({t})", e.lineno)
+            if isinstance(ut, TUnion) or (
+                isinstance(ut, TList) and isinstance(unopt(ut.elem), TUnion)
+            ):
+                raise CompileError(
+                    f"zip(*x) does not support x containing a union ({t})",
+                    e.lineno,
+                )
             outer = None if t == BOTTOM else self.as_list_type(t)
             if t != BOTTOM and outer is None:
-                raise CompileError(f"zip(*x) requires x to be a list of iterables ({t})", e.lineno)
-            inner = None if outer is None or outer.elem == BOTTOM else self.as_list_type(outer.elem)
+                raise CompileError(
+                    f"zip(*x) requires x to be a list of iterables ({t})",
+                    e.lineno,
+                )
+            inner = (
+                None
+                if outer is None or outer.elem == BOTTOM
+                else self.as_list_type(outer.elem)
+            )
             if outer is not None and outer.elem != BOTTOM and inner is None:
-                raise CompileError(f"zip(*x) requires iterable elements ({outer.elem})", e.lineno)
+                raise CompileError(
+                    f"zip(*x) requires iterable elements ({outer.elem})",
+                    e.lineno,
+                )
             return TList(TVTuple(BOTTOM if inner is None else inner.elem))
         raise CompileError(f"{path} is not supported", e.lineno)
 
     BUILTIN_FN_RET = {
-        "int": INT, "float": FLOAT, "str": STR, "bool": BOOL, "len": INT, "ord": INT, "chr": STR,
-        "round": INT, "bin": STR, "oct": STR, "hex": STR, "repr": STR,
+        "int": INT,
+        "float": FLOAT,
+        "str": STR,
+        "bool": BOOL,
+        "len": INT,
+        "ord": INT,
+        "chr": STR,
+        "round": INT,
+        "bin": STR,
+        "oct": STR,
+        "hex": STR,
+        "repr": STR,
     }
 
-    OP_NODES = {"Add": ast.Add, "Sub": ast.Sub, "Mult": ast.Mult, "Div": ast.Div, "FloorDiv": ast.FloorDiv,
-                "Mod": ast.Mod, "BitAnd": ast.BitAnd, "BitOr": ast.BitOr, "BitXor": ast.BitXor, "LShift": ast.LShift,
-                "RShift": ast.RShift}
+    OP_NODES = {
+        "Add": ast.Add,
+        "Sub": ast.Sub,
+        "Mult": ast.Mult,
+        "Div": ast.Div,
+        "FloorDiv": ast.FloorDiv,
+        "Mod": ast.Mod,
+        "BitAnd": ast.BitAnd,
+        "BitOr": ast.BitOr,
+        "BitXor": ast.BitXor,
+        "LShift": ast.LShift,
+        "RShift": ast.RShift,
+    }
 
-    def method_fn_ret(self, f: ast.expr, arg_types: list[Type], scope: Scope, node: ast.AST) -> Type | None:
+    def method_fn_ret(
+        self, f: ast.expr, arg_types: list[Type], scope: Scope, node: ast.AST
+    ) -> Type | None:
         """The return type when passing a method or module function such as d.get, operator.add, or operator.itemgetter(1)."""
         line = getattr(node, "lineno", None)
         if isinstance(f, ast.Call):  # operator.itemgetter(i)
             if self.native_path(f.func, scope) != "operator.itemgetter":
                 return None
             if len(f.args) != 1 or f.keywords or len(arg_types) != 1:
-                raise CompileError("operator.itemgetter supports only a single index", line)
+                raise CompileError(
+                    "operator.itemgetter supports only a single index", line
+                )
             it = self.ty(f.args[0], scope)
-            self.expect_int(it, f.args[0]) if not isinstance(self.ty(f.args[0], scope), type(STR)) else None
+            self.expect_int(it, f.args[0]) if not isinstance(
+                self.ty(f.args[0], scope), type(STR)
+            ) else None
             t = arg_types[0]
             if self.final:
                 self.fn_arg_types[id(f)] = t
@@ -3031,7 +4494,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if isinstance(t, TTuple):
                 k = self.const_index(f.args[0])
                 if k is None or not -len(t.elems) <= k < len(t.elems):
-                    raise CompileError("itemgetter indices for tuples must be constants within range", line)
+                    raise CompileError(
+                        "itemgetter indices for tuples must be constants within range",
+                        line,
+                    )
                 return t.elems[k]
             if isinstance(t, TDict):
                 return t.val
@@ -3039,42 +4505,77 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return STR
             lv = self.as_list_type(t)
             if lv is None:
-                raise CompileError(f"operator.itemgetter cannot be used with {t}", line)
+                raise CompileError(
+                    f"operator.itemgetter cannot be used with {t}", line
+                )
             return lv.elem
         path = self.native_path(f, scope)
         if path in OPERATOR_BINARY:
             if len(arg_types) != 2:
-                raise CompileError(f"{path} must be passed as a function of 2 arguments", line)
-            return self.binop_ty(self.OP_NODES[OPERATOR_BINARY[path]](), arg_types[0], arg_types[1], node)
+                raise CompileError(
+                    f"{path} must be passed as a function of 2 arguments", line
+                )
+            return self.binop_ty(
+                self.OP_NODES[OPERATOR_BINARY[path]](),
+                arg_types[0],
+                arg_types[1],
+                node,
+            )
         if path in OPERATOR_COMPARE:
             if len(arg_types) != 2:
-                raise CompileError(f"{path} must be passed as a function of 2 arguments", line)
+                raise CompileError(
+                    f"{path} must be passed as a function of 2 arguments", line
+                )
             return BOOL
         if path == "operator.neg":
-            if len(arg_types) != 1 or arg_types[0] not in (BOTTOM, INT, BOOL, FLOAT):
-                raise CompileError("operator.neg must be passed as a function of one number", line)
-            return FLOAT if arg_types[0] == FLOAT else (BOTTOM if arg_types[0] == BOTTOM else INT)
+            if len(arg_types) != 1 or arg_types[0] not in (
+                BOTTOM,
+                INT,
+                BOOL,
+                FLOAT,
+            ):
+                raise CompileError(
+                    "operator.neg must be passed as a function of one number",
+                    line,
+                )
+            return (
+                FLOAT
+                if arg_types[0] == FLOAT
+                else (BOTTOM if arg_types[0] == BOTTOM else INT)
+            )
         if path is not None and path.startswith("operator."):
             raise CompileError(f"{path} is not supported", line)
-        if isinstance(f, ast.Attribute) and f.attr in ("get", "__getitem__") and isinstance(f.value, ast.Name):
+        if (
+            isinstance(f, ast.Attribute)
+            and f.attr in ("get", "__getitem__")
+            and isinstance(f.value, ast.Name)
+        ):
             bt = self.ty(f.value, scope)
             if len(arg_types) != 1:
-                raise CompileError(f"{f.attr} must be passed as a function of 1 argument", line)
+                raise CompileError(
+                    f"{f.attr} must be passed as a function of 1 argument", line
+                )
             if isinstance(bt, TDict):
                 return bt.val  # d.get returns None for missing keys, but as a key= function the key exists
             if isinstance(bt, TList) and f.attr == "__getitem__":
                 return bt.elem
             if bt == BOTTOM:
                 return BOTTOM
-            raise CompileError(f"{bt}.{f.attr} cannot be passed as a function", line)
+            raise CompileError(
+                f"{bt}.{f.attr} cannot be passed as a function", line
+            )
         return None
 
-    def lambda_ty(self, lam: ast.Lambda, param_types: list[Type], scope: Scope) -> Type:
+    def lambda_ty(
+        self, lam: ast.Lambda, param_types: list[Type], scope: Scope
+    ) -> Type:
         """The lambda body type. Parameter types are decided at call sites (key=, map, etc.)."""
         a = lam.args
         if len(a.args) != len(param_types):
             raise CompileError(
-                f"lambda takes {len(a.args)} arguments but {len(param_types)} values were passed", lam.lineno)
+                f"lambda takes {len(a.args)} arguments but {len(param_types)} values were passed",
+                lam.lineno,
+            )
         cs = self.lambda_scope(lam, scope)
         for arg, t in zip(a.args, param_types):
             self.join_var(cs.vars[arg.arg], t, lam)
@@ -3083,8 +4584,17 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     def lambda_scope(self, lam: ast.Lambda, scope: Scope) -> Scope:
         """The lambda body scope (including parameter variables); create it if absent."""
         a = lam.args
-        if a.vararg or a.kwarg or a.kwonlyargs or a.posonlyargs or a.defaults or a.kw_defaults:
-            raise CompileError("lambda supports positional arguments only", lam.lineno)
+        if (
+            a.vararg
+            or a.kwarg
+            or a.kwonlyargs
+            or a.posonlyargs
+            or a.defaults
+            or a.kw_defaults
+        ):
+            raise CompileError(
+                "lambda supports positional arguments only", lam.lineno
+            )
         cs = self.comp_scopes.setdefault(id(lam), Scope("comp", scope))
         for arg in a.args:
             if arg.arg not in cs.vars:
@@ -3096,21 +4606,34 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def is_cmp_key(self, f: ast.expr, scope: Scope | None) -> bool:
         """Whether this is a `cmp_to_key(comparison_function)` key."""
-        return (isinstance(f, ast.Call) and len(f.args) == 1 and not f.keywords
-                and self.native_path(f.func, scope) == "functools.cmp_to_key")
+        return (
+            isinstance(f, ast.Call)
+            and len(f.args) == 1
+            and not f.keywords
+            and self.native_path(f.func, scope) == "functools.cmp_to_key"
+        )
 
-    def fn_ret(self, f: ast.expr, arg_types: list[Type], scope: Scope, node: ast.AST) -> Type:
+    def fn_ret(
+        self, f: ast.expr, arg_types: list[Type], scope: Scope, node: ast.AST
+    ) -> Type:
         """The return type when calling f (lambda, builtin, or def) with arg_types."""
         if isinstance(f, ast.Lambda):
             return self.lambda_ty(f, arg_types, scope)
-        if (isinstance(f, ast.Attribute) and self.native_path(f.value, scope) is None
-                and f.attr in ("index", "find", "rindex", "rfind", "count")
-                and unopt(self.ty(f.value, scope)) == STR):
+        if (
+            isinstance(f, ast.Attribute)
+            and self.native_path(f.value, scope) is None
+            and f.attr in ("index", "find", "rindex", "rfind", "count")
+            and unopt(self.ty(f.value, scope)) == STR
+        ):
             if not 1 <= len(arg_types) <= 3:
-                raise CompileError(f"str.{f.attr} takes 1 to 3 arguments", node.lineno)  # type: ignore[attr-defined]
+                raise CompileError(
+                    f"str.{f.attr} takes 1 to 3 arguments", node.lineno
+                )  # type: ignore[attr-defined]
             return INT
         if isinstance(f, ast.Name) and self.var_of(f, scope) is not None:
-            return self.callable_value_ret(f, self.ty(f, scope), arg_types, scope, node)
+            return self.callable_value_ret(
+                f, self.ty(f, scope), arg_types, scope, node
+            )
         if qualified_builtin(self.native_path(f, scope)) is not None:
             lam = self.eta_expand(f, len(arg_types), scope)
             if lam is not None:
@@ -3118,41 +4641,76 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return self.lambda_ty(lam, arg_types, scope)
         if self.is_cmp_key(f, scope):
             if len(arg_types) != 1:
-                raise CompileError("cmp_to_key must be used as a key on one element", node.lineno)  # type: ignore[attr-defined]
+                raise CompileError(
+                    "cmp_to_key must be used as a key on one element",
+                    node.lineno,
+                )  # type: ignore[attr-defined]
             self.fn_ret(f.args[0], [arg_types[0], arg_types[0]], scope, node)  # type: ignore[attr-defined]
             return INT  # the key value itself is unused (ordering uses the comparison function)
-        if (isinstance(f, ast.Name) and self.var_of(f, scope) is None
-                and (path := self.native_path(f, scope)) is not None and path in LIBS.value_funcs):
+        if (
+            isinstance(f, ast.Name)
+            and self.var_of(f, scope) is None
+            and (path := self.native_path(f, scope)) is not None
+            and path in LIBS.value_funcs
+        ):
             if len(arg_types) != 1:
-                raise CompileError("this function must be passed as a function of 1 argument", node.lineno)  # type: ignore[attr-defined]
-            self.used_libs.add(LIBS.value_func_lib[path])  # using it as a value still uses the library
+                raise CompileError(
+                    "this function must be passed as a function of 1 argument",
+                    node.lineno,
+                )  # type: ignore[attr-defined]
+            self.used_libs.add(
+                LIBS.value_func_lib[path]
+            )  # using it as a value still uses the library
             return LIBS.value_funcs[path][0]
-        if (isinstance(f, ast.Attribute) or (isinstance(f, ast.Call) and isinstance(f.func, ast.Attribute))
-                or (isinstance(f, ast.Name) and self.var_of(f, scope) is None
-                    and (self.native_path(f, scope) or "").startswith("operator."))):  # add from `from operator import add`
+        if (
+            isinstance(f, ast.Attribute)
+            or (isinstance(f, ast.Call) and isinstance(f.func, ast.Attribute))
+            or (
+                isinstance(f, ast.Name)
+                and self.var_of(f, scope) is None
+                and (self.native_path(f, scope) or "").startswith("operator.")
+            )
+        ):  # add from `from operator import add`
             r = self.method_fn_ret(f, arg_types, scope, node)
             if r is not None:
                 return r
-        if isinstance(f, ast.Attribute) and self.native_path(f.value, scope) is None:
+        if (
+            isinstance(f, ast.Attribute)
+            and self.native_path(f.value, scope) is None
+        ):
             ci = self.class_ref(f.value, scope)
             if ci is None:
                 vt = value_type(self.ty(f.value, scope))
                 ci = self.classes[vt.name] if isinstance(vt, TClass) else None
-            if ci is not None and f.attr in ci.class_vars:  # pass a class-attribute function as a value
+            if (
+                ci is not None and f.attr in ci.class_vars
+            ):  # pass a class-attribute function as a value
                 t = self.ty(f, scope)
                 if isinstance(t, TFunc):
                     return self.callable_value_ret(f, t, arg_types, scope, node)
         if isinstance(f, ast.Name) and self.var_of(f, scope) is None:
             fi = self.func_of(f.id, scope)
             if fi is not None:
-                if (len(fi.params) != len(arg_types) or any(d is not None for d in fi.defaults)
-                        or fi.vararg is not None or fi.kwarg is not None or fi.kwonly_names):
+                if (
+                    len(fi.params) != len(arg_types)
+                    or any(d is not None for d in fi.defaults)
+                    or fi.vararg is not None
+                    or fi.kwarg is not None
+                    or fi.kwonly_names
+                ):
                     raise CompileError(
-                        f"function {fi.name} cannot be passed as a function of {len(arg_types)} arguments", node.lineno)  # type: ignore[attr-defined]
+                        f"function {fi.name} cannot be passed as a function of {len(arg_types)} arguments",
+                        node.lineno,
+                    )  # type: ignore[attr-defined]
                 if not self.final:
                     for p, at in zip(fi.params, arg_types):
-                        p.raw = self.widen(p.raw, at, node, f"argument {p.name} of {fi.name}",
-                                           f"type of argument {p.name} of {fi.name} differs between calls")
+                        p.raw = self.widen(
+                            p.raw,
+                            at,
+                            node,
+                            f"argument {p.name} of {fi.name}",
+                            f"type of argument {p.name} of {fi.name} differs between calls",
+                        )
                     if not fi.called:
                         fi.called = True
                         self.mark_changed()
@@ -3165,16 +4723,27 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return NONE
             if f.id in self.BUILTIN_FN_RET:
                 if len(arg_types) != 1:
-                    raise CompileError(f"{f.id} must be passed as a function of 1 argument", node.lineno)  # type: ignore[attr-defined]
+                    raise CompileError(
+                        f"{f.id} must be passed as a function of 1 argument",
+                        node.lineno,
+                    )  # type: ignore[attr-defined]
                 t = arg_types[0]
-                if f.id in ("int", "float") and t not in (BOTTOM, INT, BOOL, FLOAT, STR, BYTES) and (f.id, t) not in LIBS.unaries:
-                    raise CompileError(f"{f.id}({t}) is not supported", node.lineno)  # type: ignore[attr-defined]
+                if (
+                    f.id in ("int", "float")
+                    and t not in (BOTTOM, INT, BOOL, FLOAT, STR, BYTES)
+                    and (f.id, t) not in LIBS.unaries
+                ):
+                    raise CompileError(
+                        f"{f.id}({t}) is not supported", node.lineno
+                    )  # type: ignore[attr-defined]
                 return self.BUILTIN_FN_RET[f.id]
             if f.id == "list" and len(arg_types) == 1:  # e.g. map(list, rows)
                 t = arg_types[0]
                 lv = None if t == BOTTOM else self.as_list_type(t)
                 if t != BOTTOM and lv is None:
-                    raise CompileError(f"list({t}) is not supported", node.lineno)  # type: ignore[attr-defined]
+                    raise CompileError(
+                        f"list({t}) is not supported", node.lineno
+                    )  # type: ignore[attr-defined]
                 return TList(BOTTOM if lv is None else lv.elem)
             if f.id == "tuple" and len(arg_types) == 1:  # e.g. map(tuple, rows)
                 t = arg_types[0]
@@ -3184,37 +4753,57 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     return t
                 lv = self.as_list_type(t)
                 if lv is None:
-                    raise CompileError(f"tuple({t}) is not supported", node.lineno)  # type: ignore[attr-defined]
+                    raise CompileError(
+                        f"tuple({t}) is not supported", node.lineno
+                    )  # type: ignore[attr-defined]
                 return TVTuple(lv.elem)
             if f.id == "abs" and len(arg_types) == 1:
                 t = arg_types[0]
                 return t if t in (BOTTOM, FLOAT) else INT
             if f.id in ("max", "min") and len(arg_types) == 2:
                 if {unopt(arg_types[0]), unopt(arg_types[1])} == {INT, FLOAT}:
-                    return union_of(INT, FLOAT)  # Python returns one of the operands
+                    return union_of(
+                        INT, FLOAT
+                    )  # Python returns one of the operands
                 try:
-                    return join(arg_types[0], arg_types[1], self.lossy_cb(node, f.id))
+                    return join(
+                        arg_types[0], arg_types[1], self.lossy_cb(node, f.id)
+                    )
                 except JoinError:
-                    raise CompileError(f"{f.id} argument types differ: {arg_types[0]} and {arg_types[1]}",
-                                       node.lineno)  # type: ignore[attr-defined]
-            if f.id in ("sum", "max", "min", "any", "all") and len(arg_types) == 1:
+                    raise CompileError(
+                        f"{f.id} argument types differ: {arg_types[0]} and {arg_types[1]}",
+                        node.lineno,
+                    )  # type: ignore[attr-defined]
+            if (
+                f.id in ("sum", "max", "min", "any", "all")
+                and len(arg_types) == 1
+            ):
                 t = arg_types[0]
                 lv = None if t == BOTTOM else self.as_list_type(t)
                 if t != BOTTOM and lv is None:
-                    raise CompileError(f"{f.id}({t}) is not supported", node.lineno)  # type: ignore[attr-defined]
+                    raise CompileError(
+                        f"{f.id}({t}) is not supported", node.lineno
+                    )  # type: ignore[attr-defined]
                 if f.id in ("any", "all"):
                     return BOOL
                 elem = BOTTOM if lv is None else lv.elem
-                return FLOAT if (f.id == "sum" and elem == FLOAT) else (INT if f.id == "sum" else elem)
+                return (
+                    FLOAT
+                    if (f.id == "sum" and elem == FLOAT)
+                    else (INT if f.id == "sum" else elem)
+                )
         lam = self.eta_expand(f, len(arg_types), scope)
         if lam is not None:
             self.eta_nodes[id(f)] = lam
             return self.lambda_ty(lam, arg_types, scope)
         raise CompileError(
             "functions can be passed as lambda, def, int / float / str / len / abs / ord / chr, etc.",
-            getattr(node, "lineno", None))
+            getattr(node, "lineno", None),
+        )
 
-    def eta_expand(self, f: ast.expr, n: int, scope: Scope) -> ast.Lambda | None:
+    def eta_expand(
+        self, f: ast.expr, n: int, scope: Scope
+    ) -> ast.Lambda | None:
         """Turn a function name f passed as a value into an n-argument lambda (`lambda a0, a1: f(a0, a1)`), or None if not callable.
 
         Targets: library functions and types (decimal.Decimal, math.gcd), builtins and types (bytes), class names,
@@ -3230,21 +4819,43 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         args: list[ast.expr] = [ast.Name(id=x, ctx=ast.Load()) for x in params]
         func: ast.expr | None = None
         if isinstance(f, ast.Name) and self.var_of(f, scope) is None:
-            if self.native_path(f, scope) is not None or f.id in self.classes or f.id in BUILTINS:
+            if (
+                self.native_path(f, scope) is not None
+                or f.id in self.classes
+                or f.id in BUILTINS
+            ):
                 func = f
         elif isinstance(f, ast.Attribute):
             if self.native_path(f, scope) is not None:
                 func = f
-            elif isinstance(f.value, ast.Name) and f.value.id in ("str", "bytes") and self.var_of(f.value, scope) is None:
-                func = ast.Attribute(value=args[0], attr=f.attr, ctx=ast.Load())  # str.upper: the first argument is the receiver
+            elif (
+                isinstance(f.value, ast.Name)
+                and f.value.id in ("str", "bytes")
+                and self.var_of(f.value, scope) is None
+            ):
+                func = ast.Attribute(
+                    value=args[0], attr=f.attr, ctx=ast.Load()
+                )  # str.upper: the first argument is the receiver
                 args = args[1:]
-            elif isinstance(f.value, ast.Constant) and isinstance(f.value.value, (str, bytes)):
+            elif isinstance(f.value, ast.Constant) and isinstance(
+                f.value.value, (str, bytes)
+            ):
                 func = f  # "-".join: the receiver is a constant
         if func is None:
             return None
         body = ast.Call(func=func, args=args, keywords=[])
-        lam = ast.Lambda(args=ast.arguments(posonlyargs=[], args=[ast.arg(arg=x) for x in params], vararg=None,
-                                            kwonlyargs=[], kw_defaults=[], kwarg=None, defaults=[]), body=body)
+        lam = ast.Lambda(
+            args=ast.arguments(
+                posonlyargs=[],
+                args=[ast.arg(arg=x) for x in params],
+                vararg=None,
+                kwonlyargs=[],
+                kw_defaults=[],
+                kwarg=None,
+                defaults=[],
+            ),
+            body=body,
+        )
         ast.copy_location(lam, f)
         for sub in ast.walk(lam):
             if not hasattr(sub, "lineno"):
@@ -3253,39 +4864,74 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         return lam
 
     DEFAULT_FACTORIES = {
-        "int": INT, "float": FLOAT, "str": STR, "bool": BOOL,
-        "list": TList(BOTTOM), "set": TSet(BOTTOM), "dict": TDict(BOTTOM, BOTTOM),
+        "int": INT,
+        "float": FLOAT,
+        "str": STR,
+        "bool": BOOL,
+        "list": TList(BOTTOM),
+        "set": TSet(BOTTOM),
+        "dict": TDict(BOTTOM, BOTTOM),
     }
 
     def call_collection(self, path: str, e: ast.Call, scope: Scope) -> Type:
         """Collections defaultdict and Counter."""
         name = path.split(".")[1]
-        if any(isinstance(a, ast.Starred) for a in e.args) or (e.keywords and name != "deque"):
-            raise CompileError(f"{name} does not support keyword or starred arguments", e.lineno)
+        if any(isinstance(a, ast.Starred) for a in e.args) or (
+            e.keywords and name != "deque"
+        ):
+            raise CompileError(
+                f"{name} does not support keyword or starred arguments",
+                e.lineno,
+            )
         if name == "defaultdict" and not e.args and not e.keywords:
             return TDict(BOTTOM, BOTTOM)  # no factory: a plain dict
-        if name == "defaultdict" and len(e.args) == 1 and isinstance(e.args[0], ast.Lambda):
-            return TDict(BOTTOM, self.lambda_ty(e.args[0], [], scope), "default")
-        if name == "defaultdict" and len(e.args) == 1 and self.native_path(e.args[0], scope) == "collections.deque":
-            return TDict(BOTTOM, TDeque(BOTTOM), "default")  # the initial value is an empty deque
+        if (
+            name == "defaultdict"
+            and len(e.args) == 1
+            and isinstance(e.args[0], ast.Lambda)
+        ):
+            return TDict(
+                BOTTOM, self.lambda_ty(e.args[0], [], scope), "default"
+            )
+        if (
+            name == "defaultdict"
+            and len(e.args) == 1
+            and self.native_path(e.args[0], scope) == "collections.deque"
+        ):
+            return TDict(
+                BOTTOM, TDeque(BOTTOM), "default"
+            )  # the initial value is an empty deque
         if name == "defaultdict":
-            ok = (len(e.args) == 1 and isinstance(e.args[0], ast.Name)
-                  and e.args[0].id in self.DEFAULT_FACTORIES and self.var_of(e.args[0], scope) is None)
+            ok = (
+                len(e.args) == 1
+                and isinstance(e.args[0], ast.Name)
+                and e.args[0].id in self.DEFAULT_FACTORIES
+                and self.var_of(e.args[0], scope) is None
+            )
             if not ok:
                 raise CompileError(
-                    "defaultdict takes int, float, str, bool, list, set, dict, deque, or a lambda with no arguments", e.lineno)
-            return TDict(BOTTOM, self.DEFAULT_FACTORIES[e.args[0].id], "default")  # type: ignore[attr-defined]
+                    "defaultdict takes int, float, str, bool, list, set, dict, deque, or a lambda with no arguments",
+                    e.lineno,
+                )
+            return TDict(
+                BOTTOM, self.DEFAULT_FACTORIES[e.args[0].id], "default"
+            )  # type: ignore[attr-defined]
         if name == "deque":
             maxlen = None
             for k in e.keywords:
                 if k.arg != "maxlen":
-                    raise CompileError(f"deque does not support keyword argument {k.arg}", e.lineno)
+                    raise CompileError(
+                        f"deque does not support keyword argument {k.arg}",
+                        e.lineno,
+                    )
                 maxlen = k.value
             if len(e.args) > 2:
                 raise CompileError("deque takes 0 to 2 arguments", e.lineno)
             if len(e.args) == 2:
                 maxlen = e.args[1]
-            if maxlen is not None and not (isinstance(maxlen, ast.Constant) and maxlen.value is None):
+            if maxlen is not None and not (
+                isinstance(maxlen, ast.Constant) and maxlen.value is None
+            ):
                 self.expect_int(self.ty(maxlen, scope), maxlen)
             if not e.args:
                 return TDeque(BOTTOM)
@@ -3294,7 +4940,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return TDeque(BOTTOM)
             lv = None if isinstance(t, TDict) else self.as_list_type(t)
             if lv is None:
-                raise CompileError(f"deque({t}) is not supported (only iterable types)", e.lineno)
+                raise CompileError(
+                    f"deque({t}) is not supported (only iterable types)",
+                    e.lineno,
+                )
             return TDeque(lv.elem)
         if name == "Counter":
             if len(e.args) > 1:
@@ -3306,21 +4955,39 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return TDict(BOTTOM, INT, "counter")
             if isinstance(t, TDict):
                 if t.val not in (INT, BOOL):
-                    raise CompileError(f"Counter({t}) is not supported (only dicts with int values)", e.lineno)
+                    raise CompileError(
+                        f"Counter({t}) is not supported (only dicts with int values)",
+                        e.lineno,
+                    )
                 return TDict(t.key, INT, "counter")
             lv = self.as_list_type(t)
             if lv is None:
-                raise CompileError(f"Counter({t}) is not supported (only iterable types)", e.lineno)
+                raise CompileError(
+                    f"Counter({t}) is not supported (only iterable types)",
+                    e.lineno,
+                )
             return TDict(lv.elem, INT, "counter")
         raise CompileError(f"collections.{name} is not supported", e.lineno)
 
     def call_itertools(self, path: str, e: ast.Call, scope: Scope) -> Type:
         name = path.split(".", 1)[1]
-        if name == "product" and len(e.args) == 1 and isinstance(e.args[0], ast.Starred) and not e.keywords:
+        if (
+            name == "product"
+            and len(e.args) == 1
+            and isinstance(e.args[0], ast.Starred)
+            and not e.keywords
+        ):
             # product(*list of lists): the count is decided at runtime; elements are tuples with runtime length
             outer = self.as_list_type(self.ty(e.args[0].value, scope))
-            if outer is not None and outer.elem != BOTTOM and not isinstance(outer.elem, (TList, TRange)):
-                raise CompileError(f"product(*x) requires x to be a list of lists ({outer})", e.lineno)
+            if (
+                outer is not None
+                and outer.elem != BOTTOM
+                and not isinstance(outer.elem, (TList, TRange))
+            ):
+                raise CompileError(
+                    f"product(*x) requires x to be a list of lists ({outer})",
+                    e.lineno,
+                )
             elem_t: Type = outer.elem if outer is not None else BOTTOM
             if isinstance(elem_t, TRange):
                 elem = INT
@@ -3329,16 +4996,28 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             else:
                 elem = BOTTOM
             return TList(TVTuple(elem))
-        if name == "chain" and len(e.args) == 1 and isinstance(e.args[0], ast.Starred) and not e.keywords:
+        if (
+            name == "chain"
+            and len(e.args) == 1
+            and isinstance(e.args[0], ast.Starred)
+            and not e.keywords
+        ):
             outer = self.as_list_type(self.ty(e.args[0].value, scope))
             if outer is None or outer.elem == BOTTOM:
                 return TList(BOTTOM)
             inner = self.as_list_type(outer.elem)
             if inner is None:
-                raise CompileError(f"chain(*x) requires x to be an iterable of iterables ({outer.elem})", e.lineno)
+                raise CompileError(
+                    f"chain(*x) requires x to be an iterable of iterables ({outer.elem})",
+                    e.lineno,
+                )
             return TList(inner.elem)
-        if any(isinstance(a, ast.Starred) for a in e.args) or any(k.arg is None for k in e.keywords):
-            raise CompileError(f"{path} does not support starred arguments", e.lineno)
+        if any(isinstance(a, ast.Starred) for a in e.args) or any(
+            k.arg is None for k in e.keywords
+        ):
+            raise CompileError(
+                f"{path} does not support starred arguments", e.lineno
+            )
         kw = {k.arg: k.value for k in e.keywords}
         args = list(e.args)
 
@@ -3348,94 +5027,166 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 return BOTTOM
             lv = self.as_list_type(t)
             if lv is None:
-                raise CompileError(f"cannot iterate the target of {path}: {t}", e.lineno)
+                raise CompileError(
+                    f"cannot iterate the target of {path}: {t}", e.lineno
+                )
             return lv.elem
 
         if name == "compress":
             if kw or len(args) != 2:
-                raise CompileError("compress takes data and selectors", e.lineno)
+                raise CompileError(
+                    "compress takes data and selectors", e.lineno
+                )
             self.ty(args[1], scope)
             return TList(elem_of(args[0]))
         if name == "zip_longest":
             kw.pop("fillvalue", None)
             if kw or len(args) < 2:
-                raise CompileError("zip_longest takes 2 or more iterables and an optional fillvalue", e.lineno)
+                raise CompileError(
+                    "zip_longest takes 2 or more iterables and an optional fillvalue",
+                    e.lineno,
+                )
             return TList(TTuple(tuple(elem_of(a) for a in args)))
-        if name in ("permutations", "combinations", "combinations_with_replacement"):
+        if name in (
+            "permutations",
+            "combinations",
+            "combinations_with_replacement",
+        ):
             r = kw.pop("r", None) if len(args) < 2 else args.pop()
-            if kw or not args or len(args) > 1 or (r is None and name != "permutations"):
+            if (
+                kw
+                or not args
+                or len(args) > 1
+                or (r is None and name != "permutations")
+            ):
                 raise CompileError(f"{name} takes an iterable and r", e.lineno)
-            if r is not None and not (isinstance(r, ast.Constant) and r.value is None):
+            if r is not None and not (
+                isinstance(r, ast.Constant) and r.value is None
+            ):
                 self.expect_int(self.ty(r, scope), r)
             return TList(TVTuple(elem_of(args[0])))
         if name == "product":
             repeat = kw.pop("repeat", None)
             if kw or not args:
-                raise CompileError("product takes one or more iterables and repeat", e.lineno)
+                raise CompileError(
+                    "product takes one or more iterables and repeat", e.lineno
+                )
             elems = [elem_of(a) for a in args]
             if repeat is None:
                 return TList(TTuple(tuple(elems)))
-            if isinstance(repeat, ast.Constant) and type(repeat.value) is int and repeat.value >= 1:
+            if (
+                isinstance(repeat, ast.Constant)
+                and type(repeat.value) is int
+                and repeat.value >= 1
+            ):
                 return TList(TTuple(tuple(elems * repeat.value)))
             self.expect_int(self.ty(repeat, scope), repeat)
             if len(args) != 1:
-                raise CompileError("product with a non-constant repeat supports only a single iterable", e.lineno)
+                raise CompileError(
+                    "product with a non-constant repeat supports only a single iterable",
+                    e.lineno,
+                )
             return TList(TVTuple(elems[0]))
         if name == "accumulate":
             func = kw.pop("func", None) if len(args) < 2 else args.pop()
             init = kw.pop("initial", None)
             if kw or len(args) != 1:
-                raise CompileError("accumulate takes an iterable, an optional function, and an optional initial value", e.lineno)
+                raise CompileError(
+                    "accumulate takes an iterable, an optional function, and an optional initial value",
+                    e.lineno,
+                )
             elem = elem_of(args[0])
-            acc = elem if init is None or (isinstance(init, ast.Constant) and init.value is None) else self.ty(init, scope)
+            acc = (
+                elem
+                if init is None
+                or (isinstance(init, ast.Constant) and init.value is None)
+                else self.ty(init, scope)
+            )
             if elem == BOTTOM:
                 return TList(BOTTOM)
             if func is None:
-                if acc not in (BOTTOM, INT, BOOL, FLOAT, STR) or elem not in (INT, BOOL, FLOAT, STR):
-                    raise CompileError(f"accumulate's default addition supports only numbers and str ({elem})", e.lineno)
+                if acc not in (BOTTOM, INT, BOOL, FLOAT, STR) or elem not in (
+                    INT,
+                    BOOL,
+                    FLOAT,
+                    STR,
+                ):
+                    raise CompileError(
+                        f"accumulate's default addition supports only numbers and str ({elem})",
+                        e.lineno,
+                    )
                 try:
-                    acc = join(INT if acc == BOOL else acc, INT if elem == BOOL else elem, self.lossy_cb(e, "accumulate"))
+                    acc = join(
+                        INT if acc == BOOL else acc,
+                        INT if elem == BOOL else elem,
+                        self.lossy_cb(e, "accumulate"),
+                    )
                 except JoinError:
-                    raise CompileError(f"accumulate accumulator types differ: {acc} and {elem}", e.lineno)
+                    raise CompileError(
+                        f"accumulate accumulator types differ: {acc} and {elem}",
+                        e.lineno,
+                    )
                 return TList(acc)
             for _ in range(2):
                 r = self.fn_ret(func, [acc, elem], scope, e)
                 try:
                     acc = join(acc, r, self.lossy_cb(e, "accumulate"))
                 except JoinError:
-                    raise CompileError(f"accumulate accumulator types differ: {acc} and {r}", e.lineno)
+                    raise CompileError(
+                        f"accumulate accumulator types differ: {acc} and {r}",
+                        e.lineno,
+                    )
             return TList(acc)
         if name == "groupby":
             key = kw.pop("key", None) if len(args) < 2 else args.pop()
             if kw or len(args) != 1:
-                raise CompileError("groupby takes an iterable and an optional key", e.lineno)
+                raise CompileError(
+                    "groupby takes an iterable and an optional key", e.lineno
+                )
             elem = elem_of(args[0])
             if elem == BOTTOM:
                 return TList(BOTTOM)
-            kt = elem if key is None or (isinstance(key, ast.Constant) and key.value is None) \
+            kt = (
+                elem
+                if key is None
+                or (isinstance(key, ast.Constant) and key.value is None)
                 else self.fn_ret(key, [elem], scope, e)
+            )
             return TList(TTuple((kt, TList(elem))))
         if name in ("chain", "merge"):
             if kw or not args:
-                raise CompileError(f"{name} takes one or more iterables", e.lineno)
+                raise CompileError(
+                    f"{name} takes one or more iterables", e.lineno
+                )
             t = BOTTOM
             for a in args:
                 et = elem_of(a)
                 try:
                     t = join(t, et, self.lossy_cb(e, name))
                 except JoinError:
-                    raise CompileError(f"{name} element types differ: {t} and {et}", e.lineno)
+                    raise CompileError(
+                        f"{name} element types differ: {t} and {et}", e.lineno
+                    )
             return TList(t)
         if name == "chain.from_iterable":
             if kw or len(args) != 1:
-                raise CompileError("chain.from_iterable takes 1 argument", e.lineno)
+                raise CompileError(
+                    "chain.from_iterable takes 1 argument", e.lineno
+                )
             t = self.ty(args[0], scope)
             if t == BOTTOM:
                 return TList(BOTTOM)
             outer = self.as_list_type(t)
-            inner = None if outer is None or outer.elem == BOTTOM else self.as_list_type(outer.elem)
+            inner = (
+                None
+                if outer is None or outer.elem == BOTTOM
+                else self.as_list_type(outer.elem)
+            )
             if outer is None or (outer.elem != BOTTOM and inner is None):
-                raise CompileError(f"chain.from_iterable({t}) is not supported (only an iterable of iterables)", e.lineno)
+                raise CompileError(
+                    f"chain.from_iterable({t}) is not supported (only an iterable of iterables)",
+                    e.lineno,
+                )
             return TList(BOTTOM if inner is None else inner.elem)
         if name == "pairwise":
             if kw or len(args) != 1:
@@ -3446,72 +5197,157 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def call_operator(self, path: str, e: ast.Call, scope: Scope) -> Type:
         if e.keywords or any(isinstance(a, ast.Starred) for a in e.args):
-            raise CompileError(f"{path} does not support keyword or starred arguments", e.lineno)
+            raise CompileError(
+                f"{path} does not support keyword or starred arguments",
+                e.lineno,
+            )
         if path in OPERATOR_BINARY or path in OPERATOR_COMPARE:
             if len(e.args) != 2:
                 raise CompileError(f"{path} takes 2 arguments", e.lineno)
             lt, rt = self.ty(e.args[0], scope), self.ty(e.args[1], scope)
             if path in OPERATOR_COMPARE:
                 return BOOL
-            return self.binop_ty(self.OP_NODES[OPERATOR_BINARY[path]](), lt, rt, e)
-        raise CompileError(f"{path} is supported only as a key= argument", e.lineno)
+            return self.binop_ty(
+                self.OP_NODES[OPERATOR_BINARY[path]](), lt, rt, e
+            )
+        raise CompileError(
+            f"{path} is supported only as a key= argument", e.lineno
+        )
 
     def sorted_slice_call(self, path: str, e: ast.Call) -> ast.expr:
         """An expression rewriting heapq.nsmallest(n, it, key=k) to sorted(it, key=k)[:max(n, 0)], and nlargest to sorted(it, key=k, reverse=True)[:max(n, 0)]."""
         key = [k for k in e.keywords if k.arg == "key"]
-        if len(e.args) != 2 or len(key) != len(e.keywords) or any(isinstance(a, ast.Starred) for a in e.args):
-            raise CompileError(f"{path} is supported only as n and an iterable (optionally key=)", e.lineno)
+        if (
+            len(e.args) != 2
+            or len(key) != len(e.keywords)
+            or any(isinstance(a, ast.Starred) for a in e.args)
+        ):
+            raise CompileError(
+                f"{path} is supported only as n and an iterable (optionally key=)",
+                e.lineno,
+            )
         loc = lambda n: ast.copy_location(n, e)  # noqa: E731
         name = lambda s: loc(ast.Name(id=s, ctx=ast.Load()))  # noqa: E731
         kws = [loc(ast.keyword(arg="key", value=key[0].value))] if key else []
         if path == "heapq.nlargest":
-            kws.append(loc(ast.keyword(arg="reverse", value=loc(ast.Constant(value=True)))))
-        ordered = loc(ast.Call(func=name("sorted"), args=[e.args[1]], keywords=kws))
-        upper = loc(ast.Call(func=name("max"), args=[e.args[0], loc(ast.Constant(value=0))], keywords=[]))
-        return loc(ast.Subscript(value=ordered, slice=loc(ast.Slice(lower=None, upper=upper, step=None)), ctx=ast.Load()))
+            kws.append(
+                loc(
+                    ast.keyword(
+                        arg="reverse", value=loc(ast.Constant(value=True))
+                    )
+                )
+            )
+        ordered = loc(
+            ast.Call(func=name("sorted"), args=[e.args[1]], keywords=kws)
+        )
+        upper = loc(
+            ast.Call(
+                func=name("max"),
+                args=[e.args[0], loc(ast.Constant(value=0))],
+                keywords=[],
+            )
+        )
+        return loc(
+            ast.Subscript(
+                value=ordered,
+                slice=loc(ast.Slice(lower=None, upper=upper, step=None)),
+                ctx=ast.Load(),
+            )
+        )
 
     # Functions using only ordering, independent of element type: union values (comparable arms) can be passed
-    UNION_OK_NATIVES = {"heapq.heappush", "heapq.heappop", "heapq.heapify", "heapq.heappushpop", "heapq.heapreplace"}
-    COMPARING_NATIVES = {"heapq.heappush", "heapq.heappop", "heapq.heapify", "heapq.heappushpop", "heapq.heapreplace",
-                         "bisect.bisect_left", "bisect.bisect_right", "bisect.bisect", "bisect.insort", "bisect.insort_left", "bisect.insort_right"}
+    UNION_OK_NATIVES = {
+        "heapq.heappush",
+        "heapq.heappop",
+        "heapq.heapify",
+        "heapq.heappushpop",
+        "heapq.heapreplace",
+    }
+    COMPARING_NATIVES = {
+        "heapq.heappush",
+        "heapq.heappop",
+        "heapq.heapify",
+        "heapq.heappushpop",
+        "heapq.heapreplace",
+        "bisect.bisect_left",
+        "bisect.bisect_right",
+        "bisect.bisect",
+        "bisect.insort",
+        "bisect.insort_left",
+        "bisect.insort_right",
+    }
 
     def type_exit_callback(self, e: ast.Call, scope: Scope) -> Type:
         if len(e.args) != 1 or e.keywords or isinstance(e.args[0], ast.Starred):
-            raise CompileError("atexit.register expects one callback and no callback arguments", e.lineno)
+            raise CompileError(
+                "atexit.register expects one callback and no callback arguments",
+                e.lineno,
+            )
         callback = e.args[0]
         if isinstance(callback, ast.Lambda):
             for node in ast.walk(callback.body):
-                if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                if isinstance(node, ast.Name) and isinstance(
+                    node.ctx, ast.Load
+                ):
                     var = self.var_of(node, scope)
                     if var is not None and var.kind != "global":
-                        raise CompileError("An exit callback cannot capture a local variable", node.lineno)
-                    if (fi := self.func_of(node.id, scope)) is not None and fi.parent is not None:
-                        raise CompileError("An exit callback cannot capture a nested function", node.lineno)
+                        raise CompileError(
+                            "An exit callback cannot capture a local variable",
+                            node.lineno,
+                        )
+                    if (
+                        fi := self.func_of(node.id, scope)
+                    ) is not None and fi.parent is not None:
+                        raise CompileError(
+                            "An exit callback cannot capture a nested function",
+                            node.lineno,
+                        )
             ret = self.lambda_ty(callback, [], scope)
         elif isinstance(callback, (ast.Name, ast.Attribute)):
             if isinstance(callback, ast.Name):
                 fi = self.func_of(callback.id, scope)
                 if fi is not None and fi.parent is not None:
-                    raise CompileError("An exit callback cannot be a nested function", callback.lineno)
-            call = self.exit_callback_calls.setdefault(id(e), ast.copy_location(
-                ast.Call(func=callback, args=[], keywords=[]), callback))
+                    raise CompileError(
+                        "An exit callback cannot be a nested function",
+                        callback.lineno,
+                    )
+            call = self.exit_callback_calls.setdefault(
+                id(e),
+                ast.copy_location(
+                    ast.Call(func=callback, args=[], keywords=[]), callback
+                ),
+            )
             ret = self.ty(call, scope, as_stmt=True)
         else:
             ft = self.ty(callback, scope)
             if ft == BOTTOM:
                 return BOTTOM
             if not isinstance(ft, TFunc) or ft.params != ():
-                raise CompileError("An exit callback must be callable without arguments", callback.lineno)
+                raise CompileError(
+                    "An exit callback must be callable without arguments",
+                    callback.lineno,
+                )
             ret = ft.ret
         return TFunc(frozenset(), (), ret)
 
     def call_native(self, path: str, e: ast.Call, scope: Scope) -> Type:
         if path == "atexit.register":
             return self.type_exit_callback(e, scope)
-        if self.union_seen and path not in ("builtins.input", "collections.defaultdict") and path not in self.UNION_OK_NATIVES and any(  # union values cannot be passed to standard-library functions (type undecidable)
-                self.has_union(self.ty(a, scope)) for a in list(e.args) + [k.value for k in e.keywords]):
-            raise CompileError(f"passing a union value to {path} is not supported", e.lineno)
-        if path in self.COMPARING_NATIVES and e.args:  # functions comparing elements with `<` in the runtime: class elements use __lt__
+        if (
+            self.union_seen
+            and path not in ("builtins.input", "collections.defaultdict")
+            and path not in self.UNION_OK_NATIVES
+            and any(  # union values cannot be passed to standard-library functions (type undecidable)
+                self.has_union(self.ty(a, scope))
+                for a in list(e.args) + [k.value for k in e.keywords]
+            )
+        ):
+            raise CompileError(
+                f"passing a union value to {path} is not supported", e.lineno
+            )
+        if (
+            path in self.COMPARING_NATIVES and e.args
+        ):  # functions comparing elements with `<` in the runtime: class elements use __lt__
             lv = self.as_list_type(self.tyv(e.args[0], scope))
             if lv is not None:
                 self.touch_cmp(lv.elem, "__lt__", e, required=True)
@@ -3527,26 +5363,39 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if e.args:
                 t = self.ty(e.args[0], scope)
                 if t not in (BOTTOM, INT, BOOL, STR, NONE):
-                    raise CompileError(f"sys.exit takes int, str, or None ({t})", e.lineno)
+                    raise CompileError(
+                        f"sys.exit takes int, str, or None ({t})", e.lineno
+                    )
             return NONE
         if path == OS_GETENV:
             if e.keywords or not 1 <= len(e.args) <= 2:
-                raise CompileError("os.getenv takes a key and an optional default", e.lineno)
+                raise CompileError(
+                    "os.getenv takes a key and an optional default", e.lineno
+                )
             if self.tyv(e.args[0], scope) not in (BOTTOM, STR):
                 raise CompileError("os.getenv key must be str", e.lineno)
             if len(e.args) == 1:
                 return opt_of(STR)
             try:
-                return join(STR, self.ty(e.args[1], scope), self.lossy_cb(e, "os.getenv"))
+                return join(
+                    STR,
+                    self.ty(e.args[1], scope),
+                    self.lossy_cb(e, "os.getenv"),
+                )
             except JoinError:
-                raise CompileError("the os.getenv default type cannot be combined with str", e.lineno)
+                raise CompileError(
+                    "the os.getenv default type cannot be combined with str",
+                    e.lineno,
+                )
         if path in COPYFUNCS:
             if len(e.args) != 1 or e.keywords:
                 raise CompileError(f"{path} takes 1 argument", e.lineno)
             return self.ty(e.args[0], scope)
         if path.startswith("operator."):
             return self.call_operator(path, e, scope)
-        if path in LIBS.funcs:  # library functions and constructors (libs registry)
+        if (
+            path in LIBS.funcs
+        ):  # library functions and constructors (libs registry)
             return LIBS.type_call(self, LIBS.funcs[path], e, scope)
         if path in ITERTOOLS:
             return self.call_itertools(path, e, scope)
@@ -3554,9 +5403,14 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return self.call_collection(path, e, scope)
         if path in GENERIC:
             return self.call_generic(path, e, scope)
-        raise CompileError(f"{path} is not supported (not a function or not implemented)", e.lineno)
+        raise CompileError(
+            f"{path} is not supported (not a function or not implemented)",
+            e.lineno,
+        )
 
-    def bind_args(self, fi: FuncInfo, e: ast.Call, scope: Scope, skip: int = 0) -> list[ast.expr]:
+    def bind_args(
+        self, fi: FuncInfo, e: ast.Call, scope: Scope, skip: int = 0
+    ) -> list[ast.expr]:
         """Rearrange actual arguments (positional, keyword, defaults) to the parameter order (params after skip; skip covers self/cls).
 
         Pass leftover positional arguments to *args as `tuple([...])`, and leftover keyword arguments to **kwargs as `{"name": value}`.
@@ -3565,7 +5419,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if any(k.arg is None for k in e.keywords):
             raise CompileError("** expansion is not supported", e.lineno)
         n_pos = fi.n_pos - skip
-        pos_names = [p.name for p in fi.params[skip:fi.n_pos]]
+        pos_names = [p.name for p in fi.params[skip : fi.n_pos]]
 
         def synth(node: ast.expr) -> ast.expr:
             ast.copy_location(node, e)
@@ -3581,31 +5435,73 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             star = args[-1]
             args.pop()
         if any(isinstance(a, ast.Starred) for a in args):
-            raise CompileError("starred arguments are supported only as the last positional argument", e.lineno)
-        rest_expr: ast.expr | None = None  # remainder of a starred argument for *args (expression expanded into a tuple)
+            raise CompileError(
+                "starred arguments are supported only as the last positional argument",
+                e.lineno,
+            )
+        rest_expr: ast.expr | None = (
+            None  # remainder of a starred argument for *args (expression expanded into a tuple)
+        )
         if star is not None:
             val = star.value
             st = unopt(self.ty(val, scope))
-            if isinstance(st, TTuple):  # length is known, so use elements as positional arguments
-                args += [synth(ast.Subscript(value=val, slice=const(i), ctx=ast.Load())) for i in range(len(st.elems))]
+            if isinstance(
+                st, TTuple
+            ):  # length is known, so use elements as positional arguments
+                args += [
+                    synth(
+                        ast.Subscript(value=val, slice=const(i), ctx=ast.Load())
+                    )
+                    for i in range(len(st.elems))
+                ]
             elif isinstance(st, (TList, TVTuple, TIter)) or st == BOTTOM:
                 seq = val
                 if isinstance(st, TIter):
                     # An iterator cannot be subscripted; subscript and slice a
                     # synthesized list(...) expression instead.
-                    seq = synth(ast.Call(func=synth(ast.Name(id="list", ctx=ast.Load())),
-                                         args=[val], keywords=[]))
+                    seq = synth(
+                        ast.Call(
+                            func=synth(ast.Name(id="list", ctx=ast.Load())),
+                            args=[val],
+                            keywords=[],
+                        )
+                    )
                     self.star_seq_nodes[id(e)] = seq
-                need = max(n_pos - len(args), 0)  # positional arguments to take from the starred argument
+                need = max(
+                    n_pos - len(args), 0
+                )  # positional arguments to take from the starred argument
                 self.star_arg_counts[id(e)] = (need, fi.vararg is None)
-                if need and any(fi.defaults[skip + len(args) + j] is not None for j in range(need)):
-                    raise CompileError("a starred argument followed by a parameter with a default is not supported", e.lineno)
-                args += [synth(ast.Subscript(value=seq, slice=const(j), ctx=ast.Load())) for j in range(need)]
+                if need and any(
+                    fi.defaults[skip + len(args) + j] is not None
+                    for j in range(need)
+                ):
+                    raise CompileError(
+                        "a starred argument followed by a parameter with a default is not supported",
+                        e.lineno,
+                    )
+                args += [
+                    synth(
+                        ast.Subscript(value=seq, slice=const(j), ctx=ast.Load())
+                    )
+                    for j in range(need)
+                ]
                 if fi.vararg is not None:
-                    rest_expr = synth(ast.Subscript(
-                        value=seq, slice=synth(ast.Slice(lower=const(need), upper=None, step=None)), ctx=ast.Load()))
+                    rest_expr = synth(
+                        ast.Subscript(
+                            value=seq,
+                            slice=synth(
+                                ast.Slice(
+                                    lower=const(need), upper=None, step=None
+                                )
+                            ),
+                            ctx=ast.Load(),
+                        )
+                    )
             else:
-                raise CompileError(f"starred arguments support only lists and tuples ({st})", e.lineno)
+                raise CompileError(
+                    f"starred arguments support only lists and tuples ({st})",
+                    e.lineno,
+                )
         bound_pos: list[ast.expr | None] = [None] * n_pos
         extras: list[ast.expr] = []
         for i, a in enumerate(args):
@@ -3615,24 +5511,34 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 extras.append(a)
         if extras and fi.vararg is None:
             raise CompileError(
-                f"function {fi.name} takes {n_pos} arguments but {len(args)} were passed", e.lineno)
+                f"function {fi.name} takes {n_pos} arguments but {len(args)} were passed",
+                e.lineno,
+            )
         kw_bound: dict[str, ast.expr] = {}
         kw_extra: list[tuple[str, ast.expr]] = []
         for k in e.keywords:
             if k.arg in pos_names:
                 i = pos_names.index(k.arg)
                 if bound_pos[i] is not None:
-                    raise CompileError(f"function {fi.name} argument {k.arg} is passed twice", e.lineno)
+                    raise CompileError(
+                        f"function {fi.name} argument {k.arg} is passed twice",
+                        e.lineno,
+                    )
                 bound_pos[i] = k.value
             elif k.arg in fi.kwonly_names:
                 if k.arg in kw_bound:
-                    raise CompileError(f"function {fi.name} argument {k.arg} is passed twice", e.lineno)
+                    raise CompileError(
+                        f"function {fi.name} argument {k.arg} is passed twice",
+                        e.lineno,
+                    )
                 kw_bound[k.arg] = k.value
             elif fi.kwarg is not None:
                 assert k.arg is not None
                 kw_extra.append((k.arg, k.value))
             else:
-                raise CompileError(f"function {fi.name} has no argument {k.arg}", e.lineno)
+                raise CompileError(
+                    f"function {fi.name} has no argument {k.arg}", e.lineno
+                )
         bound: list[ast.expr] = []
         for i, b in enumerate(bound_pos):
             if b is None:
@@ -3640,28 +5546,51 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 if b is None:
                     if not e.keywords:
                         raise CompileError(
-                            f"function {fi.name} takes {n_pos} arguments but {len(args)} were passed", e.lineno)
-                    raise CompileError(f"function {fi.name} argument {pos_names[i]} is missing", e.lineno)
+                            f"function {fi.name} takes {n_pos} arguments but {len(args)} were passed",
+                            e.lineno,
+                        )
+                    raise CompileError(
+                        f"function {fi.name} argument {pos_names[i]} is missing",
+                        e.lineno,
+                    )
             bound.append(b)
         for j, name in enumerate(fi.kwonly_names):
             b = kw_bound.get(name)
             if b is None:
                 b = fi.defaults[fi.n_pos + j]
                 if b is None:
-                    raise CompileError(f"function {fi.name} argument {name} is missing", e.lineno)
+                    raise CompileError(
+                        f"function {fi.name} argument {name} is missing",
+                        e.lineno,
+                    )
             bound.append(b)
         if fi.vararg is not None:
             elts: list[ast.expr] = list(extras)
             if rest_expr is not None:
                 elts.append(synth(ast.Starred(value=rest_expr, ctx=ast.Load())))
-            bound.append(synth(ast.Call(func=synth(ast.Name(id="tuple", ctx=ast.Load())),
-                                        args=[synth(ast.List(elts=elts, ctx=ast.Load()))], keywords=[])))
+            bound.append(
+                synth(
+                    ast.Call(
+                        func=synth(ast.Name(id="tuple", ctx=ast.Load())),
+                        args=[synth(ast.List(elts=elts, ctx=ast.Load()))],
+                        keywords=[],
+                    )
+                )
+            )
         if fi.kwarg is not None:
-            bound.append(synth(ast.Dict(keys=[const(name) for name, _ in kw_extra],
-                                        values=[v for _, v in kw_extra])))
+            bound.append(
+                synth(
+                    ast.Dict(
+                        keys=[const(name) for name, _ in kw_extra],
+                        values=[v for _, v in kw_extra],
+                    )
+                )
+            )
         return bound
 
-    def call_user(self, fi: FuncInfo, e: ast.Call, scope: Scope, skip: int = 0) -> Type:
+    def call_user(
+        self, fi: FuncInfo, e: ast.Call, scope: Scope, skip: int = 0
+    ) -> Type:
         bound = self.bind_args(fi, e, scope, skip)
         self.bound[id(e)] = bound
         for a, p in zip(bound, fi.params[skip:]):
@@ -3669,10 +5598,14 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if fi.kwarg is not None and p is fi.kwarg:
                 if isinstance(p.raw, TDict) and isinstance(at, TDict):
                     try:
-                        val = join(p.raw.val, at.val, self.lossy_cb(e, "**kwargs"))
+                        val = join(
+                            p.raw.val, at.val, self.lossy_cb(e, "**kwargs")
+                        )
                     except JoinError:
                         val = union_of(p.raw.val, at.val)
-                    new = TDict(p.raw.key if p.raw.key != BOTTOM else at.key, val)
+                    new = TDict(
+                        p.raw.key if p.raw.key != BOTTOM else at.key, val
+                    )
                     if new != p.raw:
                         p.raw = new
                         self.mark_changed()
@@ -3681,8 +5614,14 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     self.mark_changed()
                 continue  # the call-site dict is converted to the parameter's value union when emitted
             if not self.final:
-                p.raw = self.widen(p.raw, at, e, f"argument {p.name} of {fi.name}",
-                                   f"type of argument {p.name} of {fi.name} differs between calls", " (calls with different types are not supported)")
+                p.raw = self.widen(
+                    p.raw,
+                    at,
+                    e,
+                    f"argument {p.name} of {fi.name}",
+                    f"type of argument {p.name} of {fi.name} differs between calls",
+                    " (calls with different types are not supported)",
+                )
                 # list/dict/set are passed by reference, so propagate types decided inside the function to caller variables
                 if is_shared_ref(p.ty):
                     self.refine(a, p.ty, scope)
@@ -3691,9 +5630,14 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 for a, p in zip(bound, other.params[skip:]):
                     if p is other.kwarg or self.final:
                         continue
-                    p.raw = self.widen(p.raw, self.ty(a, scope), e, f"argument {p.name} of {fi.name}",
-                                       f"type of argument {p.name} of {fi.name} differs between calls",
-                                       " (calls with different types are not supported)")
+                    p.raw = self.widen(
+                        p.raw,
+                        self.ty(a, scope),
+                        e,
+                        f"argument {p.name} of {fi.name}",
+                        f"type of argument {p.name} of {fi.name} differs between calls",
+                        " (calls with different types are not supported)",
+                    )
                 if not other.called:
                     other.called = True
                     self.mark_changed()
@@ -3743,8 +5687,14 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return t
         if self.contains_array(t):
             if "range" in self.array_codes(t):
-                raise CompileError("printing a range is not supported (use list(range(...)) or extract its elements)", line)
-            raise CompileError("printing an array is not supported (use tolist() or extract its elements)", line)
+                raise CompileError(
+                    "printing a range is not supported (use list(range(...)) or extract its elements)",
+                    line,
+                )
+            raise CompileError(
+                "printing an array is not supported (use tolist() or extract its elements)",
+                line,
+            )
         return t
 
     def bi_print(self, e: ast.Call, scope: Scope) -> Type:
@@ -3752,7 +5702,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if isinstance(a, ast.Starred):
                 t = self.ty(a.value, scope)
                 if t != BOTTOM and self.as_list_type(t) is None:
-                    raise CompileError(f"print(*{t}) is not supported (only iterable types)", e.lineno)
+                    raise CompileError(
+                        f"print(*{t}) is not supported (only iterable types)",
+                        e.lineno,
+                    )
                 continue
             self.text_of(a, scope, e.lineno)
         for k in e.keywords:
@@ -3760,23 +5713,34 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 path = self.native_path(k.value, scope)
                 if path in ("sys.stdout", "sys.stderr"):
                     continue
-                if path == "sys.__stdin__" or (path == "sys.stdin" and not self.rebinds_stdio):
-                    raise CompileError("print() cannot write to the original standard input stream", e.lineno)
+                if path == "sys.__stdin__" or (
+                    path == "sys.stdin" and not self.rebinds_stdio
+                ):
+                    raise CompileError(
+                        "print() cannot write to the original standard input stream",
+                        e.lineno,
+                    )
                 if not is_text_stream_type(self.ty(k.value, scope)):
-                    raise CompileError("print() file must be a text stream or None", e.lineno)
+                    raise CompileError(
+                        "print() file must be a text stream or None", e.lineno
+                    )
                 continue
             if k.arg == "flush":
                 self.ty(k.value, scope)
                 continue
             if k.arg not in ("sep", "end"):
-                raise CompileError(f"print does not support keyword {k.arg}", e.lineno)
+                raise CompileError(
+                    f"print does not support keyword {k.arg}", e.lineno
+                )
             t = self.ty(k.value, scope)
             if t != STR:
                 raise CompileError(f"print's {k.arg} must be str", e.lineno)
         return NONE
 
     def bi_open(self, e: ast.Call, scope: Scope) -> Type:
-        return LIBS.type_call(self, LIBS.funcs["open"], e, scope)  # declared in libs/file_lib.py
+        return LIBS.type_call(
+            self, LIBS.funcs["open"], e, scope
+        )  # declared in libs/file_lib.py
 
     def bi_format(self, e: ast.Call, scope: Scope) -> Type:
         if e.keywords or not 1 <= len(e.args) <= 2:
@@ -3785,8 +5749,14 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if len(e.args) == 2:
             if self.ty(e.args[1], scope) != STR:
                 raise CompileError("format spec must be str", e.lineno)
-            if t not in (BOTTOM, INT, BOOL, FLOAT, STR) and t not in LIBS.formattable_types and scalar_arms(t) is None:
-                raise CompileError(f"{t} cannot be used with a format spec", e.lineno)
+            if (
+                t not in (BOTTOM, INT, BOOL, FLOAT, STR)
+                and t not in LIBS.formattable_types
+                and scalar_arms(t) is None
+            ):
+                raise CompileError(
+                    f"{t} cannot be used with a format spec", e.lineno
+                )
         return STR
 
     def _base_conv(self, e: ast.Call, scope: Scope, name: str) -> Type:
@@ -3807,7 +5777,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         self.args_exact(e, 1, "ord")
         t = self.tyv(e.args[0], scope)
         if t not in (BOTTOM, STR):
-            raise CompileError(f"ord({t}) is not supported (only a single-character str)", e.lineno)
+            raise CompileError(
+                f"ord({t}) is not supported (only a single-character str)",
+                e.lineno,
+            )
         return INT
 
     def bi_chr(self, e: ast.Call, scope: Scope) -> Type:
@@ -3821,7 +5794,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         return STR
 
     def bi_slice(self, e: ast.Call, scope: Scope) -> Type:
-        return LIBS.type_call(self, LIBS.funcs["slice"], e, scope)  # declared in libs/slice_lib.py
+        return LIBS.type_call(
+            self, LIBS.funcs["slice"], e, scope
+        )  # declared in libs/slice_lib.py
 
     def bi_ascii(self, e: ast.Call, scope: Scope) -> Type:
         self.args_exact(e, 1, "ascii")
@@ -3830,10 +5805,16 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def bi_pow(self, e: ast.Call, scope: Scope) -> Type:
         if e.keywords or any(isinstance(a, ast.Starred) for a in e.args):
-            raise CompileError("pow does not support keyword or starred arguments", e.lineno)
+            raise CompileError(
+                "pow does not support keyword or starred arguments", e.lineno
+            )
         if len(e.args) == 2:
             lt, rt = self.tyv(e.args[0], scope), self.tyv(e.args[1], scope)
-            if is_intlike(lt) and is_intlike(rt) and is_negative_int_literal(e.args[1]):
+            if (
+                is_intlike(lt)
+                and is_intlike(rt)
+                and is_negative_int_literal(e.args[1])
+            ):
                 return FLOAT
             return self.binop_ty(ast.Pow(), lt, rt, e)
         if len(e.args) != 3:
@@ -3843,17 +5824,29 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         return INT
 
     def bi_input(self, e: ast.Call, scope: Scope) -> Type:
-        if len(e.args) > 1 or e.keywords or any(isinstance(a, ast.Starred) for a in e.args):
-            raise CompileError("input supports only one positional prompt argument", e.lineno)
+        if (
+            len(e.args) > 1
+            or e.keywords
+            or any(isinstance(a, ast.Starred) for a in e.args)
+        ):
+            raise CompileError(
+                "input supports only one positional prompt argument", e.lineno
+            )
         for a in e.args:
-            self.text_of(a, scope, e.lineno)  # convert the prompt with str() and write it to stdout
+            self.text_of(
+                a, scope, e.lineno
+            )  # convert the prompt with str() and write it to stdout
         return STR
 
     def int_base_arg(self, e: ast.Call) -> ast.expr | None:
         """The base of int(s, base) (positional or base=), or None."""
         if len(e.args) == 2 and not e.keywords:
             return e.args[1]
-        if len(e.args) == 1 and len(e.keywords) == 1 and e.keywords[0].arg == "base":
+        if (
+            len(e.args) == 1
+            and len(e.keywords) == 1
+            and e.keywords[0].arg == "base"
+        ):
             return e.keywords[0].value
         return None
 
@@ -3862,39 +5855,84 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if base is not None:
             t0 = self.tyv(e.args[0], scope)
             if t0 not in (BOTTOM, STR, BYTES):
-                raise CompileError(f"int({t0}, base) is not supported (only str accepts base)", e.lineno)
+                raise CompileError(
+                    f"int({t0}, base) is not supported (only str accepts base)",
+                    e.lineno,
+                )
             self.expect_int(self.tyv(base, scope), base)
             return INT
         self.args_exact(e, 1, "int")
         t = self.tyv(e.args[0], scope)
         if isinstance(t, TClass):
-            return self.class_conversion(e, t, ("__int__", "__index__"), INT, scope)
-        if t not in (BOTTOM, INT, BOOL, FLOAT, STR, BYTES) and ("int", t) not in LIBS.unaries:
+            return self.class_conversion(
+                e, t, ("__int__", "__index__"), INT, scope
+            )
+        if (
+            t not in (BOTTOM, INT, BOOL, FLOAT, STR, BYTES)
+            and ("int", t) not in LIBS.unaries
+        ):
             raise CompileError(f"int({t}) is not supported", e.lineno)
         return INT
 
-    def class_conversion(self, e: ast.Call, t: TClass, names: tuple[str, ...], result: Type, scope: Scope) -> Type:
+    def class_conversion(
+        self,
+        e: ast.Call,
+        t: TClass,
+        names: tuple[str, ...],
+        result: Type,
+        scope: Scope,
+    ) -> Type:
         """When x in int(x)/float(x) is a class instance, call x.__int__() (or __index__)."""
         for name in names:
             if self.dunder(t, name) is not None:
-                call = ast.copy_location(ast.Call(func=ast.copy_location(
-                    ast.Attribute(value=e.args[0], attr=name, ctx=ast.Load()), e), args=[], keywords=[]), e)
+                call = ast.copy_location(
+                    ast.Call(
+                        func=ast.copy_location(
+                            ast.Attribute(
+                                value=e.args[0], attr=name, ctx=ast.Load()
+                            ),
+                            e,
+                        ),
+                        args=[],
+                        keywords=[],
+                    ),
+                    e,
+                )
                 self.dunder_calls[id(e)] = call
                 r = self.ty(call, scope)
-                if r not in (BOTTOM, INT, BOOL, FLOAT) or (result == INT and r == FLOAT):
-                    raise CompileError(f"{t}.{name} returned {r}, not {result} (TypeError in Python)", e.lineno)
+                if r not in (BOTTOM, INT, BOOL, FLOAT) or (
+                    result == INT and r == FLOAT
+                ):
+                    raise CompileError(
+                        f"{t}.{name} returned {r}, not {result} (TypeError in Python)",
+                        e.lineno,
+                    )
                 return result
-        raise CompileError(f"{t} cannot be passed to {'int' if result == INT else 'float'}() (neither {names[0]} nor {names[1]} exists)", e.lineno)
+        raise CompileError(
+            f"{t} cannot be passed to {'int' if result == INT else 'float'}() (neither {names[0]} nor {names[1]} exists)",
+            e.lineno,
+        )
 
     def bi_callable(self, e: ast.Call, scope: Scope) -> Type:
         """callable(x): decided statically from x's type."""
         self.args_exact(e, 1, "callable")
         a = e.args[0]
-        if isinstance(a, ast.Name) and self.var_of(a, scope) is None and a.id in BUILTINS and a.id not in self.classes \
-                and a.id not in self.funcs:
-            self.callable_results[id(e)] = True  # builtins and types such as len, int
+        if (
+            isinstance(a, ast.Name)
+            and self.var_of(a, scope) is None
+            and a.id in BUILTINS
+            and a.id not in self.classes
+            and a.id not in self.funcs
+        ):
+            self.callable_results[id(e)] = (
+                True  # builtins and types such as len, int
+            )
             return BOOL
-        if isinstance(a, ast.Name) and self.var_of(a, scope) is None and (a.id in self.classes or a.id in self.funcs):
+        if (
+            isinstance(a, ast.Name)
+            and self.var_of(a, scope) is None
+            and (a.id in self.classes or a.id in self.funcs)
+        ):
             self.callable_results[id(e)] = True  # classes and def functions
             return BOOL
         t = self.ty(a, scope)
@@ -3915,8 +5953,13 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         self.args_exact(e, 1, "float")
         t = self.tyv(e.args[0], scope)
         if isinstance(t, TClass):
-            return self.class_conversion(e, t, ("__float__", "__index__"), FLOAT, scope)
-        if t not in (BOTTOM, INT, BOOL, FLOAT, STR, BYTES) and ("float", t) not in LIBS.unaries:
+            return self.class_conversion(
+                e, t, ("__float__", "__index__"), FLOAT, scope
+            )
+        if (
+            t not in (BOTTOM, INT, BOOL, FLOAT, STR, BYTES)
+            and ("float", t) not in LIBS.unaries
+        ):
             raise CompileError(f"float({t}) is not supported", e.lineno)
         return FLOAT
 
@@ -3940,7 +5983,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         t = self.tyv(e.args[0], scope)
         if isinstance(t, TClass):
             return self.class_len(t, e)
-        if t not in (BOTTOM, STR, BYTES, MEMORYVIEW) and not isinstance(t, (TRange, TList, TTuple, TDict, TSet, TDeque, TVTuple)):
+        if t not in (BOTTOM, STR, BYTES, MEMORYVIEW) and not isinstance(
+            t, (TRange, TList, TTuple, TDict, TSet, TDeque, TVTuple)
+        ):
             raise CompileError(f"len({t}) is not supported", e.lineno)
         return INT
 
@@ -3953,22 +5998,31 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return INT
         if t == FLOAT:
             return t
-        if (("abs", t) in LIBS.unaries):
+        if ("abs", t) in LIBS.unaries:
             return LIBS.unaries[("abs", t)].returns
         raise CompileError(f"abs({t}) is not supported", e.lineno)
 
     def bi_round(self, e: ast.Call, scope: Scope) -> Type:
         if e.keywords or not 1 <= len(e.args) <= 2:
-            raise CompileError("round takes a number and an optional number of digits", e.lineno)
+            raise CompileError(
+                "round takes a number and an optional number of digits",
+                e.lineno,
+            )
         t = self.tyv(e.args[0], scope)
-        lib_round = LIBS.unaries.get(("round", t))  # library-type round (one argument only)
+        lib_round = LIBS.unaries.get(
+            ("round", t)
+        )  # library-type round (one argument only)
         if t not in (BOTTOM, INT, BOOL, FLOAT) and lib_round is None:
             raise CompileError(f"round({t}) is not supported", e.lineno)
         if lib_round is not None and len(e.args) == 2:
-            raise CompileError(f"round({t}, ndigits) is not supported", e.lineno)
+            raise CompileError(
+                f"round({t}, ndigits) is not supported", e.lineno
+            )
         if len(e.args) == 2:
             self.expect_int(self.tyv(e.args[1], scope), e.args[1])
-            return FLOAT if t == FLOAT else INT  # round(x, n) yields float for float and int for int
+            return (
+                FLOAT if t == FLOAT else INT
+            )  # round(x, n) yields float for float and int for int
         return INT if lib_round is None else lib_round.returns
 
     def bi_divmod(self, e: ast.Call, scope: Scope) -> Type:
@@ -3976,21 +6030,35 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         ts = [self.tyv(x, scope) for x in e.args]
         for t in ts:
             if t not in (BOTTOM, INT, BOOL, FLOAT):
-                raise CompileError(f"divmod({', '.join(str(x) for x in ts)}) is not supported", e.lineno)
+                raise CompileError(
+                    f"divmod({', '.join(str(x) for x in ts)}) is not supported",
+                    e.lineno,
+                )
         if BOTTOM in ts:
             return BOTTOM
-        return TTuple((INT, INT)) if all(is_intlike(t) for t in ts) else TTuple((FLOAT, FLOAT))
+        return (
+            TTuple((INT, INT))
+            if all(is_intlike(t) for t in ts)
+            else TTuple((FLOAT, FLOAT))
+        )
 
     def _minmax(self, e: ast.Call, scope: Scope, name: str) -> Type:
         keys = [k for k in e.keywords if k.arg == "key"]
         defaults = [k for k in e.keywords if k.arg == "default"]
         if len(keys) + len(defaults) != len(e.keywords) or (keys and defaults):
-            raise CompileError(f"{name} supports only one of key= or default=", e.lineno)
+            raise CompileError(
+                f"{name} supports only one of key= or default=", e.lineno
+            )
         if defaults:
             if len(e.args) != 1:
-                raise CompileError(f"{name} supports default= only with a single iterable", e.lineno)
+                raise CompileError(
+                    f"{name} supports default= only with a single iterable",
+                    e.lineno,
+                )
             t = self.tyv(e.args[0], scope)
-            dt = self.ty(defaults[0].value, scope)  # default flows into the result type, so keep Optional
+            dt = self.ty(
+                defaults[0].value, scope
+            )  # default flows into the result type, so keep Optional
             lv = None if t == BOTTOM else self.as_list_type(t)
             if t != BOTTOM and lv is None:
                 raise CompileError(f"{name}({t}) is not supported", e.lineno)
@@ -3999,10 +6067,16 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             try:
                 return join(lv.elem, dt, self.lossy_cb(e, name))
             except JoinError:
-                raise CompileError(f"{name} default type differs from the element type: {lv.elem} and {dt}", e.lineno)
+                raise CompileError(
+                    f"{name} default type differs from the element type: {lv.elem} and {dt}",
+                    e.lineno,
+                )
         if keys:
             if len(e.args) != 1:
-                raise CompileError(f"{name} supports key= only with a single iterable", e.lineno)
+                raise CompileError(
+                    f"{name} supports key= only with a single iterable",
+                    e.lineno,
+                )
             t = self.tyv(e.args[0], scope)
             if t == BOTTOM:
                 return BOTTOM
@@ -4024,29 +6098,44 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         nary_mixed = False
         if len(e.args) >= 3:
             arg_types = [unopt(self.tyv(a, scope)) for a in e.args]
-            nary_mixed = len(set(arg_types)) > 1 and all(t in (INT, FLOAT) for t in arg_types)
-        if len(e.args) >= 3 and (nary_mixed or any(self.has_union(self.ty(a, scope)) for a in e.args)):
+            nary_mixed = len(set(arg_types)) > 1 and all(
+                t in (INT, FLOAT) for t in arg_types
+            )
+        if len(e.args) >= 3 and (
+            nary_mixed or any(self.has_union(self.ty(a, scope)) for a in e.args)
+        ):
             # 3+ arguments including a union rewrite to nested 2-argument calls (max(a,b,c) is max(max(a,b),c); first-on-tie is preserved)
             node = getattr(e, "_nary", None)
             if node is None:
                 node = e.args[0]
                 for a in e.args[1:]:
-                    func = ast.copy_location(ast.Name(id=name, ctx=ast.Load()), e)
-                    node = ast.copy_location(ast.Call(func=func, args=[node, a], keywords=[]), e)
+                    func = ast.copy_location(
+                        ast.Name(id=name, ctx=ast.Load()), e
+                    )
+                    node = ast.copy_location(
+                        ast.Call(func=func, args=[node, a], keywords=[]), e
+                    )
                 e._nary = node  # type: ignore[attr-defined]  # do not rebuild each iteration (types are recorded per node id)
             self.dunder_calls[id(e)] = node
             return self.ty(node, scope)
         if len(e.args) == 2:
-            a0, a1 = unopt(self.tyv(e.args[0], scope)), unopt(self.tyv(e.args[1], scope))
+            a0, a1 = (
+                unopt(self.tyv(e.args[0], scope)),
+                unopt(self.tyv(e.args[1], scope)),
+            )
             if {a0, a1} == {INT, FLOAT}:
-                return union_of(INT, FLOAT)  # Python returns one of the operands
+                return union_of(
+                    INT, FLOAT
+                )  # Python returns one of the operands
         t = BOTTOM
         for a in e.args:
             at = self.tyv(a, scope)
             try:
                 t = join(t, at, self.lossy_cb(e, name))
             except JoinError:
-                raise CompileError(f"{name} argument types differ: {t} and {at}", e.lineno)
+                raise CompileError(
+                    f"{name} argument types differ: {t} and {at}", e.lineno
+                )
         return t
 
     def bi_min(self, e: ast.Call, scope: Scope) -> Type:
@@ -4057,8 +6146,14 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def bi_sum(self, e: ast.Call, scope: Scope) -> Type:
         starts = [k.value for k in e.keywords if k.arg == "start"]
-        if len(e.keywords) != len(starts) or not 1 <= len(e.args) + len(starts) <= 2 or len(e.args) > 2:
-            raise CompileError("sum takes an iterable and an optional start", e.lineno)
+        if (
+            len(e.keywords) != len(starts)
+            or not 1 <= len(e.args) + len(starts) <= 2
+            or len(e.args) > 2
+        ):
+            raise CompileError(
+                "sum takes an iterable and an optional start", e.lineno
+            )
         if len(e.args) == 2 or starts:
             t = self.tyv(e.args[0], scope)
             st = self.tyv(e.args[1] if len(e.args) == 2 else starts[0], scope)
@@ -4068,17 +6163,38 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if lv is None or lv.elem == BOTTOM:
                 return st
             if isinstance(lv.elem, TUnion):
-                return self.union_sum_type(st, lv.elem, e)  # sum of list[union] (union of possible addition result types)
-            if LIBS.is_opaque(st) and LIBS.binop_type("+", st, lv.elem) == st:  # e.g. sum(list_of_timedelta, timedelta())
+                return self.union_sum_type(
+                    st, lv.elem, e
+                )  # sum of list[union] (union of possible addition result types)
+            if (
+                LIBS.is_opaque(st) and LIBS.binop_type("+", st, lv.elem) == st
+            ):  # e.g. sum(list_of_timedelta, timedelta())
                 return st
             try:
                 if isinstance(st, TList):
-                    return join(st, lv.elem if isinstance(lv.elem, TList) else TList(lv.elem), self.lossy_cb(e, "sum"))
-                if (st in (BOTTOM, INT, BOOL, FLOAT) or LIBS.is_numeric(st)) and (lv.elem in (INT, BOOL, FLOAT) or LIBS.is_numeric(lv.elem)):
-                    return join(INT if st == BOOL else st, INT if lv.elem == BOOL else lv.elem, self.lossy_cb(e, "sum"))
+                    return join(
+                        st,
+                        lv.elem
+                        if isinstance(lv.elem, TList)
+                        else TList(lv.elem),
+                        self.lossy_cb(e, "sum"),
+                    )
+                if (
+                    st in (BOTTOM, INT, BOOL, FLOAT) or LIBS.is_numeric(st)
+                ) and (
+                    lv.elem in (INT, BOOL, FLOAT) or LIBS.is_numeric(lv.elem)
+                ):
+                    return join(
+                        INT if st == BOOL else st,
+                        INT if lv.elem == BOOL else lv.elem,
+                        self.lossy_cb(e, "sum"),
+                    )
             except JoinError:
                 pass
-            raise CompileError(f"sum does not support element type {lv.elem} with start type {st}", e.lineno)
+            raise CompileError(
+                f"sum does not support element type {lv.elem} with start type {st}",
+                e.lineno,
+            )
         t = self.tyv(e.args[0], scope)
         if t == BOTTOM:
             return BOTTOM
@@ -4089,20 +6205,28 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if lv.elem == FLOAT or LIBS.is_numeric(lv.elem):
                 return lv.elem
             if isinstance(lv.elem, TUnion):
-                return self.union_sum_type(None, lv.elem, e)  # sum of list[union]: union of addition results starting from 0
+                return self.union_sum_type(
+                    None, lv.elem, e
+                )  # sum of list[union]: union of addition results starting from 0
             if lv.elem == BOTTOM:
                 return BOTTOM
-            if LIBS.is_opaque(lv.elem) and LIBS.binop_type("+", INT, lv.elem) == lv.elem:  # sum(list_of_Decimal): 0 + element
+            if (
+                LIBS.is_opaque(lv.elem)
+                and LIBS.binop_type("+", INT, lv.elem) == lv.elem
+            ):  # sum(list_of_Decimal): 0 + element
                 return lv.elem
         raise CompileError(f"sum({t}) is not supported", e.lineno)
 
-    def union_sum_type(self, start: Type | None, elem: Type, e: ast.Call) -> Type:
+    def union_sum_type(
+        self, start: Type | None, elem: Type, e: ast.Call
+    ) -> Type:
         """Result type of sum over list[union]: union of possible types when adding each arm to the accumulator (start, or int 0)."""
         from .types import union_merge
+
         cur: Type = INT if start is None else start
         for _ in range(8):
             new = cur
-            for a in (cur.arms if isinstance(cur, TUnion) else (cur,)):
+            for a in cur.arms if isinstance(cur, TUnion) else (cur,):
                 for b in elem.arms:  # type: ignore[attr-defined]
                     try:
                         r = self.binop_ty(ast.Add(), a, b, e)
@@ -4112,7 +6236,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if new == cur:
                 return cur
             cur = new
-        raise CompileError("cannot determine the result type of sum over a union", e.lineno)
+        raise CompileError(
+            "cannot determine the result type of sum over a union", e.lineno
+        )
 
     def bi_sorted(self, e: ast.Call, scope: Scope) -> Type:
         if len(e.args) != 1:
@@ -4123,7 +6249,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 key = k.value
                 continue
             if k.arg != "reverse":
-                raise CompileError(f"sorted does not support keyword {k.arg}", e.lineno)
+                raise CompileError(
+                    f"sorted does not support keyword {k.arg}", e.lineno
+                )
             self.tyv(k.value, scope)
         t = self.tyv(e.args[0], scope)
         if t == BOTTOM:
@@ -4131,7 +6259,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         lv = self.as_list_type(t)
         if lv is None:
             raise CompileError(f"sorted({t}) is not supported", e.lineno)
-        if key is not None and not (isinstance(key, ast.Constant) and key.value is None):
+        if key is not None and not (
+            isinstance(key, ast.Constant) and key.value is None
+        ):
             self.fn_ret(key, [lv.elem], scope, e)
         else:
             self.touch_cmp(lv.elem, "__lt__", e, required=True)
@@ -4148,7 +6278,11 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return TList(STR)  # list of one-character strings in reverse order
         if isinstance(t, TVTuple):
             return TList(t.elem)
-        if isinstance(t, TTuple) and t.elems and all(e == t.elems[0] for e in t.elems):
+        if (
+            isinstance(t, TTuple)
+            and t.elems
+            and all(e == t.elems[0] for e in t.elems)
+        ):
             return TList(t.elems[0])
         raise CompileError(f"reversed({t}) is not supported", e.lineno)
 
@@ -4156,56 +6290,105 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         """bytearray(), bytearray(n), bytearray(bytes), bytearray(sequence of ints), bytearray(str, encoding)."""
         self.used_libs.add("array")  # runtime/44_array.h
         out = TArray(INT, "bytearray")
-        if e.keywords or any(isinstance(x, ast.Starred) for x in e.args) or len(e.args) > 2:
-            raise CompileError("bytearray takes 0 to 2 positional arguments (keyword arguments are not supported)", e.lineno)
+        if (
+            e.keywords
+            or any(isinstance(x, ast.Starred) for x in e.args)
+            or len(e.args) > 2
+        ):
+            raise CompileError(
+                "bytearray takes 0 to 2 positional arguments (keyword arguments are not supported)",
+                e.lineno,
+            )
         if not e.args:
             return out
         t = self.tyv(e.args[0], scope)
         if len(e.args) == 2:
-            if t not in (BOTTOM, STR) or self.tyv(e.args[1], scope) not in (BOTTOM, STR):
-                raise CompileError("bytearray(s, encoding) requires str for s and encoding", e.lineno)
+            if t not in (BOTTOM, STR) or self.tyv(e.args[1], scope) not in (
+                BOTTOM,
+                STR,
+            ):
+                raise CompileError(
+                    "bytearray(s, encoding) requires str for s and encoding",
+                    e.lineno,
+                )
             return out
         if t == BOTTOM or is_intlike(t) or t == BYTES:
             return out
         if t == STR:
-            raise CompileError("bytearray requires an encoding when given str (bytearray(s, 'ascii'))", e.lineno)
+            raise CompileError(
+                "bytearray requires an encoding when given str (bytearray(s, 'ascii'))",
+                e.lineno,
+            )
         lv = self.as_list_type(t)
         if lv is None or (lv.elem != BOTTOM and not is_intlike(lv.elem)):
-            raise CompileError(f"bytearray({t}) is not supported (int, bytes, or a sequence of ints)", e.lineno)
+            raise CompileError(
+                f"bytearray({t}) is not supported (int, bytes, or a sequence of ints)",
+                e.lineno,
+            )
         return out
 
     def bi_bytes(self, e: ast.Call, scope: Scope) -> Type:
         """bytes(), bytes(n), bytes(bytes), bytes(sequence of ints), bytes(str, encoding)."""
-        if e.keywords or any(isinstance(x, ast.Starred) for x in e.args) or len(e.args) > 2:
-            raise CompileError("bytes takes 0 to 2 positional arguments (keyword arguments are not supported)", e.lineno)
+        if (
+            e.keywords
+            or any(isinstance(x, ast.Starred) for x in e.args)
+            or len(e.args) > 2
+        ):
+            raise CompileError(
+                "bytes takes 0 to 2 positional arguments (keyword arguments are not supported)",
+                e.lineno,
+            )
         if not e.args:
             return BYTES
         t = self.tyv(e.args[0], scope)
         if len(e.args) == 2:
-            if t not in (BOTTOM, STR) or self.tyv(e.args[1], scope) not in (BOTTOM, STR):
-                raise CompileError("bytes(s, encoding) requires str for s and encoding", e.lineno)
+            if t not in (BOTTOM, STR) or self.tyv(e.args[1], scope) not in (
+                BOTTOM,
+                STR,
+            ):
+                raise CompileError(
+                    "bytes(s, encoding) requires str for s and encoding",
+                    e.lineno,
+                )
             return BYTES
         if t == BOTTOM or is_intlike(t) or t in (BYTES, MEMORYVIEW):
             return BYTES
         if t == STR:
-            raise CompileError("bytes requires an encoding when given str (bytes(s, 'ascii'))", e.lineno)
-        if isinstance(t, TArray) and len(t.code) == 1 and t.code != "B":  # bytes(array) is raw array memory (not a sequence of element ints)
-            raise CompileError(f"bytes(array('{t.code}')) is not supported (raw array memory is not exposed; use bytes(list(a)))", e.lineno)
+            raise CompileError(
+                "bytes requires an encoding when given str (bytes(s, 'ascii'))",
+                e.lineno,
+            )
+        if (
+            isinstance(t, TArray) and len(t.code) == 1 and t.code != "B"
+        ):  # bytes(array) is raw array memory (not a sequence of element ints)
+            raise CompileError(
+                f"bytes(array('{t.code}')) is not supported (raw array memory is not exposed; use bytes(list(a)))",
+                e.lineno,
+            )
         lv = self.as_list_type(t)
         if lv is None or (lv.elem != BOTTOM and not is_intlike(lv.elem)):
-            raise CompileError(f"bytes({t}) is not supported (int, bytes, or a sequence of ints)", e.lineno)
+            raise CompileError(
+                f"bytes({t}) is not supported (int, bytes, or a sequence of ints)",
+                e.lineno,
+            )
         return BYTES
 
     def bi_memoryview(self, e: ast.Call, scope: Scope) -> Type:
         self.args_exact(e, 1, "memoryview")
         t = self.tyv(e.args[0], scope)
         if t not in (BOTTOM, BYTES, MEMORYVIEW):
-            raise CompileError("memoryview currently supports bytes and read-only memoryviews", e.lineno)
+            raise CompileError(
+                "memoryview currently supports bytes and read-only memoryviews",
+                e.lineno,
+            )
         return MEMORYVIEW
 
     def bi_list(self, e: ast.Call, scope: Scope) -> Type:
         if not e.args:
-            raise CompileError("cannot determine the type of list(); use an annotated [] instead", e.lineno)
+            raise CompileError(
+                "cannot determine the type of list(); use an annotated [] instead",
+                e.lineno,
+            )
         self.args_exact(e, 1, "list")
         t = self.tyv(e.args[0], scope)
         if t == BOTTOM:
@@ -4236,7 +6419,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return BOTTOM
         lv = self.as_list_type(t)
         if lv is None:
-            raise CompileError(f"frozenset({t}) supports only iterable values", e.lineno)
+            raise CompileError(
+                f"frozenset({t}) supports only iterable values", e.lineno
+            )
         return TFrozenSet(lv.elem)
 
     def bi_dict(self, e: ast.Call, scope: Scope) -> Type:
@@ -4246,15 +6431,20 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             t = self.tyv(e.args[0], scope)
             if t == BOTTOM or isinstance(t, TDict):
                 return t  # dict(d) is a shallow copy of d
-            lv = self.as_list_type(t)  # dict(pair sequence): list of tuples, zip, items(), generator expression
+            lv = self.as_list_type(
+                t
+            )  # dict(pair sequence): list of tuples, zip, items(), generator expression
             elem_t = lv.elem if lv is not None else None
             if elem_t == BOTTOM:
                 return TDict(BOTTOM, BOTTOM)
             if isinstance(elem_t, TTuple) and len(elem_t.elems) == 2:
                 self.check_hashable(elem_t.elems[0], e, "dict key")
                 return TDict(elem_t.elems[0], elem_t.elems[1])
-        raise CompileError("dict() supports no arguments, copying one dict, or a sequence of (key, value) pairs"
-                           "(use an annotation such as {} or dict[K, V])", e.lineno)
+        raise CompileError(
+            "dict() supports no arguments, copying one dict, or a sequence of (key, value) pairs"
+            "(use an annotation such as {} or dict[K, V])",
+            e.lineno,
+        )
 
     def bi_range(self, e: ast.Call, scope: Scope) -> Type:
         if not 1 <= len(e.args) <= 3 or e.keywords:
@@ -4277,7 +6467,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             raise CompileError(f"all({t}) is not supported", e.lineno)
         return BOOL
 
-    def iter_elems(self, args: list[ast.expr], scope: Scope, what: str, node: ast.AST) -> list[Type] | None:
+    def iter_elems(
+        self, args: list[ast.expr], scope: Scope, what: str, node: ast.AST
+    ) -> list[Type] | None:
         """The element type of the iterables, or None if any is undecided."""
         elems: list[Type] = []
         for a in args:
@@ -4287,13 +6479,17 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 continue
             lv = self.as_list_type(t)
             if lv is None:
-                raise CompileError(f"cannot iterate the target of {what}: {t}", node.lineno)  # type: ignore[attr-defined]
+                raise CompileError(
+                    f"cannot iterate the target of {what}: {t}", node.lineno
+                )  # type: ignore[attr-defined]
             elems.append(lv.elem)
         return None if BOTTOM in elems else elems
 
     def bi_map(self, e: ast.Call, scope: Scope) -> Type:
         if len(e.args) < 2 or e.keywords:
-            raise CompileError("map takes a function and one or more iterables", e.lineno)
+            raise CompileError(
+                "map takes a function and one or more iterables", e.lineno
+            )
         elems = self.iter_elems(e.args[1:], scope, "map", e)
         if elems is None:
             return BOTTOM
@@ -4306,9 +6502,35 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if isinstance(t, TUnion):
             for arm in t.arms:
                 self.class_reference_type(arm, node)
-        elif t not in (INT, FLOAT, BOOL, STR, BYTES, NONE, CLASS_REF, EXC) and not isinstance(
-                t, (TClass, TRange, TRangeFunc, TList, TDict, TSet, TTuple, TVTuple, TDeque, TIter, TFunc)):
-            raise CompileError(f"Class references for {t} are not supported", getattr(node, "lineno", None))
+        elif t not in (
+            INT,
+            FLOAT,
+            BOOL,
+            STR,
+            BYTES,
+            NONE,
+            CLASS_REF,
+            EXC,
+        ) and not isinstance(
+            t,
+            (
+                TClass,
+                TRange,
+                TRangeFunc,
+                TList,
+                TDict,
+                TSet,
+                TTuple,
+                TVTuple,
+                TDeque,
+                TIter,
+                TFunc,
+            ),
+        ):
+            raise CompileError(
+                f"Class references for {t} are not supported",
+                getattr(node, "lineno", None),
+            )
         return CLASS_REF
 
     def bi_type(self, e: ast.Call, scope: Scope) -> Type:
@@ -4319,19 +6541,32 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if len(e.args) == 2 and not e.keywords:
             f = e.args[0]
             self.ty(e.args[1], scope)
-            if (isinstance(f, ast.Name) and self.var_of(f, scope) is None
-                    and self.func_of(f.id, scope) is None and f.id == "input"):
+            if (
+                isinstance(f, ast.Name)
+                and self.var_of(f, scope) is None
+                and self.func_of(f.id, scope) is None
+                and f.id == "input"
+            ):
                 return TIter(STR)
             if isinstance(f, ast.Lambda):
                 return TIter(self.lambda_ty(f, [], scope))
             ft = self.ty(f, scope)
             if isinstance(ft, TFunc):
                 if ft.params is None or len(ft.params) != 0:
-                    raise CompileError("the iter two-argument form requires a callable that takes no arguments", e.lineno)
+                    raise CompileError(
+                        "the iter two-argument form requires a callable that takes no arguments",
+                        e.lineno,
+                    )
                 if ft.ret == BOTTOM:
-                    raise CompileError("cannot determine the return type of the iter two-argument callable", e.lineno)
+                    raise CompileError(
+                        "cannot determine the return type of the iter two-argument callable",
+                        e.lineno,
+                    )
                 return TIter(ft.ret)
-            raise CompileError("the iter two-argument form supports only callables that take no arguments", e.lineno)
+            raise CompileError(
+                "the iter two-argument form supports only callables that take no arguments",
+                e.lineno,
+            )
         self.args_exact(e, 1, "iter")
         t = self.tyv(e.args[0], scope)
         if t == BOTTOM:
@@ -4340,19 +6575,29 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return t
         lv = self.as_list_type(t)
         if lv is None:
-            raise CompileError(f"iter({t}) is not supported (only iterable types; callable objects are not supported)", e.lineno)
+            raise CompileError(
+                f"iter({t}) is not supported (only iterable types; callable objects are not supported)",
+                e.lineno,
+            )
         return TIter(lv.elem)
 
     def bi_next(self, e: ast.Call, scope: Scope) -> Type:
         if e.keywords or not 1 <= len(e.args) <= 2:
-            raise CompileError("next takes an iterator and an optional default", e.lineno)
+            raise CompileError(
+                "next takes an iterator and an optional default", e.lineno
+            )
         t = value_type(self.ty(e.args[0], scope))
         if isinstance(e.args[0], ast.GeneratorExp) and isinstance(t, TList):
-            t = TIter(t.elem)  # next(generator): the first element (codegen stops after it)
+            t = TIter(
+                t.elem
+            )  # next(generator): the first element (codegen stops after it)
         if is_text_stream_type(t):
             elem = STR  # next(text stream): the next line, including its trailing newline
         elif t != BOTTOM and not isinstance(t, TIter):
-            raise CompileError(f"next takes an iterator from iter(...) or a generator expression ({t})", e.lineno)
+            raise CompileError(
+                f"next takes an iterator from iter(...) or a generator expression ({t})",
+                e.lineno,
+            )
         else:
             elem = BOTTOM if t == BOTTOM else t.elem  # type: ignore[union-attr]
         if len(e.args) == 1:
@@ -4361,7 +6606,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         try:
             return join(elem, dt, self.lossy_cb(e, "next"))
         except JoinError:
-            raise CompileError(f"next default type differs from the element type: {elem} and {dt}", e.lineno)
+            raise CompileError(
+                f"next default type differs from the element type: {elem} and {dt}",
+                e.lineno,
+            )
 
     def bi___nn(self, e: ast.Call, scope: Scope) -> Type:
         """Extract a value known not to be None (inserted into the AST by optional.py)."""
@@ -4369,24 +6617,52 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         return self.tyv(e.args[0], scope)
 
     # built-in type names allowed as the second isinstance argument
-    ISINSTANCE_BUILTINS = {"int", "float", "str", "bool", "list", "dict", "set", "tuple", "bytes", "slice", "range",
-                           "GeneratorType", "FunctionType"}
+    ISINSTANCE_BUILTINS = {
+        "int",
+        "float",
+        "str",
+        "bool",
+        "list",
+        "dict",
+        "set",
+        "tuple",
+        "bytes",
+        "slice",
+        "range",
+        "GeneratorType",
+        "FunctionType",
+    }
 
-    def isinstance_specs(self, spec: ast.expr, scope: Scope, node: ast.AST) -> list[tuple[str, object]]:
+    def isinstance_specs(
+        self, spec: ast.expr, scope: Scope, node: ast.AST
+    ) -> list[tuple[str, object]]:
         """Turn the second isinstance argument (class name, built-in type name, or tuple of them) into ('class', ClassInfo) / ('builtin', name) items."""
         items = spec.elts if isinstance(spec, ast.Tuple) else [spec]
         out: list[tuple[str, object]] = []
         for it in items:
-            if isinstance(it, ast.Name) and it.id in self.classes and self.var_of(it, scope) is None:
+            if (
+                isinstance(it, ast.Name)
+                and it.id in self.classes
+                and self.var_of(it, scope) is None
+            ):
                 out.append(("class", self.classes[it.id]))
-            elif isinstance(it, ast.Name) and it.id in self.ISINSTANCE_BUILTINS and self.var_of(it, scope) is None \
-                    and it.id not in self.classes:
+            elif (
+                isinstance(it, ast.Name)
+                and it.id in self.ISINSTANCE_BUILTINS
+                and self.var_of(it, scope) is None
+                and it.id not in self.classes
+            ):
                 out.append(("builtin", it.id))
-            elif isinstance(it, ast.Attribute) and self.native_path(it, scope) in ("types.GeneratorType", "types.FunctionType"):
+            elif isinstance(it, ast.Attribute) and self.native_path(
+                it, scope
+            ) in ("types.GeneratorType", "types.FunctionType"):
                 out.append(("builtin", it.attr))
             else:
-                raise CompileError("isinstance second argument must be a class name or int / float / str / bool / list / dict / set / tuple / bytes / slice, "
-                                   "or a tuple of them", getattr(node, "lineno", None))
+                raise CompileError(
+                    "isinstance second argument must be a class name or int / float / str / bool / list / dict / set / tuple / bytes / slice, "
+                    "or a tuple of them",
+                    getattr(node, "lineno", None),
+                )
         return out
 
     def bi___type_is(self, e: ast.Call, scope: Scope) -> Type:
@@ -4396,7 +6672,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         try:
             specs = self.isinstance_specs(e.args[1], scope, e)
         except CompileError:
-            raise CompileError("type(x) can be compared with a class name or int / float / str / bool / list / dict / set / tuple / bytes / slice", e.lineno)
+            raise CompileError(
+                "type(x) can be compared with a class name or int / float / str / bool / list / dict / set / tuple / bytes / slice",
+                e.lineno,
+            )
         if len(specs) != 1:
             raise CompileError("type(x) is compared with one type", e.lineno)
         return BOOL
@@ -4423,7 +6702,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return t if t != BOTTOM else TVTuple(BOTTOM)
         lv = self.as_list_type(t)
         if lv is None:
-            raise CompileError(f"tuple({t}) is not supported (only iterable types)", e.lineno)
+            raise CompileError(
+                f"tuple({t}) is not supported (only iterable types)", e.lineno
+            )
         return TVTuple(lv.elem)
 
     def bi_filter(self, e: ast.Call, scope: Scope) -> Type:
@@ -4456,23 +6737,45 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     # bytes methods: name -> (min args, max args, return type). Arguments are bytes (split and strip also accept None),
     # the second argument of split and the third of replace are int
     BYTES_METHODS = {
-        "split": (0, 2, TList(BYTES)), "rsplit": (0, 2, TList(BYTES)), "splitlines": (0, 1, TList(BYTES)),
-        "strip": (0, 1, BYTES), "lstrip": (0, 1, BYTES), "rstrip": (0, 1, BYTES),
-        "decode": (0, 2, STR), "hex": (0, 0, STR),
-        "startswith": (1, 1, BOOL), "endswith": (1, 1, BOOL),
-        "find": (1, 3, INT), "rfind": (1, 3, INT), "count": (1, 3, INT),
-        "replace": (2, 3, BYTES), "upper": (0, 0, BYTES), "lower": (0, 0, BYTES),
-        "isdigit": (0, 0, BOOL), "isalpha": (0, 0, BOOL), "isalnum": (0, 0, BOOL), "isspace": (0, 0, BOOL),
+        "split": (0, 2, TList(BYTES)),
+        "rsplit": (0, 2, TList(BYTES)),
+        "splitlines": (0, 1, TList(BYTES)),
+        "strip": (0, 1, BYTES),
+        "lstrip": (0, 1, BYTES),
+        "rstrip": (0, 1, BYTES),
+        "decode": (0, 2, STR),
+        "hex": (0, 0, STR),
+        "startswith": (1, 1, BOOL),
+        "endswith": (1, 1, BOOL),
+        "find": (1, 3, INT),
+        "rfind": (1, 3, INT),
+        "count": (1, 3, INT),
+        "replace": (2, 3, BYTES),
+        "upper": (0, 0, BYTES),
+        "lower": (0, 0, BYTES),
+        "isdigit": (0, 0, BOOL),
+        "isalpha": (0, 0, BOOL),
+        "isalnum": (0, 0, BOOL),
+        "isspace": (0, 0, BOOL),
         "join": (1, 1, BYTES),
     }
 
     def bytes_method(self, e: ast.Call, scope: Scope, name: str) -> Type:
         spec = self.BYTES_METHODS.get(name)
         if spec is None:
-            raise CompileError(f"bytes method {name} is not supported", e.lineno)
+            raise CompileError(
+                f"bytes method {name} is not supported", e.lineno
+            )
         lo, hi, ret = spec
-        if e.keywords or any(isinstance(a, ast.Starred) for a in e.args) or not lo <= len(e.args) <= hi:
-            raise CompileError(f"bytes.{name} takes {lo} to {hi} positional arguments", e.lineno)
+        if (
+            e.keywords
+            or any(isinstance(a, ast.Starred) for a in e.args)
+            or not lo <= len(e.args) <= hi
+        ):
+            raise CompileError(
+                f"bytes.{name} takes {lo} to {hi} positional arguments",
+                e.lineno,
+            )
         for i, a in enumerate(e.args):
             t = self.tyv(a, scope)
             if name == "decode" or t == BOTTOM:
@@ -4480,11 +6783,20 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if name == "join":
                 lv = self.as_list_type(t)
                 if lv is None or lv.elem not in (BYTES, BOTTOM):
-                    raise CompileError(f"bytes.join takes a list of bytes ({t})", e.lineno)
-            elif (name in ("split", "rsplit") and i == 1) or (name == "replace" and i == 2) or (
-                    name == "splitlines") or (name in ("find", "rfind", "count") and i >= 1):
+                    raise CompileError(
+                        f"bytes.join takes a list of bytes ({t})", e.lineno
+                    )
+            elif (
+                (name in ("split", "rsplit") and i == 1)
+                or (name == "replace" and i == 2)
+                or (name == "splitlines")
+                or (name in ("find", "rfind", "count") and i >= 1)
+            ):
                 self.expect_int(t, a)
-            elif t != BYTES and not (t == NONE and name in ("split", "rsplit", "strip", "lstrip", "rstrip")):
+            elif t != BYTES and not (
+                t == NONE
+                and name in ("split", "rsplit", "strip", "lstrip", "rstrip")
+            ):
                 raise CompileError(f"bytes.{name} takes bytes ({t})", e.lineno)
         return ret
 
@@ -4492,10 +6804,24 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     # Replace only when the result is the same as the original call (otherwise a compile error):
     #   - the method actually exists on the type (check with CPython types; list.__hash__ is None, str has no __bool__)
     #   - the argument types give the same result as the operator (int.__add__(float) returns NotImplemented, so do not replace)
-    SPECIAL_UNARY_CALLS = {"__repr__": "repr", "__str__": "str", "__len__": "len", "__hash__": "hash", "__bool__": "bool",
-                           "__int__": "int", "__float__": "float", "__abs__": "abs"}
-    SPECIAL_UNARY_OPS = {"__neg__": ast.USub, "__pos__": ast.UAdd, "__invert__": ast.Invert}
-    SPECIAL_BINOPS = {v: k for k, v in BINOP_DUNDERS.items() if k is not ast.MatMult}
+    SPECIAL_UNARY_CALLS = {
+        "__repr__": "repr",
+        "__str__": "str",
+        "__len__": "len",
+        "__hash__": "hash",
+        "__bool__": "bool",
+        "__int__": "int",
+        "__float__": "float",
+        "__abs__": "abs",
+    }
+    SPECIAL_UNARY_OPS = {
+        "__neg__": ast.USub,
+        "__pos__": ast.UAdd,
+        "__invert__": ast.Invert,
+    }
+    SPECIAL_BINOPS = {
+        v: k for k, v in BINOP_DUNDERS.items() if k is not ast.MatMult
+    }
     SPECIAL_COMPARES = {v: k for k, v in COMPARE_DUNDERS.items()}
     BIT_OPS = {"__and__", "__or__", "__xor__", "__lshift__", "__rshift__"}
 
@@ -4506,9 +6832,13 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return PYTHON_PRIMITIVES.get(t)
         if isinstance(t, TList) and not isinstance(t, TArray):
             return list
-        return {TTuple: tuple, TVTuple: tuple, TDict: dict, TSet: set}.get(type(t))
+        return {TTuple: tuple, TVTuple: tuple, TDict: dict, TSet: set}.get(
+            type(t)
+        )
 
-    def special_method_arg_ok(self, rtype: Type, atype: Type, name: str) -> bool:
+    def special_method_arg_ok(
+        self, rtype: Type, atype: Type, name: str
+    ) -> bool:
         """Whether x.__name__(y) with this argument type gives the same result as `x operator y`."""
         r, a = unopt(rtype), unopt(atype)
         if a == BOTTOM:
@@ -4517,41 +6847,91 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return a in (INT, BOOL)
         if r == FLOAT:
             return a in (INT, BOOL, FLOAT) and name not in self.BIT_OPS
-        if name == "__mul__" and r in (STR, BYTES) or isinstance(r, (TList, TTuple, TVTuple)) and name == "__mul__":
+        if (
+            name == "__mul__"
+            and r in (STR, BYTES)
+            or isinstance(r, (TList, TTuple, TVTuple))
+            and name == "__mul__"
+        ):
             return a in (INT, BOOL)
-        return self.python_type_of(r) is not None and self.python_type_of(r) is self.python_type_of(a)
+        return self.python_type_of(r) is not None and self.python_type_of(
+            r
+        ) is self.python_type_of(a)
 
-    def special_method_call(self, e: ast.Call, rt: Type, name: str, scope: Scope) -> ast.expr | None:
+    def special_method_call(
+        self, e: ast.Call, rt: Type, name: str, scope: Scope
+    ) -> ast.expr | None:
         """An expression replacing e (x.__name__(...)), or None if not replaceable (or an exception to make it a compile error)."""
         f = e.func
         assert isinstance(f, ast.Attribute)
-        unary = name in self.SPECIAL_UNARY_CALLS or name in self.SPECIAL_UNARY_OPS
-        binary = name in self.SPECIAL_BINOPS or name in self.SPECIAL_COMPARES or name in ("__contains__", "__getitem__")
-        if not (unary or binary) or isinstance(rt, (TClass, TQueue)) or e.keywords:
+        unary = (
+            name in self.SPECIAL_UNARY_CALLS or name in self.SPECIAL_UNARY_OPS
+        )
+        binary = (
+            name in self.SPECIAL_BINOPS
+            or name in self.SPECIAL_COMPARES
+            or name in ("__contains__", "__getitem__")
+        )
+        if (
+            not (unary or binary)
+            or isinstance(rt, (TClass, TQueue))
+            or e.keywords
+        ):
             return None
         pytype = self.python_type_of(rt)
         if pytype is None or getattr(pytype, name, None) is None:
-            raise CompileError(f"method {name} of {rt} does not exist in Python (or is None)", e.lineno)
+            raise CompileError(
+                f"method {name} of {rt} does not exist in Python (or is None)",
+                e.lineno,
+            )
         if len(e.args) != (0 if unary else 1):
-            raise CompileError(f"{name} has the wrong number of arguments", e.lineno)
+            raise CompileError(
+                f"{name} has the wrong number of arguments", e.lineno
+            )
         loc = lambda n: ast.copy_location(n, e)  # noqa: E731
         if name in self.SPECIAL_UNARY_CALLS:
             builtin = self.SPECIAL_UNARY_CALLS[name]
             if self.func_of(builtin, scope) is not None:
                 return None  # the user defines a function with the same name
-            return loc(ast.Call(func=loc(ast.Name(id=builtin, ctx=ast.Load())), args=[f.value], keywords=[]))
+            return loc(
+                ast.Call(
+                    func=loc(ast.Name(id=builtin, ctx=ast.Load())),
+                    args=[f.value],
+                    keywords=[],
+                )
+            )
         if name in self.SPECIAL_UNARY_OPS:
-            return loc(ast.UnaryOp(op=self.SPECIAL_UNARY_OPS[name](), operand=f.value))
+            return loc(
+                ast.UnaryOp(op=self.SPECIAL_UNARY_OPS[name](), operand=f.value)
+            )
         arg = e.args[0]
-        if name not in ("__getitem__", "__contains__") and not self.special_method_arg_ok(rt, self.ty(arg, scope), name):
-            raise CompileError(f"{rt}.{name}({self.ty(arg, scope)}) is not supported because its result differs from the operator (it returns NotImplemented)", e.lineno)
+        if name not in (
+            "__getitem__",
+            "__contains__",
+        ) and not self.special_method_arg_ok(rt, self.ty(arg, scope), name):
+            raise CompileError(
+                f"{rt}.{name}({self.ty(arg, scope)}) is not supported because its result differs from the operator (it returns NotImplemented)",
+                e.lineno,
+            )
         if name == "__getitem__":
             return loc(ast.Subscript(value=f.value, slice=arg, ctx=ast.Load()))
         if name == "__contains__":
-            return loc(ast.Compare(left=arg, ops=[ast.In()], comparators=[f.value]))
+            return loc(
+                ast.Compare(left=arg, ops=[ast.In()], comparators=[f.value])
+            )
         if name in self.SPECIAL_BINOPS:
-            return loc(ast.BinOp(left=f.value, op=self.SPECIAL_BINOPS[name](), right=arg))
-        return loc(ast.Compare(left=f.value, ops=[self.SPECIAL_COMPARES[name]()], comparators=[arg]))
+            return loc(
+                ast.BinOp(
+                    left=f.value, op=self.SPECIAL_BINOPS[name](), right=arg
+                )
+            )
+        return loc(
+            ast.Compare(
+                left=f.value,
+                ops=[self.SPECIAL_COMPARES[name]()],
+                comparators=[arg],
+            )
+        )
 
     def is_dict_fromkeys(self, e: ast.Call, scope: Scope) -> bool:
         f = e.func
@@ -4560,24 +6940,43 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         v = f.value
         builtin_dict = "dict" not in self.funcs and "dict" not in self.classes
         if isinstance(v, ast.Name):
-            return (v.id == "dict" and self.var_of(v, scope) is None and builtin_dict)
+            return (
+                v.id == "dict"
+                and self.var_of(v, scope) is None
+                and builtin_dict
+            )
         if isinstance(v, ast.Dict) and not v.keys:
             # `dict()` is rewritten to an empty dict literal.
             return builtin_dict
         if isinstance(v, ast.Call):
             # dict().fromkeys(...) also builds a fresh dict.
-            return (isinstance(v.func, ast.Name) and v.func.id == "dict" and not v.args and not v.keywords
-                    and self.var_of(v.func, scope) is None and builtin_dict)
+            return (
+                isinstance(v.func, ast.Name)
+                and v.func.id == "dict"
+                and not v.args
+                and not v.keywords
+                and self.var_of(v.func, scope) is None
+                and builtin_dict
+            )
         return False
 
     def dict_fromkeys(self, e: ast.Call, scope: Scope) -> Type:
         """dict.fromkeys(iterable, value): a dict whose keys all share the same value object."""
-        if len(e.args) != 2 or e.keywords or any(isinstance(a, ast.Starred) for a in e.args):
-            raise CompileError("dict.fromkeys supports only an iterable and a value as two positional arguments", e.lineno)
+        if (
+            len(e.args) != 2
+            or e.keywords
+            or any(isinstance(a, ast.Starred) for a in e.args)
+        ):
+            raise CompileError(
+                "dict.fromkeys supports only an iterable and a value as two positional arguments",
+                e.lineno,
+            )
         t = self.tyv(e.args[0], scope)
         lv = None if t == BOTTOM else self.as_list_type(t)
         if t != BOTTOM and lv is None:
-            raise CompileError(f"dict.fromkeys first argument is not iterable: {t}", e.lineno)
+            raise CompileError(
+                f"dict.fromkeys first argument is not iterable: {t}", e.lineno
+            )
         vt = self.ty(e.args[1], scope)
         key = BOTTOM if lv is None else lv.elem
         self.check_hashable(key, e, "dict key")
@@ -4588,9 +6987,14 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         assert isinstance(f, ast.Attribute)
         if self.is_dict_fromkeys(e, scope):
             return self.dict_fromkeys(e, scope)
-        if (isinstance(f.value, ast.Name) and f.value.id == "int" and self.var_of(f.value, scope) is None
-                and "int" not in self.funcs and "int" not in self.classes
-                and f.attr in ("bit_length", "bit_count")):
+        if (
+            isinstance(f.value, ast.Name)
+            and f.value.id == "int"
+            and self.var_of(f.value, scope) is None
+            and "int" not in self.funcs
+            and "int" not in self.classes
+            and f.attr in ("bit_length", "bit_count")
+        ):
             self.args_exact(e, 1, f.attr)
             self.expect_int(self.tyv(e.args[0], scope), e.args[0])
             return INT
@@ -4598,7 +7002,11 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if r is not None:
             return r
         cached, self.recv_ty = self.recv_ty, None
-        rt = value_type(cached[1]) if cached is not None and cached[0] is f.value else self.tyv(f.value, scope)
+        rt = (
+            value_type(cached[1])
+            if cached is not None and cached[0] is f.value
+            else self.tyv(f.value, scope)
+        )
         name = f.attr
         if rt == BOTTOM:
             for a in e.args:
@@ -4618,7 +7026,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return self.queue_method(e, scope, rt, name)
         if isinstance(rt, TRange):
             if name not in ("count", "index"):
-                raise CompileError(f"method {name} of range is not supported", e.lineno)
+                raise CompileError(
+                    f"method {name} of range is not supported", e.lineno
+                )
             self.args_exact(e, 1, name)
             self.expect_int(self.tyv(e.args[0], scope), e.args[0])
             return INT
@@ -4637,7 +7047,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if LIBS.is_opaque(rt):  # method of a library type (libs registry)
             mspec = LIBS.methods.get((rt, name))
             if mspec is None:
-                raise CompileError(f"method {name} of {rt} is not supported", e.lineno)
+                raise CompileError(
+                    f"method {name} of {rt} is not supported", e.lineno
+                )
             return LIBS.type_call(self, mspec, e, scope)
         if is_intlike(rt) and name in ("bit_length", "bit_count"):
             self.args_exact(e, 0, name)
@@ -4661,24 +7073,63 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return TTuple((INT, INT))
         raise CompileError(f"method {name} of float is not supported", e.lineno)
 
-    ARRAY_METHODS = {"append", "extend", "insert", "pop", "remove", "reverse", "count", "index", "tolist", "fromlist"}
-    BYTEARRAY_METHODS = {"append", "extend", "insert", "pop", "remove", "reverse", "count", "index", "clear", "copy", "decode", "hex"}
+    ARRAY_METHODS = {
+        "append",
+        "extend",
+        "insert",
+        "pop",
+        "remove",
+        "reverse",
+        "count",
+        "index",
+        "tolist",
+        "fromlist",
+    }
+    BYTEARRAY_METHODS = {
+        "append",
+        "extend",
+        "insert",
+        "pop",
+        "remove",
+        "reverse",
+        "count",
+        "index",
+        "clear",
+        "copy",
+        "decode",
+        "hex",
+    }
 
-    def list_method(self, e: ast.Call, scope: Scope, rt: TList, name: str) -> Type:
+    def list_method(
+        self, e: ast.Call, scope: Scope, rt: TList, name: str
+    ) -> Type:
         f = e.func
         assert isinstance(f, ast.Attribute)
         a = e.args
         if isinstance(rt, TArray):
-            what = {"bytearray": "bytearray", "range": "range"}.get(rt.code, "array")
-            methods = {"bytearray": self.BYTEARRAY_METHODS, "range": {"count", "index"}}.get(rt.code, self.ARRAY_METHODS)
+            what = {"bytearray": "bytearray", "range": "range"}.get(
+                rt.code, "array"
+            )
+            methods = {
+                "bytearray": self.BYTEARRAY_METHODS,
+                "range": {"count", "index"},
+            }.get(rt.code, self.ARRAY_METHODS)
             if name not in methods:
-                raise CompileError(f"method {name} of {what} is not supported (methods missing from {what}, or not implemented, are rejected)", e.lineno)
+                raise CompileError(
+                    f"method {name} of {what} is not supported (methods missing from {what}, or not implemented, are rejected)",
+                    e.lineno,
+                )
             if name in ("decode", "hex"):
                 if e.keywords or len(a) > (2 if name == "decode" else 0):
-                    raise CompileError(f"bytearray.{name} takes {'an encoding and error handling as positional arguments' if name == 'decode' else 'no arguments'}", e.lineno)
+                    raise CompileError(
+                        f"bytearray.{name} takes {'an encoding and error handling as positional arguments' if name == 'decode' else 'no arguments'}",
+                        e.lineno,
+                    )
                 for x in a:
                     if self.tyv(x, scope) not in (BOTTOM, STR):
-                        raise CompileError("bytearray.decode arguments must be str", e.lineno)
+                        raise CompileError(
+                            "bytearray.decode arguments must be str", e.lineno
+                        )
                 return STR
             if name == "tolist":
                 self.args_exact(e, 0, name)
@@ -4686,7 +7137,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if name == "fromlist":
                 self.args_exact(e, 1, name)
                 t = self.tyv(a[0], scope)
-                if t != BOTTOM and not (isinstance(t, TList) and not isinstance(t, TArray)):
+                if t != BOTTOM and not (
+                    isinstance(t, TList) and not isinstance(t, TArray)
+                ):
                     raise CompileError(f"fromlist takes a list ({t})", e.lineno)
                 if isinstance(t, TList):
                     self.refine(f.value, TArray(t.elem, rt.code), scope)
@@ -4704,9 +7157,13 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             t = self.tyv(a[0], scope)
             lv = None if t == BOTTOM else self.as_list_type(t)
             if t != BOTTOM and lv is None:
-                raise CompileError(f"extend argument is not iterable: {t}", e.lineno)
+                raise CompileError(
+                    f"extend argument is not iterable: {t}", e.lineno
+                )
             if lv is not None:
-                self.refine(f.value, mk(lv.elem), scope)  # use only the element type even if the argument is range/array/tuple/str
+                self.refine(
+                    f.value, mk(lv.elem), scope
+                )  # use only the element type even if the argument is range/array/tuple/str
             return NONE
         if name == "insert":
             self.args_exact(e, 2, "insert")
@@ -4721,14 +7178,21 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return rt.elem
         if name == "sort":
             if a:
-                raise CompileError("sort does not support positional arguments", e.lineno)
+                raise CompileError(
+                    "sort does not support positional arguments", e.lineno
+                )
             for k in e.keywords:
                 if k.arg == "key":
-                    if not (isinstance(k.value, ast.Constant) and k.value.value is None):
+                    if not (
+                        isinstance(k.value, ast.Constant)
+                        and k.value.value is None
+                    ):
                         self.fn_ret(k.value, [rt.elem], scope, e)
                     continue
                 if k.arg != "reverse":
-                    raise CompileError(f"sort does not support keyword {k.arg}", e.lineno)
+                    raise CompileError(
+                        f"sort does not support keyword {k.arg}", e.lineno
+                    )
                 self.ty(k.value, scope)
             if not any(k.arg == "key" for k in e.keywords):
                 self.touch_cmp(rt.elem, "__lt__", e, required=True)
@@ -4745,7 +7209,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return INT
         if name == "index":
             if e.keywords or not 1 <= len(a) <= 3:
-                raise CompileError("index takes a value and optional start and stop", e.lineno)
+                raise CompileError(
+                    "index takes a value and optional start and stop", e.lineno
+                )
             self.ty(a[0], scope)
             for x in a[1:]:
                 self.expect_int(self.ty(x, scope), x)
@@ -4756,17 +7222,41 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return NONE
         raise CompileError(f"list method {name} is not supported", e.lineno)
 
-    QUEUE_ARITY = {"put": 1, "put_nowait": 1, "get": 0, "get_nowait": 0, "empty": 0, "qsize": 0, "full": 0, "task_done": 0, "join": 0}
+    QUEUE_ARITY = {
+        "put": 1,
+        "put_nowait": 1,
+        "get": 0,
+        "get_nowait": 0,
+        "empty": 0,
+        "qsize": 0,
+        "full": 0,
+        "task_done": 0,
+        "join": 0,
+    }
 
-    def queue_method(self, e: ast.Call, scope: Scope, rt: TQueue, name: str) -> Type:
+    def queue_method(
+        self, e: ast.Call, scope: Scope, rt: TQueue, name: str
+    ) -> Type:
         f = e.func
         assert isinstance(f, ast.Attribute)
         if name not in self.QUEUE_ARITY:
-            raise CompileError(f"method {name} of {rt} is not supported (only put, get, empty, qsize, full, task_done, join, put_nowait, and get_nowait)", e.lineno)
-        if e.keywords or len(e.args) != self.QUEUE_ARITY[name] or any(isinstance(a, ast.Starred) for a in e.args):
-            raise CompileError(f"{rt}.{name} takes {self.QUEUE_ARITY[name]} positional arguments (block and timeout are not supported)", e.lineno)
+            raise CompileError(
+                f"method {name} of {rt} is not supported (only put, get, empty, qsize, full, task_done, join, put_nowait, and get_nowait)",
+                e.lineno,
+            )
+        if (
+            e.keywords
+            or len(e.args) != self.QUEUE_ARITY[name]
+            or any(isinstance(a, ast.Starred) for a in e.args)
+        ):
+            raise CompileError(
+                f"{rt}.{name} takes {self.QUEUE_ARITY[name]} positional arguments (block and timeout are not supported)",
+                e.lineno,
+            )
         if name in ("put", "put_nowait"):
-            self.refine(f.value, TQueue(self.ty(e.args[0], scope), rt.kind), scope)
+            self.refine(
+                f.value, TQueue(self.ty(e.args[0], scope), rt.kind), scope
+            )
             return NONE
         if name in ("get", "get_nowait"):
             return rt.elem
@@ -4776,12 +7266,16 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return INT
         return NONE  # task_done、join
 
-    def deque_method(self, e: ast.Call, scope: Scope, rt: TDeque, name: str) -> Type:
+    def deque_method(
+        self, e: ast.Call, scope: Scope, rt: TDeque, name: str
+    ) -> Type:
         f = e.func
         assert isinstance(f, ast.Attribute)
         a = e.args
         if e.keywords:
-            raise CompileError(f"deque.{name} does not support keyword arguments", e.lineno)
+            raise CompileError(
+                f"deque.{name} does not support keyword arguments", e.lineno
+            )
         if name in ("append", "appendleft"):
             self.args_exact(e, 1, name)
             self.refine(f.value, TDeque(self.ty(a[0], scope)), scope)
@@ -4794,7 +7288,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             t = self.ty(a[0], scope)
             lv = None if t == BOTTOM else self.as_list_type(t)
             if t != BOTTOM and lv is None:
-                raise CompileError(f"deque.{name}({t}) is not supported (only iterable types)", e.lineno)
+                raise CompileError(
+                    f"deque.{name}({t}) is not supported (only iterable types)",
+                    e.lineno,
+                )
             if lv is not None:
                 self.refine(f.value, TDeque(lv.elem), scope)
             return NONE
@@ -4821,15 +7318,21 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return NONE
         raise CompileError(f"deque method {name} is not supported", e.lineno)
 
-    def counter_method(self, e: ast.Call, scope: Scope, rt: TDict, name: str) -> Type:
+    def counter_method(
+        self, e: ast.Call, scope: Scope, rt: TDict, name: str
+    ) -> Type:
         f = e.func
         assert isinstance(f, ast.Attribute)
         a = e.args
         if e.keywords:
-            raise CompileError(f"Counter.{name} does not support keyword arguments", e.lineno)
+            raise CompileError(
+                f"Counter.{name} does not support keyword arguments", e.lineno
+            )
         if name == "most_common":
             if len(a) > 1:
-                raise CompileError("most_common takes 0 or 1 arguments", e.lineno)
+                raise CompileError(
+                    "most_common takes 0 or 1 arguments", e.lineno
+                )
             if a:
                 self.expect_int(self.ty(a[0], scope), a[0])
             return TList(TTuple((rt.key, INT)))
@@ -4848,30 +7351,48 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         else:
             lv = self.as_list_type(t)
             if lv is None:
-                raise CompileError(f"Counter.{name}({t}) is not supported (only an iterable, dict, or Counter)", e.lineno)
+                raise CompileError(
+                    f"Counter.{name}({t}) is not supported (only an iterable, dict, or Counter)",
+                    e.lineno,
+                )
             self.refine(f.value, TDict(lv.elem, INT, "counter"), scope)
         return NONE
 
-    def dict_method(self, e: ast.Call, scope: Scope, rt: TDict, name: str) -> Type:
+    def dict_method(
+        self, e: ast.Call, scope: Scope, rt: TDict, name: str
+    ) -> Type:
         f = e.func
         assert isinstance(f, ast.Attribute)
         a = e.args
         if e.keywords:
-            raise CompileError(f"dict.{name} does not support keyword arguments", e.lineno)
-        if rt.kind == "counter" and name in ("most_common", "elements", "update", "subtract", "total"):
+            raise CompileError(
+                f"dict.{name} does not support keyword arguments", e.lineno
+            )
+        if rt.kind == "counter" and name in (
+            "most_common",
+            "elements",
+            "update",
+            "subtract",
+            "total",
+        ):
             return self.counter_method(e, scope, rt, name)
         if name == "get":
             if len(a) == 1:
                 self.ty(a[0], scope)
                 return opt_of(rt.val)  # None for a missing key
             if len(a) != 2:
-                raise CompileError("dict.get takes a key and an optional default", e.lineno)
+                raise CompileError(
+                    "dict.get takes a key and an optional default", e.lineno
+                )
             self.ty(a[0], scope)
             dt = self.ty(a[1], scope)
             try:
                 return join(rt.val, dt, self.lossy_cb(e, "dict.get"))
             except JoinError:
-                raise CompileError(f"dict.get default type differs from the value type: {rt.val} and {dt}", e.lineno)
+                raise CompileError(
+                    f"dict.get default type differs from the value type: {rt.val} and {dt}",
+                    e.lineno,
+                )
         if name == "keys":
             self.args_exact(e, 0, name)
             return TList(rt.key)
@@ -4885,14 +7406,22 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if len(a) not in (1, 2):
                 raise CompileError("pop takes 1 or 2 arguments", e.lineno)
             ts = [self.ty(x, scope) for x in a]
-            if len(a) == 2:  # return the default for a missing key (Optional result if the default is None)
-                if self.is_kwargs_receiver(f.value, scope) and isinstance(a[0], ast.Constant) and isinstance(a[0].value, str):
+            if (
+                len(a) == 2
+            ):  # return the default for a missing key (Optional result if the default is None)
+                if (
+                    self.is_kwargs_receiver(f.value, scope)
+                    and isinstance(a[0], ast.Constant)
+                    and isinstance(a[0].value, str)
+                ):
                     default = ts[1]
                     self.kwargs_pops[id(e)] = default
                     if default != BOTTOM:
                         current = rt.val if rt.val != BOTTOM else default
                         try:
-                            newval = join(current, default, self.lossy_cb(e, "kwargs.pop"))
+                            newval = join(
+                                current, default, self.lossy_cb(e, "kwargs.pop")
+                            )
                         except JoinError:
                             newval = union_of(current, default)
                         if isinstance(f.value, ast.Name):
@@ -4921,7 +7450,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             self.args_exact(e, 1, name)
             t = self.ty(a[0], scope)
             if t != BOTTOM and not isinstance(t, TDict):
-                raise CompileError(f"update argument is not a dict: {t}", e.lineno)
+                raise CompileError(
+                    f"update argument is not a dict: {t}", e.lineno
+                )
             if t != BOTTOM:
                 self.refine(f.value, t, scope)
             return NONE
@@ -4938,16 +7469,24 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def is_kwargs_receiver(self, e: ast.expr, scope: Scope) -> bool:
         """Whether e is the **kwargs parameter of the current function."""
-        if not isinstance(e, ast.Name) or self.cur_func is None or self.cur_func.kwarg is None:
+        if (
+            not isinstance(e, ast.Name)
+            or self.cur_func is None
+            or self.cur_func.kwarg is None
+        ):
             return False
         return self.var_of(e, scope) is self.cur_func.kwarg
 
-    def set_method(self, e: ast.Call, scope: Scope, rt: TSet, name: str) -> Type:
+    def set_method(
+        self, e: ast.Call, scope: Scope, rt: TSet, name: str
+    ) -> Type:
         f = e.func
         assert isinstance(f, ast.Attribute)
         a = e.args
         if e.keywords:
-            raise CompileError(f"set.{name} does not support keyword arguments", e.lineno)
+            raise CompileError(
+                f"set.{name} does not support keyword arguments", e.lineno
+            )
         if name == "add":
             self.args_exact(e, 1, name)
             self.refine(f.value, TSet(self.ty(a[0], scope)), scope)
@@ -4965,32 +7504,59 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if name == "copy":
             self.args_exact(e, 0, name)
             return rt
-        if name in ("update", "difference_update", "intersection_update", "symmetric_difference_update"):
+        if name in (
+            "update",
+            "difference_update",
+            "intersection_update",
+            "symmetric_difference_update",
+        ):
             if not a or (name == "symmetric_difference_update" and len(a) != 1):
-                raise CompileError(f"{name} has the wrong number of arguments", e.lineno)
+                raise CompileError(
+                    f"{name} has the wrong number of arguments", e.lineno
+                )
             for x in a:
                 t = self.ty(x, scope)
                 lv = self.as_list_type(t) if t != BOTTOM else None
                 if t != BOTTOM and lv is None:
-                    raise CompileError(f"{name} argument is not iterable: {t}", e.lineno)
+                    raise CompileError(
+                        f"{name} argument is not iterable: {t}", e.lineno
+                    )
                 if lv is not None and name == "update":
                     self.refine(f.value, TSet(lv.elem), scope)
             return NONE
-        if name in ("union", "intersection", "difference", "symmetric_difference"):
+        if name in (
+            "union",
+            "intersection",
+            "difference",
+            "symmetric_difference",
+        ):
             if not a or (name == "symmetric_difference" and len(a) != 1):
-                raise CompileError(f"{name} has the wrong number of arguments", e.lineno)
+                raise CompileError(
+                    f"{name} has the wrong number of arguments", e.lineno
+                )
             for x in a:
                 t = self.ty(x, scope)
                 lv = self.as_list_type(t) if t != BOTTOM else None
                 if t != BOTTOM and lv is None:
-                    raise CompileError(f"{name} argument is not iterable: {t}", e.lineno)
-                if lv is not None and rt.elem != BOTTOM and lv.elem not in (BOTTOM, rt.elem):
-                    raise CompileError(f"{name} does not support operations with a set of a different element type: {rt} and {t}", e.lineno)
+                    raise CompileError(
+                        f"{name} argument is not iterable: {t}", e.lineno
+                    )
+                if (
+                    lv is not None
+                    and rt.elem != BOTTOM
+                    and lv.elem not in (BOTTOM, rt.elem)
+                ):
+                    raise CompileError(
+                        f"{name} does not support operations with a set of a different element type: {rt} and {t}",
+                        e.lineno,
+                    )
             return rt
         if name in ("issubset", "issuperset", "isdisjoint"):
             self.args_exact(e, 1, name)
             t = self.ty(a[0], scope)
             if t != BOTTOM and self.as_list_type(t) is None:
-                raise CompileError(f"{name} argument is not iterable: {t}", e.lineno)
+                raise CompileError(
+                    f"{name} argument is not iterable: {t}", e.lineno
+                )
             return BOOL
         raise CompileError(f"set method {name} is not supported", e.lineno)

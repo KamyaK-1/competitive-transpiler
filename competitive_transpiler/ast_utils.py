@@ -18,7 +18,6 @@ def is_const_expr(e: ast.expr) -> bool:
     return False
 
 
-
 def is_main_guard(stmt: ast.stmt) -> bool:
     """Recognize a main guard without an else branch."""
     if not isinstance(stmt, ast.If):
@@ -26,10 +25,11 @@ def is_main_guard(stmt: ast.stmt) -> bool:
     t = stmt.test
     return (
         isinstance(t, ast.Compare)
-        and isinstance(t.left, ast.Name) and t.left.id == "__name__"
-        and len(t.ops) == 1 and isinstance(t.ops[0], ast.Eq)
+        and isinstance(t.left, ast.Name)
+        and t.left.id == "__name__"
+        and len(t.ops) == 1
+        and isinstance(t.ops[0], ast.Eq)
         and isinstance(t.comparators[0], ast.Constant)
         and t.comparators[0].value == "__main__"
         and not stmt.orelse
     )
-

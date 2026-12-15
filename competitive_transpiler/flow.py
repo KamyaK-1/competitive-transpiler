@@ -50,32 +50,55 @@ def compatible(s: Type, d: Type, by_value: bool = True) -> bool:
     by_value: positions passed by value (a variable itself, tuple elements). A value can be converted to a union containing it as an arm.
     In element positions of list and similar, the contents are shared, so mismatched element types cannot be passed.
     """
-    if s == d or s == NONE or d == NONE:  # a None-only type is not yet decided (or is a hint for the destination), so do not check
+    if (
+        s == d or s == NONE or d == NONE
+    ):  # a None-only type is not yet decided (or is a hint for the destination), so do not check
         return True
-    if by_value and isinstance(d, TUnion) and (s in d.arms or (isinstance(s, TUnion) and all(a in d.arms for a in s.arms))):
+    if (
+        by_value
+        and isinstance(d, TUnion)
+        and (
+            s in d.arms
+            or (isinstance(s, TUnion) and all(a in d.arms for a in s.arms))
+        )
+    ):
         return True
     if isinstance(d, TOpt):
         return s == NONE or compatible(unopt(s), d.inner)
     if isinstance(s, TOpt):
-        return compatible(s.inner, d)  # unwrapping is checked by another mechanism
+        return compatible(
+            s.inner, d
+        )  # unwrapping is checked by another mechanism
     if s in (INT, BOOL, FLOAT) and d in (INT, BOOL, FLOAT):
         return True
     if s == NONE and isinstance(d, TClass):
         return True
     if isinstance(s, TClass) and isinstance(d, TClass):
-        return is_subclass(s.name, d.name)  # a derived-class value can be stored in a base-class variable
+        return is_subclass(
+            s.name, d.name
+        )  # a derived-class value can be stored in a base-class variable
     if isinstance(s, TTuple) and isinstance(d, TTuple):
         # The type of a tuple target (`(p, q), r = [1, 2], 3`) is a hint for unpacking, so different element kinds (list vs tuple) are ignored
         return len(s.elems) == len(d.elems) and all(
-            compatible(a, b, by_value) or (family(a) is not None and family(b) is not None and family(a) is not family(b))
-            for a, b in zip(s.elems, d.elems))
+            compatible(a, b, by_value)
+            or (
+                family(a) is not None
+                and family(b) is not None
+                and family(a) is not family(b)
+            )
+            for a, b in zip(s.elems, d.elems)
+        )
     if isinstance(s, (TTuple, TVTuple)) and isinstance(d, (TTuple, TVTuple)):
-        return by_value or type(s) is type(d)  # in element positions, tuple cannot be passed as tuple[T, ...] without rebuilding it
+        return (
+            by_value or type(s) is type(d)
+        )  # in element positions, tuple cannot be passed as tuple[T, ...] without rebuilding it
     for kind in (TList, TSet, TDeque, TIter):
         if isinstance(s, kind) and isinstance(d, kind):
             return compatible(s.elem, d.elem, False)
     if isinstance(s, TDict) and isinstance(d, TDict):
-        return compatible(s.key, d.key, False) and compatible(s.val, d.val, False)
+        return compatible(s.key, d.key, False) and compatible(
+            s.val, d.val, False
+        )
     return False
 
 
@@ -86,4 +109,6 @@ def mismatch(src: Type, dst: Type) -> bool:
     rather than the value's destination; kind differences there are not mismatches.
     """
     s, d = unopt(emitted(src)), unopt(emitted(dst))
-    return any(isinstance(s, k) and isinstance(d, k) for k in CONTAINERS) and not compatible(s, d)
+    return any(
+        isinstance(s, k) and isinstance(d, k) for k in CONTAINERS
+    ) and not compatible(s, d)

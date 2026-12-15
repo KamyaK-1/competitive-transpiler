@@ -8,6 +8,7 @@ build/lc/verbose/<日時>.log に、すべて保存する。失敗の原因を�
 
 competitive-verifier は、.cache/lc/venv の仮想環境のものを使う。
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -41,7 +42,9 @@ PROGRESS_STEP = 10  # 判定中の表示は、この数のケースごと
 
 
 def load_make_verify_json():
-    spec = importlib.util.spec_from_file_location("make_verify_json", HERE / "make_verify_json.py")
+    spec = importlib.util.spec_from_file_location(
+        "make_verify_json", HERE / "make_verify_json.py"
+    )
     if spec is None or spec.loader is None:
         raise ImportError("Cannot load make_verify_json.py")
     module = importlib.util.module_from_spec(spec)
@@ -94,14 +97,26 @@ def main(names: list[str]) -> int:
     verbose_dir.mkdir(parents=True, exist_ok=True)
     verbose = verbose_dir / f"{datetime.now():%Y%m%d-%H%M%S}.log"
     env_path = f"{VENV_BIN}:" + os.environ["PATH"]
-    cmd = [os.environ.get("LC_VERIFIER", "competitive-verifier"), "verify", "--verify-json", "verify_files.json", "-o", "result.json", "-v"]
+    cmd = [
+        os.environ.get("LC_VERIFIER", "competitive-verifier"),
+        "verify",
+        "--verify-json",
+        "verify_files.json",
+        "-o",
+        "result.json",
+        "-v",
+    ]
     started = time.time()
     say(f"検証を開始します（詳細なログ: {verbose.relative_to(ROOT)}）")
     try:
         proc = subprocess.Popen(
             cmd,
             cwd=WORK,
-            env={**os.environ, "PATH": env_path, "COMPETITIVE_VERIFY_CONFIG_PATH": str(make.VERIFIER_CONFIG)},
+            env={
+                **os.environ,
+                "PATH": env_path,
+                "COMPETITIVE_VERIFY_CONFIG_PATH": str(make.VERIFIER_CONFIG),
+            },
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -109,7 +124,9 @@ def main(names: list[str]) -> int:
             bufsize=1,
         )
     except OSError as e:
-        say(f"エラー: {cmd[0]} を起動できません（{e}）。README の「準備」で、competitive-verifier を入れてください")
+        say(
+            f"エラー: {cmd[0]} を起動できません（{e}）。README の「準備」で、competitive-verifier を入れてください"
+        )
         return 1
 
     total = 0
@@ -159,37 +176,80 @@ def main(names: list[str]) -> int:
                     say(f"[{index}/{total}] {current}: 判定中")
                 if cases % PROGRESS_STEP == 0:
                     shown = f"{cases}/{gen_total}" if gen_total else str(cases)
-                    say(f"[{index}/{total}] {current}: {shown} ケースを判定済み")
+                    say(
+                        f"[{index}/{total}] {current}: {shown} ケースを判定済み"
+                    )
             elif m := SLOWEST.search(ln):
                 slowest = f"最大 {float(m.group(1)):.1f} 秒（{m.group(2)}）"
             elif m := COMPILE_FAIL.search(ln):
-                results[m.group(1)] = "変換またはビルドのエラー" + (f": {source_error}" if source_error else "")
-                details[m.group(1)] = {"name": m.group(1), "status": "ERROR", "result": results[m.group(1)], "slowest": "", "seconds": time.time() - t_current}
-                say(f"[{index}/{total}] {current}: {results[current]}（{fmt_seconds(time.time() - t_current)}）")
+                results[m.group(1)] = "変換またはビルドのエラー" + (
+                    f": {source_error}" if source_error else ""
+                )
+                details[m.group(1)] = {
+                    "name": m.group(1),
+                    "status": "ERROR",
+                    "result": results[m.group(1)],
+                    "slowest": "",
+                    "seconds": time.time() - t_current,
+                }
+                say(
+                    f"[{index}/{total}] {current}: {results[current]}（{fmt_seconds(time.time() - t_current)}）"
+                )
             elif m := SUCCESS.search(ln):
                 results[current] = f"AC（{m.group(1)} ケース）"
-                details[current] = {"name": current, "status": "AC", "result": results[current], "slowest": slowest, "seconds": time.time() - t_current}
-                say(f"[{index}/{total}] {current}: {results[current]}、{slowest}（{fmt_seconds(time.time() - t_current)}）")
+                details[current] = {
+                    "name": current,
+                    "status": "AC",
+                    "result": results[current],
+                    "slowest": slowest,
+                    "seconds": time.time() - t_current,
+                }
+                say(
+                    f"[{index}/{total}] {current}: {results[current]}、{slowest}（{fmt_seconds(time.time() - t_current)}）"
+                )
             elif m := FAILURE.search(ln):
                 results[current] = m.group(1)
-                details[current] = {"name": current, "status": "NG", "result": results[current], "slowest": slowest, "seconds": time.time() - t_current}
-                say(f"[{index}/{total}] {current}: 失敗: {results[current]}、{slowest}（{fmt_seconds(time.time() - t_current)}）")
+                details[current] = {
+                    "name": current,
+                    "status": "NG",
+                    "result": results[current],
+                    "slowest": slowest,
+                    "seconds": time.time() - t_current,
+                }
+                say(
+                    f"[{index}/{total}] {current}: 失敗: {results[current]}、{slowest}（{fmt_seconds(time.time() - t_current)}）"
+                )
     code = proc.wait()
     outcomes = classify_result(WORK / "result.json")
     if outcomes is not None:
         for name, detail in details.items():
             detail["status"] = outcomes.get(name, detail["status"])
-    summary_path = Path(os.environ.get("LC_SUMMARY", str(WORK / "summary.json")))
+    summary_path = Path(
+        os.environ.get("LC_SUMMARY", str(WORK / "summary.json"))
+    )
     summary_path.parent.mkdir(parents=True, exist_ok=True)
-    summary_path.write_text(json.dumps(list(details.values()), ensure_ascii=False, indent=1), encoding="utf-8")
-    environment_name = (summary_path.name.replace("summary", "environment", 1)
-                        if "summary" in summary_path.name else f"environment-{summary_path.name}")
+    summary_path.write_text(
+        json.dumps(list(details.values()), ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
+    environment_name = (
+        summary_path.name.replace("summary", "environment", 1)
+        if "summary" in summary_path.name
+        else f"environment-{summary_path.name}"
+    )
     environment_path = summary_path.with_name(environment_name)
-    environment_path.write_text(json.dumps(collect_environment(), ensure_ascii=False, indent=1), encoding="utf-8")
+    environment_path.write_text(
+        json.dumps(collect_environment(), ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
 
     if total == 0 or len(results) < total or (code != 0 and not results):
-        say(f"エラー: 検証が完了していません（{total} 問中 {len(results)} 問、終了コード {code}）。詳細なログの最後の 40 行:")
-        tail = verbose.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]
+        say(
+            f"エラー: 検証が完了していません（{total} 問中 {len(results)} 問、終了コード {code}）。詳細なログの最後の 40 行:"
+        )
+        tail = verbose.read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines()[-40:]
         for ln in tail:
             print("    " + ANSI.sub("", ln), flush=True)
         return 1
@@ -197,13 +257,17 @@ def main(names: list[str]) -> int:
     ok = [n for n, d in details.items() if d["status"] == "AC"]
     tle = [n for n, d in details.items() if d["status"] == "TLE"]
     ng = [n for n, d in details.items() if d["status"] not in ("AC", "TLE")]
-    say(f"終了: {total} 問中 AC {len(ok)}、時間切れ {len(tle)}、失敗 {len(ng)}（所要 {fmt_seconds(time.time() - started)}、終了コード {code}）")
+    say(
+        f"終了: {total} 問中 AC {len(ok)}、時間切れ {len(tle)}、失敗 {len(ng)}（所要 {fmt_seconds(time.time() - started)}、終了コード {code}）"
+    )
     for n in tle:
         say(f"  時間切れ: {n}: {results[n]}")
     for n in ng:
         say(f"  失敗: {n}: {results[n]}")
     if outcomes is None:
-        say(f"エラー: {WORK / 'result.json'} を読めないため、検証の結果を確認できません")
+        say(
+            f"エラー: {WORK / 'result.json'} を読めないため、検証の結果を確認できません"
+        )
         return 1
     if ng:
         return 1

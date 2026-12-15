@@ -26,8 +26,12 @@ from .scopes import module_binding_counts
 def definition_name(s: ast.stmt) -> str | None:
     if isinstance(s, ast.FunctionDef) and not s.decorator_list:
         return s.name
-    if (isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name)
-            and isinstance(s.value, ast.Lambda)):
+    if (
+        isinstance(s, ast.Assign)
+        and len(s.targets) == 1
+        and isinstance(s.targets[0], ast.Name)
+        and isinstance(s.value, ast.Lambda)
+    ):
         return s.targets[0].id
     return None
 
@@ -36,7 +40,9 @@ def may_read(stmts: list[ast.AST], name: str) -> bool:
     """Whether the function named name may be read while stmts execute (a `Call` that can call a function or a read of name)."""
     for st in stmts:
         for n in ast.walk(st):
-            if isinstance(n, ast.Call) or (isinstance(n, ast.Name) and n.id == name):
+            if isinstance(n, ast.Call) or (
+                isinstance(n, ast.Name) and n.id == name
+            ):
                 return True
     return False
 
@@ -57,12 +63,22 @@ def rewrite_redefined_functions(tree: ast.Module, gen: NameGen) -> ast.Module:
         if name is not None:
             positions.setdefault(name, []).append(i)
     counts = module_binding_counts(tree)
-    targets = {n: p for n, p in positions.items() if len(p) >= 2 and counts[n] == len(p)}
+    targets = {
+        n: p
+        for n, p in positions.items()
+        if len(p) >= 2 and counts[n] == len(p)
+    }
     if not targets:
         return tree
-    loaded = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Store)}
+    loaded = {
+        n.id
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Store)
+    }
     remove: set[int] = set()
-    rename: dict[int, tuple[str, int]] = {}  # statement position -> (name, definition index)
+    rename: dict[
+        int, tuple[str, int]
+    ] = {}  # statement position -> (name, definition index)
     for name, pos in targets.items():
         if name not in loaded:  # never read anywhere: no definition is called
             remove.update(pos)
@@ -71,7 +87,9 @@ def rewrite_redefined_functions(tree: ast.Module, gen: NameGen) -> ast.Module:
         for k, i in enumerate(pos):
             if k + 1 < len(pos):
                 nxt = pos[k + 1]
-                between = list(tree.body[i + 1:nxt]) + evaluated_at_definition(tree.body[nxt])
+                between = list(
+                    tree.body[i + 1 : nxt]
+                ) + evaluated_at_definition(tree.body[nxt])
                 if not may_read(between, name):
                     remove.add(i)  # overwritten without ever being read
                     continue
@@ -94,10 +112,20 @@ def rewrite_redefined_functions(tree: ast.Module, gen: NameGen) -> ast.Module:
         else:
             assert isinstance(s, ast.Assign) and isinstance(s.value, ast.Lambda)
             lam = s.value
-            fd = ast.FunctionDef(name=fresh, args=lam.args, body=[ast.copy_location(ast.Return(value=lam.body), s)],
-                                 decorator_list=[], returns=None, type_comment=None, type_params=[])
+            fd = ast.FunctionDef(
+                name=fresh,
+                args=lam.args,
+                body=[ast.copy_location(ast.Return(value=lam.body), s)],
+                decorator_list=[],
+                returns=None,
+                type_comment=None,
+                type_params=[],
+            )
             ast.copy_location(fd, s)
-        assign = ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())], value=ast.Name(id=fresh, ctx=ast.Load()))
+        assign = ast.Assign(
+            targets=[ast.Name(id=name, ctx=ast.Store())],
+            value=ast.Name(id=fresh, ctx=ast.Load()),
+        )
         ast.copy_location(assign, s)
         out.extend([fd, assign])
     tree.body = out

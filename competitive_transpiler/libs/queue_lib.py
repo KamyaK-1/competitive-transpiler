@@ -13,6 +13,15 @@ from .registry import INT_KIND, LIBS, P
 
 LIBS.module("queue", runtime=("queue",))
 
-for cls, kind in (("Queue", "fifo"), ("LifoQueue", "lifo"), ("PriorityQueue", "priority")):
-    LIBS.func(f"queue.{cls}", [P("maxsize", INT_KIND, "")], TQueue(BOTTOM, kind), "{result_ctype}({maxsize})")
+for cls, kind in (
+    ("Queue", "fifo"),
+    ("LifoQueue", "lifo"),
+    ("PriorityQueue", "priority"),
+):
+    LIBS.func(
+        f"queue.{cls}",
+        [P("maxsize", INT_KIND, "")],
+        TQueue(BOTTOM, kind),
+        "{result_ctype}({maxsize})",
+    )
 LIBS.func("queue.SimpleQueue", [], TQueue(BOTTOM, "fifo"), "{result_ctype}()")

@@ -8,6 +8,7 @@ holds the artifacts of all jobs). Prints Markdown to stdout; intended for
 GITHUB_STEP_SUMMARY. --timings also writes a problem name to seconds map that
 plan_matrix.py uses to balance the verification jobs.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,10 +31,18 @@ def environments(root: Path) -> list[tuple[int, dict]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Library Checker の結果をまとめる")
-    parser.add_argument("root", type=Path, help="summary*.json のあるディレクトリ")
-    parser.add_argument("output", nargs="?", help="まとめた結果を書き出す JSON のパス")
-    parser.add_argument("--timings", type=Path, help="問題ごとの秒数を書き出す JSON のパス")
+    parser = argparse.ArgumentParser(
+        description="Library Checker の結果をまとめる"
+    )
+    parser.add_argument(
+        "root", type=Path, help="summary*.json のあるディレクトリ"
+    )
+    parser.add_argument(
+        "output", nargs="?", help="まとめた結果を書き出す JSON のパス"
+    )
+    parser.add_argument(
+        "--timings", type=Path, help="問題ごとの秒数を書き出す JSON のパス"
+    )
     args = parser.parse_args()
 
     root = args.root
@@ -42,31 +51,54 @@ def main() -> int:
         rows.extend(json.loads(path.read_text(encoding="utf-8")))
     rows.sort(key=lambda r: r["name"])
     if args.output:
-        Path(args.output).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+        Path(args.output).write_text(
+            json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
 
     if not rows:
         print("## Library Checker の検証結果")
         print()
-        print("**結果が 0 件です。** `verify` ジョブが、検証の前に失敗した可能性があります。`verify` ジョブのログと、成果物 `verbose-*` を確認してください。")
+        print(
+            "**結果が 0 件です。** `verify` ジョブが、検証の前に失敗した可能性があります。`verify` ジョブのログと、成果物 `verbose-*` を確認してください。"
+        )
         return 1
     if args.timings:
-        solutions = len(list((Path(__file__).resolve().parent / "solutions").glob("*.py")))
+        solutions = len(
+            list((Path(__file__).resolve().parent / "solutions").glob("*.py"))
+        )
         verified = {r["name"] for r in rows}
         if len(verified) != solutions:
             # A partial run would overwrite the complete table used for balancing.
-            print(f"タイミングは全件の結果があるときだけ書き出します（{len(verified)}/{solutions} 問）", file=sys.stderr)
+            print(
+                f"タイミングは全件の結果があるときだけ書き出します（{len(verified)}/{solutions} 問）",
+                file=sys.stderr,
+            )
         else:
             # Keep the largest measurement when the same problem ran more than once.
             timings: dict[str, float] = {}
             for r in rows:
                 seconds = r.get("seconds")
-                if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and seconds > 0:
-                    timings[r["name"]] = max(timings.get(r["name"], 0.0), float(seconds))
+                if (
+                    isinstance(seconds, (int, float))
+                    and not isinstance(seconds, bool)
+                    and seconds > 0
+                ):
+                    timings[r["name"]] = max(
+                        timings.get(r["name"], 0.0), float(seconds)
+                    )
             args.timings.parent.mkdir(parents=True, exist_ok=True)
             args.timings.write_text(
-                json.dumps({name: round(seconds, 1) for name, seconds in sorted(timings.items())},
-                           ensure_ascii=False, indent=1) + "\n",
-                encoding="utf-8")
+                json.dumps(
+                    {
+                        name: round(seconds, 1)
+                        for name, seconds in sorted(timings.items())
+                    },
+                    ensure_ascii=False,
+                    indent=1,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
     ok = [r for r in rows if r["status"] == "AC"]
     tle = [r for r in rows if r["status"] == "TLE"]
     ng = [r for r in rows if r["status"] not in ("AC", "TLE")]
@@ -78,7 +110,9 @@ def main() -> int:
     print(f"- 失敗: {len(ng)}")
     if tle:
         print(f"- 時間切れ: {len(tle)}")
-    print(f"- 実行時間の合計（ジョブの並列を含まない）: {total_seconds / 3600:.2f} 時間")
+    print(
+        f"- 実行時間の合計（ジョブの並列を含まない）: {total_seconds / 3600:.2f} 時間"
+    )
     print()
     envs = environments(root)
     if envs:
@@ -95,9 +129,22 @@ def main() -> int:
                 runner += f" ({info['image_version']})"
             cpu = env.get("cpu") or {}
             hardware = env.get("hardware") or {}
-            vm = ", ".join(filter(None, (hardware.get("sys_vendor"), hardware.get("product_name")))) or "—"
-            print(f"| {count} | {runner} | {vm} | {cpu.get('model') or '—'} | {cpu.get('logical_cpus') or '—'} "
-                  f"| {env.get('os') or '—'} | {env.get('gcc') or '—'} |")
+            vm = (
+                ", ".join(
+                    filter(
+                        None,
+                        (
+                            hardware.get("sys_vendor"),
+                            hardware.get("product_name"),
+                        ),
+                    )
+                )
+                or "—"
+            )
+            print(
+                f"| {count} | {runner} | {vm} | {cpu.get('model') or '—'} | {cpu.get('logical_cpus') or '—'} "
+                f"| {env.get('os') or '—'} | {env.get('gcc') or '—'} |"
+            )
         print()
     if ng:
         print("### 失敗した問題")
@@ -120,7 +167,9 @@ def main() -> int:
     print("| 問題 | 結果 | 最大ケース | 時間（秒） |")
     print("|---|---|---|---|")
     for r in rows:
-        print(f"| `{r['name']}` | {r['result']} | {r.get('slowest', '')} | {r.get('seconds', 0):.0f} |")
+        print(
+            f"| `{r['name']}` | {r['result']} | {r.get('slowest', '')} | {r.get('seconds', 0):.0f} |"
+        )
     print()
     print("</details>")
     return 0

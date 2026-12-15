@@ -66,11 +66,19 @@ class WebAnalysis:
         self.params = list(params)
         self.parent: list[int] = []  # union-find (elements are assignment IDs)
         self.def_name: list[str] = []
-        self.param_def: dict[int, str] = {}  # assignment ID -> parameter name (assignment at function entry)
-        self.undef: dict[str, int] = {}  # variable name -> assignment ID representing "not assigned"
-        self.use_defs: dict[int, tuple[ast.Name, set[int]]] = {}  # read -> set of reaching assignments
+        self.param_def: dict[
+            int, str
+        ] = {}  # assignment ID -> parameter name (assignment at function entry)
+        self.undef: dict[
+            str, int
+        ] = {}  # variable name -> assignment ID representing "not assigned"
+        self.use_defs: dict[
+            int, tuple[ast.Name, set[int]]
+        ] = {}  # read -> set of reaching assignments
         self.store_def: dict[int, int] = {}  # written Name -> assignment ID
-        self.aug_targets: list[int] = []  # x in x += ... (read and written x must be the same web)
+        self.aug_targets: list[
+            int
+        ] = []  # x in x += ... (read and written x must be the same web)
         self.loops: list[_Loop] = []
 
     # ------------------------------------------------------------ union-find
@@ -89,7 +97,9 @@ class WebAnalysis:
     def union(self, a: int, b: int) -> None:
         ra, rb = self.find(a), self.find(b)
         if ra != rb:
-            self.parent[max(ra, rb)] = min(ra, rb)  # the representative is the earliest assignment
+            self.parent[max(ra, rb)] = min(
+                ra, rb
+            )  # the representative is the earliest assignment
 
     # ------------------------------------------------------------ execution
     def run(self, body: list[ast.stmt]) -> "WebAnalysis":
@@ -116,7 +126,11 @@ class WebAnalysis:
 
     def result(self) -> tuple[dict[int, int], dict[int, int]]:
         """(id of a read Name -> web, id of a written Name -> web). A web is the representative assignment ID."""
-        load_web = {nid: self.find(min(ids)) for nid, (_, ids) in self.use_defs.items() if ids}
+        load_web = {
+            nid: self.find(min(ids))
+            for nid, (_, ids) in self.use_defs.items()
+            if ids
+        }
         store_web = {nid: self.find(d) for nid, d in self.store_def.items()}
         return load_web, store_web
 
@@ -136,13 +150,21 @@ class WebAnalysis:
         if e is None:
             return
         if isinstance(e, ast.Name):
-            if isinstance(e.ctx, ast.Load) and e.id in self.splittable and e.id not in shadow:
+            if (
+                isinstance(e.ctx, ast.Load)
+                and e.id in self.splittable
+                and e.id not in shadow
+            ):
                 self.record_use(e, state)
             return
         if isinstance(e, ast.Lambda):
-            self.loads(e.body, state, shadow | frozenset(a.arg for a in e.args.args))
+            self.loads(
+                e.body, state, shadow | frozenset(a.arg for a in e.args.args)
+            )
             return
-        if isinstance(e, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+        if isinstance(
+            e, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
+        ):
             targets: set[str] = set()
             for g in e.generators:
                 targets |= _names_of(g.target)
@@ -194,7 +216,9 @@ class WebAnalysis:
         m = getattr(self, "w_" + type(s).__name__, None)
         if m is not None:
             return m(s, state)
-        for child in ast.iter_child_nodes(s):  # unsupported statement; record reads only
+        for child in ast.iter_child_nodes(
+            s
+        ):  # unsupported statement; record reads only
             if isinstance(child, ast.expr):
                 self.loads(child, state)
         return state
@@ -274,7 +298,9 @@ class WebAnalysis:
             for c in ctx.continues:
                 back = merge(back, c)
             new_head = merge(entry, back)
-            assert new_head is not None  # The entry state always reaches the loop head.
+            assert (
+                new_head is not None
+            )  # The entry state always reaches the loop head.
             if new_head == head:
                 break
             head = new_head
@@ -292,7 +318,9 @@ class WebAnalysis:
         head, ctx = self._loop(state, one)
         always = isinstance(s.test, ast.Constant) and bool(s.test.value)
         exit_state = None if always else dict(head)
-        if s.orelse and exit_state is not None:  # else runs only when the loop finished without break
+        if (
+            s.orelse and exit_state is not None
+        ):  # else runs only when the loop finished without break
             exit_state = self.stmts(s.orelse, exit_state)
         for b in ctx.breaks:
             exit_state = merge(exit_state, b)
@@ -310,7 +338,11 @@ class WebAnalysis:
             body_out = self.stmts(s.orelse, body_out)
         exits = [] if body_out is None else [body_out]
         for handler in s.handlers:
-            start = merge(dict(state), body_out) if body_out is not None else dict(state)
+            start = (
+                merge(dict(state), body_out)
+                if body_out is not None
+                else dict(state)
+            )
             h_out = self.stmts(handler.body, start)
             if h_out is not None:
                 exits.append(h_out)
@@ -318,7 +350,9 @@ class WebAnalysis:
         for e in exits:
             out = merge(out, e)
         if s.finalbody:
-            out = self.stmts(s.finalbody, out if out is not None else dict(state))
+            out = self.stmts(
+                s.finalbody, out if out is not None else dict(state)
+            )
         return out
 
     def w_For(self, s: ast.For, state: dict):

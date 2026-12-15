@@ -52,7 +52,9 @@ class Kind:
 
     name: str
     accepts: Callable[[Type], bool]
-    emit: Callable[[Any, ast.expr, str, Type], str]  # (CodeGen, expression, C++ code, expression type) -> C++ code
+    emit: Callable[
+        [Any, ast.expr, str, Type], str
+    ]  # (CodeGen, expression, C++ code, expression type) -> C++ code
     # Argument that accepts a typeless standard-library name (sys.stdout, etc.) as-is; neither typed nor emitted; the name itself is the C++ expression
     natives: tuple[str, ...] = ()
 
@@ -70,7 +72,9 @@ def _int_emit(gen: Any, e: ast.expr, code: str, t: Type) -> str:
 
 INT_KIND = Kind("int", lambda t: is_intlike(t), _int_emit)
 # Argument of functions accepting arbitrary-precision integers (the runtime has an Int overload)
-INT_FULL_KIND = Kind("int", lambda t: is_intlike(t), lambda gen, e, code, t: gen.as_int(code, t))
+INT_FULL_KIND = Kind(
+    "int", lambda t: is_intlike(t), lambda gen, e, code, t: gen.as_int(code, t)
+)
 STR_KIND = Kind("str", lambda t: t == STR, _plain)
 BYTES_KIND = Kind("bytes", lambda t: t == BYTES, _plain)
 
@@ -83,7 +87,9 @@ def _opt_int_emit(gen: Any, e: ast.expr, code: str, t: Type) -> str:
     return gen.opt_bound(f"std::optional<rt::Int>({gen.as_int(code, t)})")
 
 
-OPT_INT_KIND = Kind("int or None", lambda t: t == NONE or is_intlike(unopt(t)), _opt_int_emit)
+OPT_INT_KIND = Kind(
+    "int or None", lambda t: t == NONE or is_intlike(unopt(t)), _opt_int_emit
+)
 
 
 @dataclass(frozen=True)
@@ -103,11 +109,19 @@ class FuncSpec:
     params: tuple[P, ...]
     returns: Type | Callable[[dict[str, Type]], Type]
     cpp: str
-    check: Callable[[Any, dict[str, ast.expr], dict[str, Type], ast.Call, Any], Type | None] | None = None  # returning a Type sets the result type
+    check: (
+        Callable[
+            [Any, dict[str, ast.expr], dict[str, Type], ast.Call, Any],
+            Type | None,
+        ]
+        | None
+    ) = None  # returning a Type sets the result type
     receiver: Type | None = None  # receiver type of a method
     lib: str = ""  # declaring library name (records used libraries)
     rest: "P | None" = None  # variadic positional argument (`*args`); in cpp use {*}, all joined by commas
-    build: Callable[[dict[str, str]], str] | None = None  # builds the expression from argument C++ code (by name) when the cpp format is insufficient
+    build: Callable[[dict[str, str]], str] | None = (
+        None  # builds the expression from argument C++ code (by name) when the cpp format is insufficient
+    )
 
     callable_type: TFunc | None = None
 
@@ -140,25 +154,43 @@ class Registry:
     def __init__(self) -> None:
         self.types: set[Type] = set()
         self.modules: list[str] = []  # module names added to SUPPORTED_MODULES
-        self.module_paths: set[str] = set()  # names whose attribute chains resolve as paths (e.g. "datetime.date")
+        self.module_paths: set[str] = (
+            set()
+        )  # names whose attribute chains resolve as paths (e.g. "datetime.date")
         self.funcs: dict[str, FuncSpec] = {}
         self.methods: dict[tuple[Type, str], FuncSpec] = {}
         self.attrs: dict[tuple[Type, str], AttrSpec] = {}
         self.binops: list[tuple[str, OpSpec]] = []
         self.unaries: dict[tuple[str, Type], OpSpec] = {}
         self.formattable_types: set[Type] = set()
-        self.iterables: dict[Type, Type] = {}  # iterable library type -> element type when iterated (rt::AsList makes a list in C++)
-        self.runtime: dict[str, tuple[str, ...]] = {}  # library -> runtime files emitted when that library is used
+        self.iterables: dict[
+            Type, Type
+        ] = {}  # iterable library type -> element type when iterated (rt::AsList makes a list in C++)
+        self.runtime: dict[
+            str, tuple[str, ...]
+        ] = {}  # library -> runtime files emitted when that library is used
         self.current = ""  # library currently being registered
-        self.consts: dict[str, tuple[Type, str]] = {}  # constants: path -> (type, C++ expression)
-        self.unary_names: set[str] = set()  # operation/function names registered as unary
+        self.consts: dict[
+            str, tuple[Type, str]
+        ] = {}  # constants: path -> (type, C++ expression)
+        self.unary_names: set[str] = (
+            set()
+        )  # operation/function names registered as unary
         self.union_types: set[Type] = set()
-        self.numeric_types: set[Type] = set()  # types treated as numbers in sum/join (alongside int and float)
-        self.value_func_lib: dict[str, str] = {}  # functions usable as values -> declaring library
-        self.value_funcs: dict[str, tuple[Type, str]] = {}  # one-argument functions usable as values (e.g. map(Fraction, xs)): path -> (return type, C++ expression)
+        self.numeric_types: set[Type] = (
+            set()
+        )  # types treated as numbers in sum/join (alongside int and float)
+        self.value_func_lib: dict[
+            str, str
+        ] = {}  # functions usable as values -> declaring library
+        self.value_funcs: dict[
+            str, tuple[Type, str]
+        ] = {}  # one-argument functions usable as values (e.g. map(Fraction, xs)): path -> (return type, C++ expression)
 
     # ------------------------------------------------------------ registration
-    def module(self, name: str, *paths: str, runtime: tuple[str, ...] = ()) -> None:
+    def module(
+        self, name: str, *paths: str, runtime: tuple[str, ...] = ()
+    ) -> None:
         """Begin a library declaration.
 
         runtime lists runtime files emitted when used (names from runtime/ORDER).
@@ -171,40 +203,90 @@ class Registry:
         self.module_paths.add(name)
         self.module_paths.update(paths)
 
-    def opaque_type(self, name: str, cpp: str, *, unionable: bool = False) -> TOpaque:
+    def opaque_type(
+        self, name: str, cpp: str, *, unionable: bool = False
+    ) -> TOpaque:
         t = TOpaque(name, cpp)
         self.register_type(t, unionable=unionable)
         return t
 
     def slice_type(self) -> TOpaque | None:
         """The built-in slice object type (libs/slice_lib.py)."""
-        return next((t for t in self.types if isinstance(t, TOpaque) and t.name == "slice"), None)
+        return next(
+            (
+                t
+                for t in self.types
+                if isinstance(t, TOpaque) and t.name == "slice"
+            ),
+            None,
+        )
 
-    def func(self, path: str, params: list[P], returns: Type | Callable[[dict[str, Type]], Type], cpp: str,
-             check: Callable | None = None, build: Callable[[dict[str, str]], str] | None = None,
-             rest: P | None = None, callable_params: tuple[Type, ...] | None = None) -> None:
+    def func(
+        self,
+        path: str,
+        params: list[P],
+        returns: Type | Callable[[dict[str, Type]], Type],
+        cpp: str,
+        check: Callable | None = None,
+        build: Callable[[dict[str, str]], str] | None = None,
+        rest: P | None = None,
+        callable_params: tuple[Type, ...] | None = None,
+    ) -> None:
         callable_type = None
         if callable_params is not None:
             assert isinstance(returns, Type)
             callable_type = TFunc(frozenset(), callable_params, returns)
-        self.funcs[path] = FuncSpec(path, tuple(params), returns, cpp, check, None, self.current, rest, build, callable_type)
+        self.funcs[path] = FuncSpec(
+            path,
+            tuple(params),
+            returns,
+            cpp,
+            check,
+            None,
+            self.current,
+            rest,
+            build,
+            callable_type,
+        )
 
-    def method(self, recv: Type, name: str, params: list[P], returns: Type | Callable[[dict[str, Type]], Type],
-               cpp: str, check: Callable | None = None, build: Callable[[dict[str, str]], str] | None = None,
-               rest: P | None = None) -> None:
-        self.methods[(recv, name)] = FuncSpec(name, tuple(params), returns, cpp, check, recv, self.current, rest, build)
+    def method(
+        self,
+        recv: Type,
+        name: str,
+        params: list[P],
+        returns: Type | Callable[[dict[str, Type]], Type],
+        cpp: str,
+        check: Callable | None = None,
+        build: Callable[[dict[str, str]], str] | None = None,
+        rest: P | None = None,
+    ) -> None:
+        self.methods[(recv, name)] = FuncSpec(
+            name,
+            tuple(params),
+            returns,
+            cpp,
+            check,
+            recv,
+            self.current,
+            rest,
+            build,
+        )
 
     def attr(self, recv: Type, name: str, returns: Type, cpp: str) -> None:
         self.attrs[(recv, name)] = AttrSpec(returns, cpp)
 
-    def binop(self, left: Any, op: str, right: Any, returns: Type, cpp: str) -> None:
+    def binop(
+        self, left: Any, op: str, right: Any, returns: Type, cpp: str
+    ) -> None:
         self.binops.append((op, OpSpec(left, right, returns, cpp)))
 
     def unary(self, op: str, t: Type, returns: Type, cpp: str) -> None:
         self.unaries[(op, t)] = OpSpec(t, None, returns, cpp)
         self.unary_names.add(op)
 
-    def register_type(self, t: Type, numeric: bool = False, *, unionable: bool = False) -> None:
+    def register_type(
+        self, t: Type, numeric: bool = False, *, unionable: bool = False
+    ) -> None:
         """Register a type that has a constant in types.py (used by join rules, etc.) as a library type."""
         self.types.add(t)
         if unionable:
@@ -238,7 +320,9 @@ class Registry:
         """An AST treating `obj[key]` as `obj.__getitem__(key)` so typing and emission share the method path."""
         cached = getattr(e, "_getitem_call", None)
         if cached is None:
-            attr = ast.Attribute(value=e.value, attr="__getitem__", ctx=ast.Load())
+            attr = ast.Attribute(
+                value=e.value, attr="__getitem__", ctx=ast.Load()
+            )
             cached = ast.Call(func=attr, args=[e.slice], keywords=[])
             ast.copy_location(attr, e)
             ast.copy_location(cached, e)
@@ -260,48 +344,82 @@ class Registry:
 
     def find_binop(self, op: str, lt: Type, rt: Type) -> OpSpec | None:
         for o, spec in self.binops:
-            if o == op and self._match(spec.left, lt) and self._match(spec.right, rt):
+            if (
+                o == op
+                and self._match(spec.left, lt)
+                and self._match(spec.right, rt)
+            ):
                 return spec
         return None
 
     # ------------------------------------------------------------ typing (from Infer)
     def bind(self, spec: FuncSpec, e: ast.Call) -> dict[str, ast.expr]:
         """Group positional and keyword arguments by name (checking counts, duplicates, and required arguments)."""
-        what = spec.path if spec.receiver is None else f"{spec.receiver}.{spec.path}"
-        if any(isinstance(a, ast.Starred) for a in e.args) or any(k.arg is None for k in e.keywords):
-            raise CompileError(f"{what} does not support starred arguments", e.lineno)
+        what = (
+            spec.path
+            if spec.receiver is None
+            else f"{spec.receiver}.{spec.path}"
+        )
+        if any(isinstance(a, ast.Starred) for a in e.args) or any(
+            k.arg is None for k in e.keywords
+        ):
+            raise CompileError(
+                f"{what} does not support starred arguments", e.lineno
+            )
         names = [p.name for p in spec.params]
         positional = [p.name for p in spec.params if not p.kwonly]
         if len(e.args) > len(positional) and spec.rest is None:
-            raise CompileError(f"{what} takes at most {len(positional)} positional arguments", e.lineno)
+            raise CompileError(
+                f"{what} takes at most {len(positional)} positional arguments",
+                e.lineno,
+            )
         args: dict[str, ast.expr] = dict(zip(positional, e.args))
-        for i, a in enumerate(e.args[len(positional):]):
+        for i, a in enumerate(e.args[len(positional) :]):
             args[f"*{i}"] = a  # variadic positional argument
         for k in e.keywords:
             if k.arg not in names or k.arg in args:
-                raise CompileError(f"keyword {k.arg} for {what} is unsupported or duplicated", e.lineno)
+                raise CompileError(
+                    f"keyword {k.arg} for {what} is unsupported or duplicated",
+                    e.lineno,
+                )
             args[k.arg] = k.value  # type: ignore[index]
         for p in spec.params:
             if p.default is REQUIRED and p.name not in args:
-                raise CompileError(f"{what} requires argument {p.name}", e.lineno)
+                raise CompileError(
+                    f"{what} requires argument {p.name}", e.lineno
+                )
         return args
 
-    def type_call(self, infer: "Infer", spec: FuncSpec, e: ast.Call, scope: "Scope") -> Type:
-        what = spec.path if spec.receiver is None else f"{spec.receiver}.{spec.path}"
+    def type_call(
+        self, infer: "Infer", spec: FuncSpec, e: ast.Call, scope: "Scope"
+    ) -> Type:
+        what = (
+            spec.path
+            if spec.receiver is None
+            else f"{spec.receiver}.{spec.path}"
+        )
         args = self.bind(spec, e)
         infer.used_libs.add(spec.lib)
         types: dict[str, Type] = {}
         kinds = _kinds(spec, args)
         for name, a in args.items():
-            if kinds[name].natives and infer.native_path(a, scope) in kinds[name].natives:
+            if (
+                kinds[name].natives
+                and infer.native_path(a, scope) in kinds[name].natives
+            ):
                 continue  # e.g. sys.stdout (no type)
             t = infer.tyv(a, scope)
             types[name] = t
             if t != BOTTOM and not kinds[name].accepts(t):
-                raise CompileError(f"argument {name} of {what} must be {kinds[name].name} ({t} was passed)", e.lineno)
+                raise CompileError(
+                    f"argument {name} of {what} must be {kinds[name].name} ({t} was passed)",
+                    e.lineno,
+                )
         if spec.check is not None:
             override = spec.check(infer, args, types, e, scope)
-            if override is not None:  # check decides the result type (e.g. from a pattern string)
+            if (
+                override is not None
+            ):  # check decides the result type (e.g. from a pattern string)
                 return override
         return spec.returns(types) if callable(spec.returns) else spec.returns
 
@@ -310,9 +428,17 @@ class Registry:
         return spec.returns if spec is not None else None
 
     # ------------------------------------------------------------ C++ generation (from CodeGen)
-    def emit_call(self, gen: "CodeGen", spec: FuncSpec, e: ast.Call, receiver: ast.expr | None = None,
-                  expected: Type | None = None) -> str:
-        args = self.bind(spec, e)  # same binding as typing (source order: positional, variadic `*0`..., keywords)
+    def emit_call(
+        self,
+        gen: "CodeGen",
+        spec: FuncSpec,
+        e: ast.Call,
+        receiver: ast.expr | None = None,
+        expected: Type | None = None,
+    ) -> str:
+        args = self.bind(
+            spec, e
+        )  # same binding as typing (source order: positional, variadic `*0`..., keywords)
         given = list(args)
         exprs = list(args.values())
         kinds = _kinds(spec, args)
@@ -330,7 +456,9 @@ class Registry:
             return kinds[n].emit(gen, x, gen.cg(x), gen.type_of(x))
 
         codes = [arg_code(x, n) for x, n in zip(exprs, given)]
-        defaults = {p.name: p.default for p in spec.params if p.default is not REQUIRED}
+        defaults = {
+            p.name: p.default for p in spec.params if p.default is not REQUIRED
+        }
 
         def build(c: list[str]) -> str:
             values: dict[str, str] = dict(defaults)  # type: ignore[arg-type]
@@ -340,42 +468,87 @@ class Registry:
             params = {p.name: p for p in spec.params}
             for i, (name, expr) in enumerate(zip(given, exprs)):
                 p = params.get(name)
-                if (p is not None and p.none_error is not None and kinds[name] in (INT_KIND, INT_FULL_KIND)
-                        and (gen.type_of(expr) == NONE or isinstance(gen.type_of(expr), TOpt))):
+                if (
+                    p is not None
+                    and p.none_error is not None
+                    and kinds[name] in (INT_KIND, INT_FULL_KIND)
+                    and (
+                        gen.type_of(expr) == NONE
+                        or isinstance(gen.type_of(expr), TOpt)
+                    )
+                ):
                     tmp = gen.new_tmp("arg")
-                    prechecks.append(f"auto {tmp} = {cs[i]}; (void){gen.unwrap(tmp, 'TypeError', p.none_error)};")
+                    prechecks.append(
+                        f"auto {tmp} = {cs[i]}; (void){gen.unwrap(tmp, 'TypeError', p.none_error)};"
+                    )
                     cs[i] = tmp
             for i, (name, expr) in enumerate(zip(given, exprs)):
                 if kinds[name] in (INT_KIND, INT_FULL_KIND):
                     typ = gen.type_of(expr)
                     if typ == NONE or isinstance(typ, TOpt):
-                        value = gen.unwrap(cs[i], "TypeError", "'NoneType' object cannot be interpreted as an integer")
-                        cs[i] = kinds[name].emit(gen, expr, value, INT if typ == NONE else unopt(typ))
+                        value = gen.unwrap(
+                            cs[i],
+                            "TypeError",
+                            "'NoneType' object cannot be interpreted as an integer",
+                        )
+                        cs[i] = kinds[name].emit(
+                            gen, expr, value, INT if typ == NONE else unopt(typ)
+                        )
             values.update(zip(given, cs))
-            values["*"] = ", ".join(v for n, v in zip(given, cs) if n.startswith("*"))
+            values["*"] = ", ".join(
+                v for n, v in zip(given, cs) if n.startswith("*")
+            )
             if receiver is not None:
                 values["self"] = c[0]
-            if "{result_ctype}" in spec.cpp:  # C++ result type (e.g. findall's list[str] vs list[tuple])
+            if (
+                "{result_ctype}" in spec.cpp
+            ):  # C++ result type (e.g. findall's list[str] vs list[tuple])
                 # An empty container with undecided element types (e.g. Queue()) is filled from the destination type (expected)
-                values["result_ctype"] = gen.ct(gen.resolve_type(gen.type_of(e), expected, e), e, ": return value")
-            result = spec.build(values) if spec.build is not None else spec.cpp.format(**values)
+                values["result_ctype"] = gen.ct(
+                    gen.resolve_type(gen.type_of(e), expected, e),
+                    e,
+                    ": return value",
+                )
+            result = (
+                spec.build(values)
+                if spec.build is not None
+                else spec.cpp.format(**values)
+            )
             if prechecks:
-                return "([&]() { " + " ".join(prechecks) + f" return {result}; }})()"
+                return (
+                    "([&]() { "
+                    + " ".join(prechecks)
+                    + f" return {result}; }})()"
+                )
             return result
 
         if receiver is not None:
             # An Optional receiver is checked non-None and unwrapped (AttributeError on None)
-            recv = gen.recv_code(e.func) if isinstance(e.func, ast.Attribute) else gen.cg(receiver)
+            recv = (
+                gen.recv_code(e.func)
+                if isinstance(e.func, ast.Attribute)
+                else gen.cg(receiver)
+            )
             return gen.ordered([receiver] + exprs, [recv] + codes, build)
         return gen.ordered(exprs, codes, build)
 
-    def emit_attr(self, gen: "CodeGen", spec: AttrSpec, obj: ast.expr, attr: str = "") -> str:
+    def emit_attr(
+        self, gen: "CodeGen", spec: AttrSpec, obj: ast.expr, attr: str = ""
+    ) -> str:
         code = gen.cg(obj)
-        if isinstance(gen.type_of(obj), TOpt):  # Optional receiver raises AttributeError on None
-            code = gen.unwrap(code, "AttributeError", f"'NoneType' object has no attribute '{attr}'")
+        if isinstance(
+            gen.type_of(obj), TOpt
+        ):  # Optional receiver raises AttributeError on None
+            code = gen.unwrap(
+                code,
+                "AttributeError",
+                f"'NoneType' object has no attribute '{attr}'",
+            )
         return spec.cpp.format(self=code)
 
-    def emit_binop(self, gen: "CodeGen", op: str, left: str, lt: Type, right: str, rt: Type) -> str:
+    def emit_binop(
+        self, gen: "CodeGen", op: str, left: str, lt: Type, right: str, rt: Type
+    ) -> str:
         spec = self.find_binop(op, lt, rt)
         assert spec is not None
         lc = gen.as_int(left, lt) if is_intlike(lt) else left
@@ -389,4 +562,8 @@ class Registry:
 LIBS = Registry()
 
 # Numbers (int, float, bool, and library types convertible to float); convert to double
-NUM_KIND = Kind("number", lambda t: is_numeric(t) or ("float", t) in LIBS.unaries, lambda gen, e, code, t: gen.as_double(code))
+NUM_KIND = Kind(
+    "number",
+    lambda t: is_numeric(t) or ("float", t) in LIBS.unaries,
+    lambda gen, e, code, t: gen.as_double(code),
+)

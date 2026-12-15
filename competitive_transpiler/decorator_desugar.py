@@ -15,7 +15,9 @@ import ast
 from .names import NameGen
 
 
-def desugar_decorators(tree: ast.Module, gen: NameGen | None = None) -> ast.Module:
+def desugar_decorators(
+    tree: ast.Module, gen: NameGen | None = None
+) -> ast.Module:
     gen = gen or NameGen(tree)
     tree.body = _walk_list(tree.body, gen)
     return tree
@@ -36,7 +38,9 @@ def _walk_stmt(s: ast.stmt, gen: NameGen) -> None:
     if isinstance(s, ast.ClassDef):
         for m in s.body:
             if isinstance(m, ast.FunctionDef):
-                m.body = _walk_list(m.body, gen)  # methods keep decorators; nested defs inside them are rewritten
+                m.body = _walk_list(
+                    m.body, gen
+                )  # methods keep decorators; nested defs inside them are rewritten
             else:
                 _walk_stmt(m, gen)
     elif isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)):

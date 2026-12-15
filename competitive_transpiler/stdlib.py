@@ -4,22 +4,113 @@ from __future__ import annotations
 
 from .libs import LIBS
 
-SUPPORTED_MODULES = ("atexit", "builtins", "sys", "math", "heapq", "bisect", "collections", "functools", "itertools", "operator",
-                     "time", "copy", "random", "fractions", "os", "string", "io", "pprint") + tuple(LIBS.modules)
+SUPPORTED_MODULES = (
+    "atexit",
+    "builtins",
+    "sys",
+    "math",
+    "heapq",
+    "bisect",
+    "collections",
+    "functools",
+    "itertools",
+    "operator",
+    "time",
+    "copy",
+    "random",
+    "fractions",
+    "os",
+    "string",
+    "io",
+    "pprint",
+) + tuple(LIBS.modules)
 # modules whose imports are skipped (used only in annotations)
 IGNORED_MODULES = ("typing", "__future__", "abc")
 
 # names treated as modules (e.g. from `from sys import stdin` or intermediate names in `sys.stdin.readline`)
-MODULE_PATHS = {"atexit", "builtins", "sys", "sys.stdin", "sys.stdout", "sys.stderr", "sys.stdin.buffer", "sys.stdout.buffer", "math", "heapq", "bisect", "collections", "functools", "itertools", "itertools.chain", "operator", "time", "copy", "random", "fractions", "os", "os.path", "string", "io", "pprint"} | LIBS.module_paths
+MODULE_PATHS = {
+    "atexit",
+    "builtins",
+    "sys",
+    "sys.stdin",
+    "sys.stdout",
+    "sys.stderr",
+    "sys.stdin.buffer",
+    "sys.stdout.buffer",
+    "math",
+    "heapq",
+    "bisect",
+    "collections",
+    "functools",
+    "itertools",
+    "itertools.chain",
+    "operator",
+    "time",
+    "copy",
+    "random",
+    "fractions",
+    "os",
+    "os.path",
+    "string",
+    "io",
+    "pprint",
+} | LIBS.module_paths
 
 BUILTINS = {
-    "print", "input", "pow", "repr", "ord", "chr", "format", "filter", "tuple", "hash", "iter", "next", "divmod", "__nn", "bin", "oct", "hex", "int", "float", "str", "bool", "len", "abs", "round", "min", "max", "sum",
-    "sorted", "reversed", "list", "range", "any", "all", "map", "enumerate", "zip",
-    "set", "frozenset", "dict", "isinstance", "bytearray", "bytes", "memoryview", "ascii", "slice", "callable", "type", "__type_is",
+    "print",
+    "input",
+    "pow",
+    "repr",
+    "ord",
+    "chr",
+    "format",
+    "filter",
+    "tuple",
+    "hash",
+    "iter",
+    "next",
+    "divmod",
+    "__nn",
+    "bin",
+    "oct",
+    "hex",
+    "int",
+    "float",
+    "str",
+    "bool",
+    "len",
+    "abs",
+    "round",
+    "min",
+    "max",
+    "sum",
+    "sorted",
+    "reversed",
+    "list",
+    "range",
+    "any",
+    "all",
+    "map",
+    "enumerate",
+    "zip",
+    "set",
+    "frozenset",
+    "dict",
+    "isinstance",
+    "bytearray",
+    "bytes",
+    "memoryview",
+    "ascii",
+    "slice",
+    "callable",
+    "type",
+    "__type_is",
 }
 
 
-EXPORTED_BUILTINS = {name for name in BUILTINS if not name.startswith("__")} | {"open"}
+EXPORTED_BUILTINS = {name for name in BUILTINS if not name.startswith("__")} | {
+    "open"
+}
 
 
 def qualified_builtin(path: str | None) -> str | None:
@@ -32,22 +123,41 @@ def qualified_builtin(path: str | None) -> str | None:
 
 # itertools functions (results are built eagerly as lists; infinite count, cycle, and repeat are not supported)
 ITERTOOLS = {
-    "itertools.permutations", "itertools.combinations", "itertools.combinations_with_replacement",
-    "itertools.product", "itertools.accumulate", "itertools.groupby", "itertools.chain",
-    "itertools.chain.from_iterable", "itertools.pairwise", "heapq.merge",  # heapq.merge also builds the result eagerly as a list
-    "itertools.zip_longest", "itertools.compress",
+    "itertools.permutations",
+    "itertools.combinations",
+    "itertools.combinations_with_replacement",
+    "itertools.product",
+    "itertools.accumulate",
+    "itertools.groupby",
+    "itertools.chain",
+    "itertools.chain.from_iterable",
+    "itertools.pairwise",
+    "heapq.merge",  # heapq.merge also builds the result eagerly as a list
+    "itertools.zip_longest",
+    "itertools.compress",
 }
 
 # operator functions. Arithmetic can be called directly or passed as a function to key= etc.; others only as function values.
 OPERATOR_BINARY = {
-    "operator.add": "Add", "operator.sub": "Sub", "operator.mul": "Mult", "operator.truediv": "Div",
-    "operator.floordiv": "FloorDiv", "operator.mod": "Mod",
-    "operator.and_": "BitAnd", "operator.or_": "BitOr", "operator.xor": "BitXor",
-    "operator.lshift": "LShift", "operator.rshift": "RShift",
+    "operator.add": "Add",
+    "operator.sub": "Sub",
+    "operator.mul": "Mult",
+    "operator.truediv": "Div",
+    "operator.floordiv": "FloorDiv",
+    "operator.mod": "Mod",
+    "operator.and_": "BitAnd",
+    "operator.or_": "BitOr",
+    "operator.xor": "BitXor",
+    "operator.lshift": "LShift",
+    "operator.rshift": "RShift",
 }
 OPERATOR_COMPARE = {
-    "operator.lt": "Lt", "operator.le": "LtE", "operator.gt": "Gt", "operator.ge": "GtE",
-    "operator.eq": "Eq", "operator.ne": "NotEq",
+    "operator.lt": "Lt",
+    "operator.le": "LtE",
+    "operator.gt": "Gt",
+    "operator.ge": "GtE",
+    "operator.eq": "Eq",
+    "operator.ne": "NotEq",
 }
 OPERATOR_OTHER = {"operator.neg", "operator.itemgetter"}
 
@@ -63,33 +173,72 @@ OS_GETENV = "os.getenv"
 SPECIAL_NATIVE_FUNCS = {OS_GETENV, "atexit.register", "sys.exit"}
 
 # names usable only as decorators (memo.py rewrites their use sites)
-DECORATOR_ONLY = {"functools.lru_cache", "functools.cache", "functools.cmp_to_key"}
+DECORATOR_ONLY = {
+    "functools.lru_cache",
+    "functools.cache",
+    "functools.cmp_to_key",
+}
 
 # fractions classes (calls that construct the type)
 
 # collections classes (calls that construct the type)
-CTORS = {"collections.defaultdict", "collections.Counter", "collections.deque", "queue.deque"}
+CTORS = {
+    "collections.defaultdict",
+    "collections.Counter",
+    "collections.deque",
+    "queue.deque",
+}
 
 
 # Functions whose result depends on element types: path -> C++ function name.
 GENERIC: dict[str, str] = {
-    "functools.reduce": "Reduce", "builtins.zip_star": "ZipStar",
+    "functools.reduce": "Reduce",
+    "builtins.zip_star": "ZipStar",
 }
-
 
 
 def star_names(module: str) -> list[str]:
     """Supported names introduced by `from module import *` (from `module.name` entries with exactly one name)."""
     if module == "builtins":
         return sorted(EXPORTED_BUILTINS)
-    tables = (DECORATOR_ONLY, LIBS.consts, GENERIC, CTORS, ITERTOOLS, OPERATOR_BINARY, OPERATOR_COMPARE, OPERATOR_OTHER,
-              COPYFUNCS, SORTED_SLICE_FUNCS, LIBS.funcs.keys(), SPECIAL_NATIVE_FUNCS)
+    tables = (
+        DECORATOR_ONLY,
+        LIBS.consts,
+        GENERIC,
+        CTORS,
+        ITERTOOLS,
+        OPERATOR_BINARY,
+        OPERATOR_COMPARE,
+        OPERATOR_OTHER,
+        COPYFUNCS,
+        SORTED_SLICE_FUNCS,
+        LIBS.funcs.keys(),
+        SPECIAL_NATIVE_FUNCS,
+    )
     prefix = module + "."
-    names = {p[len(prefix):] for t in tables for p in t if p.startswith(prefix) and "." not in p[len(prefix):]}
+    names = {
+        p[len(prefix) :]
+        for t in tables
+        for p in t
+        if p.startswith(prefix) and "." not in p[len(prefix) :]
+    }
     return sorted(names)
 
 
 def is_known(path: str) -> bool:
-    return (qualified_builtin(path) is not None or path in DECORATOR_ONLY or path in LIBS.consts or path in MODULE_PATHS or path in GENERIC or path in CTORS
-            or path in ITERTOOLS or path in OPERATOR_BINARY or path in OPERATOR_COMPARE or path in OPERATOR_OTHER
-            or path in COPYFUNCS or path in SORTED_SLICE_FUNCS or path in LIBS.funcs or path in SPECIAL_NATIVE_FUNCS)
+    return (
+        qualified_builtin(path) is not None
+        or path in DECORATOR_ONLY
+        or path in LIBS.consts
+        or path in MODULE_PATHS
+        or path in GENERIC
+        or path in CTORS
+        or path in ITERTOOLS
+        or path in OPERATOR_BINARY
+        or path in OPERATOR_COMPARE
+        or path in OPERATOR_OTHER
+        or path in COPYFUNCS
+        or path in SORTED_SLICE_FUNCS
+        or path in LIBS.funcs
+        or path in SPECIAL_NATIVE_FUNCS
+    )

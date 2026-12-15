@@ -24,17 +24,24 @@ def resolve_conditional_classes(tree: ast.Module) -> ast.Module:
         return None
 
     def append(stmt: ast.stmt) -> None:
-        if isinstance(stmt, ast.If) and any(isinstance(n, ast.ClassDef) for n in ast.walk(stmt)):
+        if isinstance(stmt, ast.If) and any(
+            isinstance(n, ast.ClassDef) for n in ast.walk(stmt)
+        ):
             choice = truth(stmt.test)
             if choice is not None:
                 for item in stmt.body if choice else stmt.orelse:
                     append(item)
                 return
         result.append(stmt)
-        if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
-                and isinstance(stmt.targets[0], ast.Name) and isinstance(stmt.value, ast.Constant)
-                and type(stmt.value.value) is bool and not has_match
-                and count_binds(nodes, stmt.targets[0].id) == 1):
+        if (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and isinstance(stmt.value, ast.Constant)
+            and type(stmt.value.value) is bool
+            and not has_match
+            and count_binds(nodes, stmt.targets[0].id) == 1
+        ):
             constants[stmt.targets[0].id] = stmt.value.value
 
     for stmt in tree.body:

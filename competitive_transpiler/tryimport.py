@@ -14,7 +14,12 @@ import sys
 from .names import NameGen
 from .scopes import stmt_lists
 
-IMPORT_ERRORS = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
+IMPORT_ERRORS = {
+    "ImportError",
+    "ModuleNotFoundError",
+    "Exception",
+    "BaseException",
+}
 
 
 def stdlib_has(module: str, names: list[str]) -> bool:
@@ -27,7 +32,9 @@ def stdlib_has(module: str, names: list[str]) -> bool:
         mod = importlib.import_module(module)
     except Exception:
         return True  # a standard module that cannot be loaded here (e.g. tkinter); treat it as present
-    return all(n == "*" or hasattr(mod, n) or _is_submodule(module, n) for n in names)
+    return all(
+        n == "*" or hasattr(mod, n) or _is_submodule(module, n) for n in names
+    )
 
 
 def _is_submodule(module: str, name: str) -> bool:
@@ -68,10 +75,21 @@ def resolve_try_imports(tree: ast.Module) -> ast.Module:
                     sub[:] = rewrite(sub)
             if isinstance(s, ast.FunctionDef) or isinstance(s, ast.ClassDef):
                 pass
-            if (isinstance(s, ast.Try) and s.body and not s.handlers == [] and s.handlers
-                    and any(isinstance(x, (ast.Import, ast.ImportFrom)) for x in s.body)
-                    and all(catches_import_error(h) for h in s.handlers)):
-                imports = [x for x in s.body if isinstance(x, (ast.Import, ast.ImportFrom))]
+            if (
+                isinstance(s, ast.Try)
+                and s.body
+                and not s.handlers == []
+                and s.handlers
+                and any(
+                    isinstance(x, (ast.Import, ast.ImportFrom)) for x in s.body
+                )
+                and all(catches_import_error(h) for h in s.handlers)
+            ):
+                imports = [
+                    x
+                    for x in s.body
+                    if isinstance(x, (ast.Import, ast.ImportFrom))
+                ]
                 if all(importable(x) for x in imports):
                     out += s.body + s.orelse + s.finalbody
                 else:
@@ -85,7 +103,9 @@ def resolve_try_imports(tree: ast.Module) -> ast.Module:
     return tree
 
 
-def rename_handler_vars(tree: ast.Module, gen: NameGen | None = None) -> ast.Module:
+def rename_handler_vars(
+    tree: ast.Module, gen: NameGen | None = None
+) -> ast.Module:
     """Give the e in `except E as e:` a distinct name per except clause.
 
     Python deletes e when leaving the except body, so the same name can be reused for different exception types (`except A as e` and
@@ -95,7 +115,9 @@ def rename_handler_vars(tree: ast.Module, gen: NameGen | None = None) -> ast.Mod
 
     def visit(node: ast.AST) -> None:
         for child in ast.iter_child_nodes(node):
-            visit(child)  # inner excepts first (e in an inner except inside an outer body is already renamed)
+            visit(
+                child
+            )  # inner excepts first (e in an inner except inside an outer body is already renamed)
         if isinstance(node, ast.ExceptHandler) and node.name:
             old, new = node.name, gen.fresh(f"{node.name}_exc")
             node.name = new

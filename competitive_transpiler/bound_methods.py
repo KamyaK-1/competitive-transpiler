@@ -34,7 +34,13 @@ def parameter_names(scope: ast.AST) -> set[str]:
     if not isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
         return set()
     a = scope.args
-    return {x.arg for x in a.posonlyargs + a.args + a.kwonlyargs + [x for x in (a.vararg, a.kwarg) if x]}
+    return {
+        x.arg
+        for x in a.posonlyargs
+        + a.args
+        + a.kwonlyargs
+        + [x for x in (a.vararg, a.kwarg) if x]
+    }
 
 
 def stable_receiver(scope: ast.AST, bindings: list[ast.AST], name: str) -> bool:
@@ -50,10 +56,15 @@ def method_aliases(stmt: ast.Assign) -> list[tuple[ast.Name, ast.Attribute]]:
     if isinstance(target, ast.Name) and isinstance(stmt.value, ast.Attribute):
         return [(target, stmt.value)]
     if isinstance(target, ast.Tuple) and isinstance(stmt.value, ast.Tuple):
-        if len(target.elts) != len(stmt.value.elts) or not all(isinstance(x, ast.Name) for x in target.elts):
+        if len(target.elts) != len(stmt.value.elts) or not all(
+            isinstance(x, ast.Name) for x in target.elts
+        ):
             return []
-        return [(name, value) for name, value in zip(target.elts, stmt.value.elts)
-                if isinstance(name, ast.Name) and isinstance(value, ast.Attribute)]
+        return [
+            (name, value)
+            for name, value in zip(target.elts, stmt.value.elts)
+            if isinstance(name, ast.Name) and isinstance(value, ast.Attribute)
+        ]
     return []
 
 
@@ -64,7 +75,9 @@ def scope_bodies(scope: ast.Module | ast.FunctionDef) -> list[list[ast.stmt]]:
     def visit(body: list[ast.stmt]) -> None:
         result.append(body)
         for stmt in body:
-            if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if not isinstance(
+                stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            ):
                 for child in stmt_lists(stmt):
                     visit(child)
 
@@ -72,12 +85,21 @@ def scope_bodies(scope: ast.Module | ast.FunctionDef) -> list[list[ast.stmt]]:
     return result
 
 
-def rewrite_scope(scope: ast.Module | ast.FunctionDef, imported: set[str],
-                  class_attrs: set[str], gen: NameGen) -> bool:
+def rewrite_scope(
+    scope: ast.Module | ast.FunctionDef,
+    imported: set[str],
+    class_attrs: set[str],
+    gen: NameGen,
+) -> bool:
     nodes = scope_nodes(scope)
     # A method declaration binds its name in the class, outside this scope.
-    class_methods = {id(member) for node in nodes if isinstance(node, ast.ClassDef)
-                     for member in node.body if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    class_methods = {
+        id(member)
+        for node in nodes
+        if isinstance(node, ast.ClassDef)
+        for member in node.body
+        if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
     bindings = [node for node in nodes if id(node) not in class_methods]
     changed = False
     for body in scope_bodies(scope):
@@ -85,13 +107,24 @@ def rewrite_scope(scope: ast.Module | ast.FunctionDef, imported: set[str],
             if not isinstance(stmt, ast.Assign):
                 continue
             aliases = method_aliases(stmt)
-            aliases = [(name, value) for name, value in aliases
-                       if any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                              and node.func.id == name.id for node in nodes)]
+            aliases = [
+                (name, value)
+                for name, value in aliases
+                if any(
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == name.id
+                    for node in nodes
+                )
+            ]
             if not aliases:
                 continue
             if isinstance(stmt.targets[0], ast.Tuple):
-                target_names = [t.id for t in stmt.targets[0].elts if isinstance(t, ast.Name)]
+                target_names = [
+                    t.id
+                    for t in stmt.targets[0].elts
+                    if isinstance(t, ast.Name)
+                ]
                 if len(target_names) != len(set(target_names)):
                     continue
             plans = []
@@ -105,27 +138,49 @@ def rewrite_scope(scope: ast.Module | ast.FunctionDef, imported: set[str],
                 if isinstance(obj, ast.Call):
                     capture = True
                 elif isinstance(obj, ast.Name) and obj.id not in imported:
-                    capture = isinstance(stmt.value, ast.Tuple) or body is not scope.body
-                    if not capture and not stable_receiver(scope, bindings, obj.id):
+                    capture = (
+                        isinstance(stmt.value, ast.Tuple)
+                        or body is not scope.body
+                    )
+                    if not capture and not stable_receiver(
+                        scope, bindings, obj.id
+                    ):
                         break
                 else:
                     break
-                calls = [node for node in nodes if isinstance(node, ast.Call)
-                         and isinstance(node.func, ast.Name) and node.func.id == name.id]
+                calls = [
+                    node
+                    for node in nodes
+                    if isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == name.id
+                ]
                 callee_ids = {id(call.func) for call in calls}
-                if any(isinstance(node, ast.Name) and node.id == name.id and isinstance(node.ctx, ast.Load)
-                       and id(node) not in callee_ids for node in nodes):
+                if any(
+                    isinstance(node, ast.Name)
+                    and node.id == name.id
+                    and isinstance(node.ctx, ast.Load)
+                    and id(node) not in callee_ids
+                    for node in nodes
+                ):
                     break
                 plans.append((name, value, calls, capture))
             else:
                 captures = []
                 receivers = {}
-                if isinstance(stmt.targets[0], ast.Tuple) and isinstance(stmt.value, ast.Tuple):
+                if isinstance(stmt.targets[0], ast.Tuple) and isinstance(
+                    stmt.value, ast.Tuple
+                ):
                     # Evaluate every RHS before assigning any target, preserving Python's
                     # left-to-right order and the receiver captured by each bound method.
-                    by_name = {name.id: (value, capture) for name, value, _, capture in plans}
+                    by_name = {
+                        name.id: (value, capture)
+                        for name, value, _, capture in plans
+                    }
                     assignments = []
-                    for target, value in zip(stmt.targets[0].elts, stmt.value.elts):
+                    for target, value in zip(
+                        stmt.targets[0].elts, stmt.value.elts
+                    ):
                         assert isinstance(target, ast.Name)
                         receiver = gen.fresh(f"__bm_{target.id}")
                         if target.id in by_name:
@@ -134,40 +189,74 @@ def rewrite_scope(scope: ast.Module | ast.FunctionDef, imported: set[str],
                             receivers[target.id] = receiver
                         else:
                             expr = value
-                            assignments.append(ast.copy_location(ast.Assign(
-                                targets=[target], value=ast.Name(id=receiver, ctx=ast.Load())), stmt))
-                        captures.append(ast.copy_location(ast.Assign(
-                            targets=[ast.Name(id=receiver, ctx=ast.Store())], value=expr), stmt))
+                            assignments.append(
+                                ast.copy_location(
+                                    ast.Assign(
+                                        targets=[target],
+                                        value=ast.Name(
+                                            id=receiver, ctx=ast.Load()
+                                        ),
+                                    ),
+                                    stmt,
+                                )
+                            )
+                        captures.append(
+                            ast.copy_location(
+                                ast.Assign(
+                                    targets=[
+                                        ast.Name(id=receiver, ctx=ast.Store())
+                                    ],
+                                    value=expr,
+                                ),
+                                stmt,
+                            )
+                        )
                     captures.extend(assignments)
                 for name, value, calls, capture in plans:
                     if name.id in receivers:
                         receiver = receivers[name.id]
                     elif capture:
                         receiver = gen.fresh(f"__bm_{name.id}")
-                        binding = ast.Assign(targets=[ast.Name(id=receiver, ctx=ast.Store())], value=value.value)
+                        binding = ast.Assign(
+                            targets=[ast.Name(id=receiver, ctx=ast.Store())],
+                            value=value.value,
+                        )
                         captures.append(ast.copy_location(binding, stmt))
                     else:
                         assert isinstance(value.value, ast.Name)
                         receiver = value.value.id
                     for call in calls:
-                        base = ast.copy_location(ast.Name(id=receiver, ctx=ast.Load()), call.func)
-                        call.func = ast.copy_location(ast.Attribute(value=base, attr=value.attr, ctx=ast.Load()), call.func)
+                        base = ast.copy_location(
+                            ast.Name(id=receiver, ctx=ast.Load()), call.func
+                        )
+                        call.func = ast.copy_location(
+                            ast.Attribute(
+                                value=base, attr=value.attr, ctx=ast.Load()
+                            ),
+                            call.func,
+                        )
                 index = body.index(stmt)
-                body[index:index + 1] = captures
+                body[index : index + 1] = captures
                 if not body:
                     body.append(ast.copy_location(ast.Pass(), stmt))
                 changed = True
     return changed
 
 
-def rewrite_bound_methods(tree: ast.Module, gen: NameGen | None = None) -> ast.Module:
+def rewrite_bound_methods(
+    tree: ast.Module, gen: NameGen | None = None
+) -> ast.Module:
     gen = gen or NameGen(tree)
-    if not any(method_aliases(s) for s in ast.walk(tree) if isinstance(s, ast.Assign)):
+    if not any(
+        method_aliases(s) for s in ast.walk(tree) if isinstance(s, ast.Assign)
+    ):
         return tree
     imported: set[str] = set()
     class_attrs: set[str] = set()
     for n in ast.walk(tree):
-        if isinstance(n, ast.Attribute) and isinstance(n.ctx, (ast.Store, ast.Del)):
+        if isinstance(n, ast.Attribute) and isinstance(
+            n.ctx, (ast.Store, ast.Del)
+        ):
             class_attrs.add(n.attr)
         if isinstance(n, ast.Import):
             imported |= {(a.asname or a.name).split(".")[0] for a in n.names}
@@ -181,7 +270,9 @@ def rewrite_bound_methods(tree: ast.Module, gen: NameGen | None = None) -> ast.M
                     targets = [stmt.target]
                 else:
                     continue
-                class_attrs.update(t.id for t in targets if isinstance(t, ast.Name))
+                class_attrs.update(
+                    t.id for t in targets if isinstance(t, ast.Name)
+                )
     scopes: list[ast.Module | ast.FunctionDef] = [tree]
     scopes += [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
     for sc in scopes:
@@ -200,10 +291,19 @@ def is_stable(e: ast.expr, imported: set[str]) -> bool:
     """Expressions that evaluate to the same value every time (constants, sys.stderr, sys.stdout); they can be copied to the call site."""
     if isinstance(e, ast.Constant):
         return True
-    if isinstance(e, ast.UnaryOp) and isinstance(e.op, (ast.USub, ast.UAdd)) and isinstance(e.operand, ast.Constant):
+    if (
+        isinstance(e, ast.UnaryOp)
+        and isinstance(e.op, (ast.USub, ast.UAdd))
+        and isinstance(e.operand, ast.Constant)
+    ):
         return True
-    return (isinstance(e, ast.Attribute) and e.attr in ("stderr", "stdout") and isinstance(e.value, ast.Name)
-            and e.value.id == "sys" and "sys" in imported)
+    return (
+        isinstance(e, ast.Attribute)
+        and e.attr in ("stderr", "stdout")
+        and isinstance(e.value, ast.Name)
+        and e.value.id == "sys"
+        and "sys" in imported
+    )
 
 
 def partial_names(tree: ast.Module) -> tuple[set[str], set[str]]:
@@ -211,15 +311,30 @@ def partial_names(tree: ast.Module) -> tuple[set[str], set[str]]:
     direct: set[str] = set()
     modules: set[str] = set()
     for n in ast.walk(tree):
-        if isinstance(n, ast.ImportFrom) and n.module == "functools" and not n.level:
-            direct |= {a.asname or a.name for a in n.names if a.name == "partial"}
+        if (
+            isinstance(n, ast.ImportFrom)
+            and n.module == "functools"
+            and not n.level
+        ):
+            direct |= {
+                a.asname or a.name for a in n.names if a.name == "partial"
+            }
         elif isinstance(n, ast.Import):
-            modules |= {a.asname or a.name for a in n.names if a.name == "functools"}
+            modules |= {
+                a.asname or a.name for a in n.names if a.name == "functools"
+            }
     return direct, modules
 
 
-def rewrite_partial_scope(scope: ast.Module | ast.FunctionDef, direct: set[str], modules: set[str],
-                          imported: set[str], module_funcs: set[str], whole: ast.Module, gen: NameGen) -> bool:
+def rewrite_partial_scope(
+    scope: ast.Module | ast.FunctionDef,
+    direct: set[str],
+    modules: set[str],
+    imported: set[str],
+    module_funcs: set[str],
+    whole: ast.Module,
+    gen: NameGen,
+) -> bool:
     body = scope.body
     nodes = scope_nodes(scope)
     changed = False
@@ -229,36 +344,73 @@ def rewrite_partial_scope(scope: ast.Module | ast.FunctionDef, direct: set[str],
             return False
         f = v.func
         return (isinstance(f, ast.Name) and f.id in direct) or (
-            isinstance(f, ast.Attribute) and f.attr == "partial" and isinstance(f.value, ast.Name)
-            and f.value.id in modules)
+            isinstance(f, ast.Attribute)
+            and f.attr == "partial"
+            and isinstance(f.value, ast.Name)
+            and f.value.id in modules
+        )
 
-    def fix(e: ast.expr, name: str, stmt: ast.Assign, temps: list[ast.stmt]) -> ast.expr:
+    def fix(
+        e: ast.expr, name: str, stmt: ast.Assign, temps: list[ast.stmt]
+    ) -> ast.expr:
         if is_stable(e, imported):
             return e
         name = gen.fresh(name)
-        temps.append(ast.copy_location(ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())], value=e), stmt))
+        temps.append(
+            ast.copy_location(
+                ast.Assign(
+                    targets=[ast.Name(id=name, ctx=ast.Store())], value=e
+                ),
+                stmt,
+            )
+        )
         return ast.Name(id=name, ctx=ast.Load())
 
     for stmt in list(body):
-        if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
-                and is_partial_call(stmt.value)):
+        if not (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and is_partial_call(stmt.value)
+        ):
             continue
         p = stmt.targets[0].id
         call = stmt.value
         if count_binds(nodes, p) != 1 or not call.args:
             continue
-        if any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords):
+        if any(isinstance(a, ast.Starred) for a in call.args) or any(
+            k.arg is None for k in call.keywords
+        ):
             continue
         fn, fixed = call.args[0], call.args[1:]
         # The called function must be uniquely determined (builtin, module-level function, standard-library name)
         if isinstance(fn, ast.Name):
-            if count_binds(list(ast.walk(whole)), fn.id) > 0 and fn.id not in module_funcs and fn.id not in imported:
+            if (
+                count_binds(list(ast.walk(whole)), fn.id) > 0
+                and fn.id not in module_funcs
+                and fn.id not in imported
+            ):
                 continue
-        elif not (isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name) and fn.value.id in imported):
+        elif not (
+            isinstance(fn, ast.Attribute)
+            and isinstance(fn.value, ast.Name)
+            and fn.value.id in imported
+        ):
             continue
-        callee_ids = {id(c.func) for c in nodes if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
-                      and c.func.id == p}
-        loads = [x for x in nodes if isinstance(x, ast.Name) and x.id == p and isinstance(x.ctx, ast.Load)]
+        callee_ids = {
+            id(c.func)
+            for c in nodes
+            if isinstance(c, ast.Call)
+            and isinstance(c.func, ast.Name)
+            and c.func.id == p
+        }
+        loads = [
+            x
+            for x in nodes
+            if isinstance(x, ast.Name)
+            and x.id == p
+            and isinstance(x.ctx, ast.Load)
+        ]
         if any(id(x) not in callee_ids for x in loads):
             continue  # used as a value
         # Fixed arguments: stable expressions are copied as-is; others are evaluated once here into a temporary
@@ -269,20 +421,33 @@ def rewrite_partial_scope(scope: ast.Module | ast.FunctionDef, direct: set[str],
         for i, a in enumerate(fixed):
             pos.append(fix(a, f"__pt_{p}_{i}", stmt, temps))
         for k in call.keywords:
-            kws.append(ast.keyword(arg=k.arg, value=fix(k.value, f"__pt_{p}_{k.arg}", stmt, temps)))
+            kws.append(
+                ast.keyword(
+                    arg=k.arg,
+                    value=fix(k.value, f"__pt_{p}_{k.arg}", stmt, temps),
+                )
+            )
         for c in nodes:
-            if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == p:
+            if (
+                isinstance(c, ast.Call)
+                and isinstance(c.func, ast.Name)
+                and c.func.id == p
+            ):
                 given = {k.arg for k in c.keywords}
                 c.func = copy.deepcopy(fn)
                 c.args = [copy.deepcopy(a) for a in pos] + list(c.args)
-                c.keywords = [copy.deepcopy(k) for k in kws if k.arg not in given] + list(c.keywords)
+                c.keywords = [
+                    copy.deepcopy(k) for k in kws if k.arg not in given
+                ] + list(c.keywords)
         i = body.index(stmt)
-        body[i:i + 1] = temps or [ast.copy_location(ast.Pass(), stmt)]
+        body[i : i + 1] = temps or [ast.copy_location(ast.Pass(), stmt)]
         changed = True
     return changed
 
 
-def rewrite_partials(tree: ast.Module, gen: NameGen | None = None) -> ast.Module:
+def rewrite_partials(
+    tree: ast.Module, gen: NameGen | None = None
+) -> ast.Module:
     gen = gen or NameGen(tree)
     direct, modules = partial_names(tree)
     if not direct and not modules:
@@ -297,13 +462,37 @@ def rewrite_partials(tree: ast.Module, gen: NameGen | None = None) -> ast.Module
     scopes: list[ast.Module | ast.FunctionDef] = [tree]
     scopes += [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
     for sc in scopes:
-        rewrite_partial_scope(sc, direct, modules, imported, module_funcs, tree, gen)
+        rewrite_partial_scope(
+            sc, direct, modules, imported, module_funcs, tree, gen
+        )
     # Remove partial from imports if it is no longer used (so it is not treated as an unsupported module name)
-    used = {x.id for x in ast.walk(tree) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load)}
+    used = {
+        x.id
+        for x in ast.walk(tree)
+        if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load)
+    }
     for n in ast.walk(tree):
-        if isinstance(n, ast.ImportFrom) and n.module == "functools" and not n.level:
-            n.names = [a for a in n.names if not (a.name == "partial" and (a.asname or a.name) not in used)]
-    tree.body = [s for s in tree.body if not (isinstance(s, ast.ImportFrom) and s.module == "functools"
-                                              and not s.level and not s.names)] or [ast.Pass()]
+        if (
+            isinstance(n, ast.ImportFrom)
+            and n.module == "functools"
+            and not n.level
+        ):
+            n.names = [
+                a
+                for a in n.names
+                if not (
+                    a.name == "partial" and (a.asname or a.name) not in used
+                )
+            ]
+    tree.body = [
+        s
+        for s in tree.body
+        if not (
+            isinstance(s, ast.ImportFrom)
+            and s.module == "functools"
+            and not s.level
+            and not s.names
+        )
+    ] or [ast.Pass()]
     ast.fix_missing_locations(tree)
     return tree

@@ -26,13 +26,22 @@ def binds_name(tree: ast.Module, name: str, own: ast.ClassDef) -> bool:
     for n in ast.walk(tree):
         if n is own:
             continue
-        if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name:
+        if (
+            isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.name == name
+        ):
             return True
-        if isinstance(n, ast.Name) and n.id == name and not isinstance(n.ctx, ast.Load):
+        if (
+            isinstance(n, ast.Name)
+            and n.id == name
+            and not isinstance(n.ctx, ast.Load)
+        ):
             return True
         if isinstance(n, ast.arg) and n.arg == name:
             return True
-        if isinstance(n, (ast.Import, ast.ImportFrom)) and any((a.asname or a.name.split(".")[0]) == name for a in n.names):
+        if isinstance(n, (ast.Import, ast.ImportFrom)) and any(
+            (a.asname or a.name.split(".")[0]) == name for a in n.names
+        ):
             return True
         if isinstance(n, ast.ExceptHandler) and n.name == name:
             return True
@@ -44,7 +53,13 @@ def class_scope_names(outer: ast.ClassDef) -> set[str]:
     for s in outer.body:
         if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.add(s.name)
-        for n in ast.walk(s) if not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else ():
+        for n in (
+            ast.walk(s)
+            if not isinstance(
+                s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            )
+            else ()
+        ):
             if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
                 names.add(n.id)
     return names
@@ -56,38 +71,72 @@ def method_receivers(outer: ast.ClassDef) -> dict[int, str]:
     for m in outer.body:
         if not isinstance(m, ast.FunctionDef) or not m.args.args:
             continue
-        if any(isinstance(d, ast.Name) and d.id == "staticmethod" for d in m.decorator_list):
+        if any(
+            isinstance(d, ast.Name) and d.id == "staticmethod"
+            for d in m.decorator_list
+        ):
             continue
         recv = m.args.args[0].arg
         for n in ast.walk(m):
-            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == recv:
+            if (
+                isinstance(n, ast.Attribute)
+                and isinstance(n.value, ast.Name)
+                and n.value.id == recv
+            ):
                 out[id(n)] = recv
     return out
 
 
-def try_hoist(tree: ast.Module, index: int, outer: ast.ClassDef, inner: ast.ClassDef, counts) -> bool:
-    if inner.decorator_list or counts[outer.name] != 1 or binds_name(tree, inner.name, inner):
+def try_hoist(
+    tree: ast.Module,
+    index: int,
+    outer: ast.ClassDef,
+    inner: ast.ClassDef,
+    counts,
+) -> bool:
+    if (
+        inner.decorator_list
+        or counts[outer.name] != 1
+        or binds_name(tree, inner.name, inner)
+    ):
         return False
-    receivers = method_receivers(outer)  # node of a `.Inner` attribute -> receiver name of that method
-    subclassed = any(isinstance(c, ast.ClassDef) and c is not outer
-                     and any(isinstance(b, ast.Name) and b.id == outer.name for b in c.bases) for c in ast.walk(tree))
-    attrs = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == inner.name]
+    receivers = method_receivers(
+        outer
+    )  # node of a `.Inner` attribute -> receiver name of that method
+    subclassed = any(
+        isinstance(c, ast.ClassDef)
+        and c is not outer
+        and any(isinstance(b, ast.Name) and b.id == outer.name for b in c.bases)
+        for c in ast.walk(tree)
+    )
+    attrs = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Attribute) and n.attr == inner.name
+    ]
     for a in attrs:
         if not (isinstance(a.value, ast.Name) and isinstance(a.ctx, ast.Load)):
             return False
         if a.value.id == outer.name:
             continue
-        if subclassed or receivers.get(id(a)) != a.value.id:  # not the method-receiver form
+        if (
+            subclassed or receivers.get(id(a)) != a.value.id
+        ):  # not the method-receiver form
             return False
     siblings = class_scope_names(outer) - {inner.name}
     if class_definition_loads(inner) & (siblings | {outer.name}):
         return False
+
     # rewrite (`Outer.Inner` -> `Inner`)
     class Rewrite(ast.NodeTransformer):
         def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
             self.generic_visit(node)
-            if node.attr == inner.name and isinstance(node.value, ast.Name):  # the checks above leave only Outer or a receiver
-                return ast.copy_location(ast.Name(id=inner.name, ctx=node.ctx), node)
+            if node.attr == inner.name and isinstance(
+                node.value, ast.Name
+            ):  # the checks above leave only Outer or a receiver
+                return ast.copy_location(
+                    ast.Name(id=inner.name, ctx=node.ctx), node
+                )
             return node
 
     Rewrite().visit(tree)

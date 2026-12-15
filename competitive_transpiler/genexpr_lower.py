@@ -42,20 +42,27 @@ COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 def lowerable(g: ast.GeneratorExp) -> bool:
     if any(c.is_async for c in g.generators):
         return False
-    return not any(isinstance(n, (ast.NamedExpr, ast.Yield, ast.YieldFrom, ast.Await)) for n in ast.walk(g))
+    return not any(
+        isinstance(n, (ast.NamedExpr, ast.Yield, ast.YieldFrom, ast.Await))
+        for n in ast.walk(g)
+    )
 
 
 class Lowerer:
     def __init__(self, tree: ast.Module, names: NameGen) -> None:
         self.names = names
         self.changed = False
-        self.pending: list[ast.stmt] = []  # functions to place before the statement being processed
+        self.pending: list[
+            ast.stmt
+        ] = []  # functions to place before the statement being processed
         self.user_funcs: set[str] = set()
         for n in ast.walk(tree):
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 self.user_funcs.add(n.name)
             elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Lambda):
-                self.user_funcs |= {t.id for t in n.targets if isinstance(t, ast.Name)}
+                self.user_funcs |= {
+                    t.id for t in n.targets if isinstance(t, ast.Name)
+                }
 
     # ------------------------------------------------------------ statements
     def block(self, body: list[ast.stmt]) -> None:
@@ -71,16 +78,22 @@ class Lowerer:
     def stmt(self, s: ast.stmt) -> None:
         if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)):
             saved = self.pending
-            self.block(s.body)  # function bodies are processed as a separate scope
+            self.block(
+                s.body
+            )  # function bodies are processed as a separate scope
             self.pending = saved
             return
         if isinstance(s, ast.ClassDef):
-            for m in s.body:  # keep class-body statements; process only method bodies
+            for m in (
+                s.body
+            ):  # keep class-body statements; process only method bodies
                 if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     self.stmt(m)
             return
         lazy_fields: set[str] = set()
-        if isinstance(s, ast.Assign) and all(isinstance(t, ast.Name) for t in s.targets):
+        if isinstance(s, ast.Assign) and all(
+            isinstance(t, ast.Name) for t in s.targets
+        ):
             lazy_fields.add("value")
         elif isinstance(s, (ast.AnnAssign, ast.Return)):
             lazy_fields.add("value")
@@ -93,7 +106,9 @@ class Lowerer:
                         self.stmt(v)
                     elif isinstance(v, ast.expr):
                         value[i] = self.expr(v, False)
-                    elif isinstance(v, ast.AST):  # with items, except clauses, etc.
+                    elif isinstance(
+                        v, ast.AST
+                    ):  # with items, except clauses, etc.
                         self.generic(v)
             elif isinstance(value, ast.expr):
                 setattr(s, field, self.expr(value, field in lazy_fields))
@@ -125,7 +140,9 @@ class Lowerer:
         if isinstance(e, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp)):
             return e
         if isinstance(e, ast.Call):
-            callee_lazy = isinstance(e.func, ast.Name) and (e.func.id in LAZY_CALLEES or e.func.id in self.user_funcs)
+            callee_lazy = isinstance(e.func, ast.Name) and (
+                e.func.id in LAZY_CALLEES or e.func.id in self.user_funcs
+            )
             e.func = self.expr(e.func, False)
             e.args = [self.expr(a, callee_lazy) for a in e.args]
             for k in e.keywords:
@@ -133,7 +150,10 @@ class Lowerer:
             return e
         for field, value in ast.iter_fields(e):
             if isinstance(value, list):
-                value[:] = [self.expr(v, False) if isinstance(v, ast.expr) else v for v in value]
+                value[:] = [
+                    self.expr(v, False) if isinstance(v, ast.expr) else v
+                    for v in value
+                ]
             elif isinstance(value, ast.expr):
                 setattr(e, field, self.expr(value, False))
         return e
@@ -146,17 +166,33 @@ class Lowerer:
             gen = g.generators[i]
             for cond in reversed(gen.ifs):
                 body = [ast.If(test=cond, body=body, orelse=[])]
-            src: ast.expr = ast.Name(id=param, ctx=ast.Load()) if i == 0 else gen.iter
+            src: ast.expr = (
+                ast.Name(id=param, ctx=ast.Load()) if i == 0 else gen.iter
+            )
             body = [ast.For(target=gen.target, iter=src, body=body, orelse=[])]
         fn = ast.FunctionDef(
             name=fname,
-            args=ast.arguments(posonlyargs=[], args=[ast.arg(arg=param)], kwonlyargs=[], kw_defaults=[], defaults=[]),
-            body=body, decorator_list=[], returns=None, type_params=[])
+            args=ast.arguments(
+                posonlyargs=[],
+                args=[ast.arg(arg=param)],
+                kwonlyargs=[],
+                kw_defaults=[],
+                defaults=[],
+            ),
+            body=body,
+            decorator_list=[],
+            returns=None,
+            type_params=[],
+        )
         ast.copy_location(fn, g)
         ast.fix_missing_locations(fn)
         self.pending.append(fn)
         self.changed = True
-        call = ast.Call(func=ast.Name(id=fname, ctx=ast.Load()), args=[g.generators[0].iter], keywords=[])
+        call = ast.Call(
+            func=ast.Name(id=fname, ctx=ast.Load()),
+            args=[g.generators[0].iter],
+            keywords=[],
+        )
         return ast.copy_location(call, g)
 
 

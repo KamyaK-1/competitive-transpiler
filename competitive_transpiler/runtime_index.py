@@ -9,15 +9,15 @@ from pathlib import Path
 
 from .cpp_tokens import runtime_tag
 
-DIRECTORY = Path(__file__).with_name('runtime')
-INDEX = DIRECTORY / 'INDEX'
+DIRECTORY = Path(__file__).with_name("runtime")
+INDEX = DIRECTORY / "INDEX"
 VERSION = 4
 
 
 def fingerprint(headers: dict[str, bytes]) -> str:
-    digest = hashlib.sha256((DIRECTORY / 'ORDER').read_bytes())
+    digest = hashlib.sha256((DIRECTORY / "ORDER").read_bytes())
     for name, source in sorted(headers.items()):
-        digest.update(name.encode() + b'\0' + source + b'\0')
+        digest.update(name.encode() + b"\0" + source + b"\0")
     return digest.hexdigest()
 
 
@@ -26,14 +26,16 @@ def _load():
     if not INDEX.is_file():
         return None
     index = json.loads(INDEX.read_bytes())
-    headers = {p.stem: p.read_bytes() for p in DIRECTORY.glob('*.h')}
-    if index['version'] != VERSION or index['sha256'] != fingerprint(headers):
+    headers = {p.stem: p.read_bytes() for p in DIRECTORY.glob("*.h")}
+    if index["version"] != VERSION or index["sha256"] != fingerprint(headers):
         # A developer may be editing headers without regenerating the index.
         return None
-    return headers, index['modules']
+    return headers, index["modules"]
 
 
-def prune(names: list[str], roots: set[str], *, annotate: bool) -> dict[str, str]:
+def prune(
+    names: list[str], roots: set[str], *, annotate: bool
+) -> dict[str, str]:
     """Return replacement headers, or no replacements if the index is stale."""
     loaded = _load()
     if loaded is None:
@@ -45,8 +47,8 @@ def prune(names: list[str], roots: set[str], *, annotate: bool) -> dict[str, str
     edges: dict[str, set[str]] = {}
     for name in names:
         module = modules[name]
-        live.update(module['roots'])
-        for _, _, symbol, refs in module['definitions']:
+        live.update(module["roots"])
+        for _, _, symbol, refs in module["definitions"]:
             edges.setdefault(symbol, set()).update(refs)
     pending = list(live)
     while pending:
@@ -58,8 +60,14 @@ def prune(names: list[str], roots: set[str], *, annotate: bool) -> dict[str, str
     def render(source: bytes, module: dict) -> str:
         parts: list[bytes] = []
         offset = 0
-        groups = module['exports'] if annotate else {}
-        exports = iter(sorted((end, runtime_tag(ns)) for ns, ends in groups.items() for end in ends))
+        groups = module["exports"] if annotate else {}
+        exports = iter(
+            sorted(
+                (end, runtime_tag(ns))
+                for ns, ends in groups.items()
+                for end in ends
+            )
+        )
         item = next(exports, None)
 
         def keep(start: int, end: int) -> None:
@@ -72,12 +80,12 @@ def prune(names: list[str], roots: set[str], *, annotate: bool) -> dict[str, str
                 item = next(exports, None)
             parts.append(source[start:end])
 
-        for start, end, symbol, _ in module['definitions']:
+        for start, end, symbol, _ in module["definitions"]:
             # Ranges are in source order, enclosing classes before methods.
             if symbol not in live and start >= offset:
                 keep(offset, start)
                 offset = end
         keep(offset, len(source))
-        return b''.join(parts).decode('utf-8')
+        return b"".join(parts).decode("utf-8")
 
     return {name: render(headers[name], modules[name]) for name in names}

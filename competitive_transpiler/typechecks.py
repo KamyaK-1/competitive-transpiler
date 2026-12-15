@@ -15,12 +15,20 @@ from .scopes import bound_names
 
 
 def is_type_call(e: ast.AST) -> TypeGuard[ast.Call]:
-    return (isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id == "type"
-            and len(e.args) == 1 and not e.keywords and not isinstance(e.args[0], ast.Starred))
+    return (
+        isinstance(e, ast.Call)
+        and isinstance(e.func, ast.Name)
+        and e.func.id == "type"
+        and len(e.args) == 1
+        and not e.keywords
+        and not isinstance(e.args[0], ast.Starred)
+    )
 
 
 class Rewrite(ast.NodeTransformer):
-    def __init__(self, known_types: set[str], allow_type: bool, allow_class: bool) -> None:
+    def __init__(
+        self, known_types: set[str], allow_type: bool, allow_class: bool
+    ) -> None:
         self.known_types = known_types
         self.allow_type = allow_type
         self.allow_class = allow_class
@@ -31,39 +39,84 @@ class Rewrite(ast.NodeTransformer):
     def subject(self, node: ast.expr) -> ast.expr | None:
         if self.allow_type and is_type_call(node):
             return node.args[0]
-        if self.allow_class and isinstance(node, ast.Attribute) and node.attr == "__class__":
+        if (
+            self.allow_class
+            and isinstance(node, ast.Attribute)
+            and node.attr == "__class__"
+        ):
             return node.value
         return None
 
     def visit_Compare(self, node: ast.Compare) -> ast.AST:
         self.generic_visit(node)
-        if len(node.ops) != 1 or not isinstance(node.ops[0], (ast.Is, ast.Eq, ast.IsNot, ast.NotEq)):
+        if len(node.ops) != 1 or not isinstance(
+            node.ops[0], (ast.Is, ast.Eq, ast.IsNot, ast.NotEq)
+        ):
             return node
         left, right = node.left, node.comparators[0]
-        if (subject := self.subject(left)) is not None and self.is_known_type(right):
+        if (subject := self.subject(left)) is not None and self.is_known_type(
+            right
+        ):
             target = right
-        elif (subject := self.subject(right)) is not None and self.is_known_type(left):
+        elif (
+            subject := self.subject(right)
+        ) is not None and self.is_known_type(left):
             target = left
         else:
             return node
-        call = ast.Call(func=ast.Name(id="__type_is", ctx=ast.Load()), args=[subject, target], keywords=[])
+        call = ast.Call(
+            func=ast.Name(id="__type_is", ctx=ast.Load()),
+            args=[subject, target],
+            keywords=[],
+        )
         ast.copy_location(call, node)
         if isinstance(node.ops[0], (ast.IsNot, ast.NotEq)):
-            return ast.copy_location(ast.UnaryOp(op=ast.Not(), operand=call), node)
+            return ast.copy_location(
+                ast.UnaryOp(op=ast.Not(), operand=call), node
+            )
         return call
 
 
 def rewrite_type_checks(tree: ast.Module) -> ast.Module:
     allow_type = "type" not in bound_names(tree, imports=True)
-    allow_class = not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "__class__"
-                          or isinstance(n, ast.Name) and n.id == "__class__" and isinstance(n.ctx, (ast.Store, ast.Del))
-                          or isinstance(n, ast.Attribute) and n.attr == "__class__" and isinstance(n.ctx, (ast.Store, ast.Del))
-                          for n in ast.walk(tree))
-    if not any((allow_type and is_type_call(n)) or (allow_class and isinstance(n, ast.Attribute) and n.attr == "__class__")
-               for n in ast.walk(tree)):
+    allow_class = not any(
+        isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and n.name == "__class__"
+        or isinstance(n, ast.Name)
+        and n.id == "__class__"
+        and isinstance(n.ctx, (ast.Store, ast.Del))
+        or isinstance(n, ast.Attribute)
+        and n.attr == "__class__"
+        and isinstance(n.ctx, (ast.Store, ast.Del))
+        for n in ast.walk(tree)
+    )
+    if not any(
+        (allow_type and is_type_call(n))
+        or (
+            allow_class
+            and isinstance(n, ast.Attribute)
+            and n.attr == "__class__"
+        )
+        for n in ast.walk(tree)
+    ):
         return tree
-    names = {"int", "float", "str", "bool", "list", "dict", "set", "tuple", "bytes", "slice", "GeneratorType", "FunctionType"}
-    names.update(node.name for node in tree.body if isinstance(node, ast.ClassDef))
+    names = {
+        "int",
+        "float",
+        "str",
+        "bool",
+        "list",
+        "dict",
+        "set",
+        "tuple",
+        "bytes",
+        "slice",
+        "GeneratorType",
+        "FunctionType",
+    }
+    names.update(
+        node.name for node in tree.body if isinstance(node, ast.ClassDef)
+    )
     tree = Rewrite(names, allow_type, allow_class).visit(tree)
     ast.fix_missing_locations(tree)
     return tree

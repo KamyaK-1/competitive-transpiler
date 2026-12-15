@@ -25,7 +25,12 @@ from competitive_transpiler.runtime_index import (
 )
 from competitive_transpiler.runtime_lib import modules
 
-RECORDS = {K.CLASS_DECL, K.STRUCT_DECL, K.CLASS_TEMPLATE, K.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION}
+RECORDS = {
+    K.CLASS_DECL,
+    K.STRUCT_DECL,
+    K.CLASS_TEMPLATE,
+    K.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION,
+}
 FUNCTIONS = {K.FUNCTION_DECL, K.FUNCTION_TEMPLATE, K.CXX_METHOD}
 
 
@@ -43,16 +48,30 @@ def candidates(parent, source: bytes):
         elif decl.kind in FUNCTIONS:
             # Keep operators, special members, virtual dispatch and library
             # customization points that may be called without a named use.
-            if not decl.spelling.isidentifier() or decl.spelling.startswith('operator'):
+            if not decl.spelling.isidentifier() or decl.spelling.startswith(
+                "operator"
+            ):
                 continue
             if decl.kind == K.CXX_METHOD and decl.is_virtual_method():
                 continue
             # External templates can invoke public protocol members (e.g.
             # SeedSequence::generate) without naming them in our sources.
-            if (parent.kind in RECORDS and decl.access_specifier != clang.AccessSpecifier.PRIVATE
-                    and decl.spelling[0].islower()):
+            if (
+                parent.kind in RECORDS
+                and decl.access_specifier != clang.AccessSpecifier.PRIVATE
+                and decl.spelling[0].islower()
+            ):
                 continue
-            if decl.spelling in {'begin', 'end', 'swap', 'get', 'size', 'data', 'empty', 'hash_value'}:
+            if decl.spelling in {
+                "begin",
+                "end",
+                "swap",
+                "get",
+                "size",
+                "data",
+                "empty",
+                "hash_value",
+            }:
                 continue
             if decl.semantic_parent != parent:
                 continue
@@ -61,14 +80,21 @@ def candidates(parent, source: bytes):
         if not decl.spelling or not decl.is_definition():
             continue
         lo, hi = decl.extent.start.offset, decl.extent.end.offset
-        start = source.rfind(b'\n', 0, lo) + 1
-        end = source.find(b'\n', hi) + 1
-        if not end or source[start:lo].strip() or not re.fullmatch(rb'\s*;?\s*(?://.*)?\n', source[hi:end]):
+        start = source.rfind(b"\n", 0, lo) + 1
+        end = source.find(b"\n", hi) + 1
+        if (
+            not end
+            or source[start:lo].strip()
+            or not re.fullmatch(rb"\s*;?\s*(?://.*)?\n", source[hi:end])
+        ):
             continue
         # Do not strand attributes, split directives, or cut through macros.
-        if source[:start].rstrip().endswith((b']]', b'\\', b')', b'>')):
+        if source[:start].rstrip().endswith((b"]]", b"\\", b")", b">")):
             continue
-        if re.search(rb'^\s*#', source[start:end], re.M) or b'\\\n' in source[start:end]:
+        if (
+            re.search(rb"^\s*#", source[start:end], re.M)
+            or b"\\\n" in source[start:end]
+        ):
             continue
         yield start, end, decl.spelling
 
@@ -84,12 +110,15 @@ def binding(target, header):
     owner = target.semantic_parent
     if not owner:
         return None
-    if target.kind in {K.VAR_DECL, K.PARM_DECL} and owner.kind in FUNCTIONS | {K.CONSTRUCTOR, K.DESTRUCTOR}:
+    if target.kind in {K.VAR_DECL, K.PARM_DECL} and owner.kind in FUNCTIONS | {
+        K.CONSTRUCTOR,
+        K.DESTRUCTOR,
+    }:
         # A block can shadow another binding in the same function. Group by
         # declaration location, not function name, AST traversal order or USR.
         loc = target.location
         if len(word) > 2 and loc.file and loc.file.name == header:
-            return ('local', Path(header).stem, loc.offset), word
+            return ("local", Path(header).stem, loc.offset), word
         return None
     path = []
     if owner.kind in RECORDS:
@@ -97,20 +126,48 @@ def binding(target, header):
         # than CONSTRUCTOR, but they must still use the enclosing type's ID.
         if target.kind == K.FUNCTION_TEMPLATE and word == owner.spelling:
             return binding(owner, header)
-        if target.kind not in {K.FIELD_DECL, K.CXX_METHOD, K.FUNCTION_TEMPLATE, K.VAR_DECL}:
+        if target.kind not in {
+            K.FIELD_DECL,
+            K.CXX_METHOD,
+            K.FUNCTION_TEMPLATE,
+            K.VAR_DECL,
+        }:
             return None
         if target.kind == K.CXX_METHOD and target.is_virtual_method():
             return None
-        if word in {'begin', 'end', 'swap', 'get', 'size', 'data', 'empty', 'hash_value', 'generate',
-                    'min', 'max', 'result_type', 'value_type', 'param', 'seed', 'discard', 'first', 'second'}:
+        if word in {
+            "begin",
+            "end",
+            "swap",
+            "get",
+            "size",
+            "data",
+            "empty",
+            "hash_value",
+            "generate",
+            "min",
+            "max",
+            "result_type",
+            "value_type",
+            "param",
+            "seed",
+            "discard",
+            "first",
+            "second",
+        }:
             return None
         while owner and owner.kind in RECORDS and owner.spelling:
-            path.append('class:' + owner.spelling)
+            path.append("class:" + owner.spelling)
             owner = owner.semantic_parent
     while owner and owner.kind == K.NAMESPACE and owner.spelling:
         path.append(owner.spelling)
         owner = owner.semantic_parent
-    if path and path[-1] == 'pyrt' and owner and owner.kind == K.TRANSLATION_UNIT:
+    if (
+        path
+        and path[-1] == "pyrt"
+        and owner
+        and owner.kind == K.TRANSLATION_UNIT
+    ):
         return tuple(reversed(path)), word
     return None
 
@@ -125,8 +182,16 @@ def exported_names(ns, source, positions):
     for cursor in ns.walk_preorder():
         if cursor.kind.is_declaration():
             target = cursor
-        elif cursor.kind in {K.DECL_REF_EXPR, K.TYPE_REF, K.TEMPLATE_REF, K.NAMESPACE_REF, K.OVERLOADED_DECL_REF,
-                             K.MEMBER_REF, K.MEMBER_REF_EXPR, K.VARIABLE_REF}:
+        elif cursor.kind in {
+            K.DECL_REF_EXPR,
+            K.TYPE_REF,
+            K.TEMPLATE_REF,
+            K.NAMESPACE_REF,
+            K.OVERLOADED_DECL_REF,
+            K.MEMBER_REF,
+            K.MEMBER_REF_EXPR,
+            K.VARIABLE_REF,
+        }:
             target = cursor.referenced
         else:
             continue
@@ -137,23 +202,36 @@ def exported_names(ns, source, positions):
             continue
         word = key[1].encode()
         start = loc.offset
-        if target.kind == K.DESTRUCTOR and source.startswith(b'~', start):
+        if target.kind == K.DESTRUCTOR and source.startswith(b"~", start):
             start += 1
         if source.startswith(word, start):
             positions[start + len(word)].add(key)
 
 
 def analyze(headers):
-    clang.Config.set_library_file('/usr/lib/llvm-20/lib/libclang.so')
-    resource = subprocess.check_output(['clang++-20', '-print-resource-dir'], text=True).strip()
-    args = ['-std=c++17', f'-resource-dir={resource}', f'-I{DIRECTORY}', '-Wno-c++11-narrowing']
-    unit = ''.join(f'#include "{name}.h"\n' for name in headers)
+    clang.Config.set_library_file("/usr/lib/llvm-20/lib/libclang.so")
+    resource = subprocess.check_output(
+        ["clang++-20", "-print-resource-dir"], text=True
+    ).strip()
+    args = [
+        "-std=c++17",
+        f"-resource-dir={resource}",
+        f"-I{DIRECTORY}",
+        "-Wno-c++11-narrowing",
+    ]
+    unit = "".join(f'#include "{name}.h"\n' for name in headers)
     ranges = defaultdict(set)
     positions = defaultdict(lambda: defaultdict(set))
     words = {}
-    for mode in ('PROMOTE', 'WRAP', 'CHECK'):
-        flags = [] if mode == 'CHECK' else [f'-DCOMPETITIVE_TRANSPILER_INT_{mode}']
-        tu = clang.Index.create().parse('runtime.cc', args=args + flags, unsaved_files=[('runtime.cc', unit)])
+    for mode in ("PROMOTE", "WRAP", "CHECK"):
+        flags = (
+            [] if mode == "CHECK" else [f"-DCOMPETITIVE_TRANSPILER_INT_{mode}"]
+        )
+        tu = clang.Index.create().parse(
+            "runtime.cc",
+            args=args + flags,
+            unsaved_files=[("runtime.cc", unit)],
+        )
         for diagnostic in tu.diagnostics:
             if diagnostic.severity >= clang.Diagnostic.Error:
                 raise RuntimeError(str(diagnostic))
@@ -161,7 +239,7 @@ def analyze(headers):
         if root is None:
             raise RuntimeError(f"Missing translation unit cursor for {mode}")
         for ns in root.get_children():
-            if ns.kind == K.NAMESPACE and ns.spelling == 'pyrt':
+            if ns.kind == K.NAMESPACE and ns.spelling == "pyrt":
                 file = ns.location.file
                 if file is None:
                     raise RuntimeError("Missing runtime namespace source file")
@@ -171,12 +249,16 @@ def analyze(headers):
         if not words:
             # Lex the original files, including branches inactive on the host.
             for name, source in headers.items():
-                file = tu.get_file(str(DIRECTORY / f'{name}.h'))
+                file = tu.get_file(str(DIRECTORY / f"{name}.h"))
                 extent = clang.SourceRange.from_locations(
                     clang.SourceLocation.from_offset(tu, file, 0),
-                    clang.SourceLocation.from_offset(tu, file, len(source)))
-                words[name] = [(t.location.offset, t.spelling) for t in tu.get_tokens(extent=extent)
-                               if t.kind == clang.TokenKind.IDENTIFIER]
+                    clang.SourceLocation.from_offset(tu, file, len(source)),
+                )
+                words[name] = [
+                    (t.location.offset, t.spelling)
+                    for t in tu.get_tokens(extent=extent)
+                    if t.kind == clang.TokenKind.IDENTIFIER
+                ]
     return ranges, words, positions
 
 
@@ -188,7 +270,7 @@ def make_module(ranges, words, symbols):
     stack = []
     tokens = iter(words)
     token = next(tokens, None)
-    for start, end, name in sorted(ranges) + [(sys.maxsize, 0, '')]:
+    for start, end, name in sorted(ranges) + [(sys.maxsize, 0, "")]:
         while token and token[0] < start:
             offset, word = token
             while stack and stack[-1][1] <= offset:
@@ -201,28 +283,41 @@ def make_module(ranges, words, symbols):
         while stack and stack[-1][1] <= start:
             stack.pop()
         if stack and end > stack[-1][1]:
-            raise ValueError(f'Overlapping runtime definitions near {name}')
+            raise ValueError(f"Overlapping runtime definitions near {name}")
         refs = {stack[-1][2]} if stack else set()
         entry = (start, end, name, refs)
         stack.append(entry)
         definitions.append(entry)
-    return {'roots': sorted(roots), 'definitions': [
-        [start, end, name, sorted(refs - {name})] for start, end, name, refs in definitions]}
+    return {
+        "roots": sorted(roots),
+        "definitions": [
+            [start, end, name, sorted(refs - {name})]
+            for start, end, name, refs in definitions
+        ],
+    }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check', action='store_true')
+    parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    headers = {m.name: (DIRECTORY / f'{m.name}.h').read_bytes() for m in modules()}
-    if any(b'##' in source for source in headers.values()):
-        raise ValueError('Token pasting requires explicit dependency analysis')
+    headers = {
+        m.name: (DIRECTORY / f"{m.name}.h").read_bytes() for m in modules()
+    }
+    if any(b"##" in source for source in headers.values()):
+        raise ValueError("Token pasting requires explicit dependency analysis")
     ranges, words, positions = analyze(headers)
     symbols = {name for spans in ranges.values() for _, _, name in spans}
-    data = {'version': VERSION, 'sha256': fingerprint(headers), 'parser': 'clang-20 c++17',
-            'modules': {n: make_module(ranges[n], words[n], symbols) for n in headers}}
-    scopes = {('pyrt',): 0}
-    for name, module in data['modules'].items():
+    data = {
+        "version": VERSION,
+        "sha256": fingerprint(headers),
+        "parser": "clang-20 c++17",
+        "modules": {
+            n: make_module(ranges[n], words[n], symbols) for n in headers
+        },
+    }
+    scopes = {("pyrt",): 0}
+    for name, module in data["modules"].items():
         # Validate exact token boundaries, including macro expansion locations.
         exports = defaultdict(list)
         for i, word in words[name]:
@@ -232,18 +327,25 @@ def main():
                 path, spelling = next(iter(targets))
                 if word == spelling:
                     exports[scopes.setdefault(path, len(scopes))].append(end)
-        module['exports'] = exports
-    if not any(m['exports'] for m in data['modules'].values()):
-        raise ValueError('No runtime symbol positions found')
+        module["exports"] = exports
+    if not any(m["exports"] for m in data["modules"].values()):
+        raise ValueError("No runtime symbol positions found")
     # Keep one module per line so a header edit produces a localized diff.
-    text = json.dumps(data, separators=(',', ':')).replace('"roots":', '\n"roots":') + '\n'
+    text = (
+        json.dumps(data, separators=(",", ":")).replace(
+            '"roots":', '\n"roots":'
+        )
+        + "\n"
+    )
     if args.check:
         if INDEX.read_text() != text:
-            raise SystemExit('Stale runtime/INDEX: regenerate with tools/build_runtime_index.py')
+            raise SystemExit(
+                "Stale runtime/INDEX: regenerate with tools/build_runtime_index.py"
+            )
     else:
-        INDEX.write_text(text, encoding='utf-8')
-    print(f'{sum(map(len, ranges.values()))} definitions, {len(text)} bytes')
+        INDEX.write_text(text, encoding="utf-8")
+    print(f"{sum(map(len, ranges.values()))} definitions, {len(text)} bytes")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

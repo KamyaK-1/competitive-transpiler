@@ -19,8 +19,12 @@ from .scopes import stmt_lists, walk_stmt_lists
 
 
 def removable(s: ast.stmt) -> str | None:
-    if (isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name)
-            and isinstance(s.value, ast.Lambda)):
+    if (
+        isinstance(s, ast.Assign)
+        and len(s.targets) == 1
+        and isinstance(s.targets[0], ast.Name)
+        and isinstance(s.value, ast.Lambda)
+    ):
         a = s.value.args
         if not a.defaults and not any(d is not None for d in a.kw_defaults):
             return s.targets[0].id
@@ -32,14 +36,27 @@ def split_lambda_tuples(tree: ast.Module) -> None:
     for _, _, sub in walk_stmt_lists(tree):
         out: list[ast.stmt] = []
         for s in sub:
-            if (isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Tuple)
-                    and isinstance(s.value, ast.Tuple) and len(s.targets[0].elts) == len(s.value.elts)
-                    and all(isinstance(x, ast.Name) for x in s.targets[0].elts)
-                    and len({x.id for x in s.targets[0].elts}) == len(s.targets[0].elts)  # type: ignore[attr-defined]
-                    and all(isinstance(x, ast.Lambda) and removable(ast.Assign(targets=[ast.Name(id="_")], value=x))
-                            for x in s.value.elts)):
-                out += [ast.copy_location(ast.Assign(targets=[tg], value=v), s)
-                        for tg, v in zip(s.targets[0].elts, s.value.elts)]
+            if (
+                isinstance(s, ast.Assign)
+                and len(s.targets) == 1
+                and isinstance(s.targets[0], ast.Tuple)
+                and isinstance(s.value, ast.Tuple)
+                and len(s.targets[0].elts) == len(s.value.elts)
+                and all(isinstance(x, ast.Name) for x in s.targets[0].elts)
+                and len({x.id for x in s.targets[0].elts})
+                == len(s.targets[0].elts)  # type: ignore[attr-defined]
+                and all(
+                    isinstance(x, ast.Lambda)
+                    and removable(
+                        ast.Assign(targets=[ast.Name(id="_")], value=x)
+                    )
+                    for x in s.value.elts
+                )
+            ):
+                out += [
+                    ast.copy_location(ast.Assign(targets=[tg], value=v), s)
+                    for tg, v in zip(s.targets[0].elts, s.value.elts)
+                ]
             else:
                 out.append(s)
         sub[:] = out
@@ -67,7 +84,11 @@ def sweep(body: list[ast.stmt], used: set[str], in_class: bool) -> bool:
         if isinstance(s, ast.ClassDef):
             changed |= sweep(s.body, used, True)
             continue
-        inner = False if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)) else in_class  # method bodies are local
+        inner = (
+            False
+            if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))
+            else in_class
+        )  # method bodies are local
         for sub in stmt_lists(s):
             changed |= sweep(sub, used, inner)
     return changed

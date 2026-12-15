@@ -15,12 +15,22 @@ def alias_class_methods(tree: ast.Module) -> ast.Module:
     for cls in [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]:
         defined: dict[str, ast.FunctionDef] = {}
         body: list[ast.stmt] = []
-        names = {s.name for s in cls.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        names = {
+            s.name
+            for s in cls.body
+            if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
         for s in cls.body:
             if isinstance(s, ast.FunctionDef):
                 defined[s.name] = s
-            elif (isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name)
-                  and isinstance(s.value, ast.Name) and s.value.id in defined and s.targets[0].id not in names):
+            elif (
+                isinstance(s, ast.Assign)
+                and len(s.targets) == 1
+                and isinstance(s.targets[0], ast.Name)
+                and isinstance(s.value, ast.Name)
+                and s.value.id in defined
+                and s.targets[0].id not in names
+            ):
                 alias = copy.deepcopy(defined[s.value.id])
                 alias.name = s.targets[0].id
                 ast.copy_location(alias, s)

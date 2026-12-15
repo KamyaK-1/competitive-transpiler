@@ -20,14 +20,31 @@ from .stdlib import IGNORED_MODULES, SUPPORTED_MODULES, is_known
 from .tryimport import stdlib_has
 
 # modules that produce output or affect the environment merely by being imported (or whose import may fail here)
-NO_DROP = {"this", "antigravity", "__hello__", "__phello__", "tkinter", "turtle", "turtledemo", "idlelib", "webbrowser",
-           "readline", "site", "sitecustomize", "usercustomize"}
+NO_DROP = {
+    "this",
+    "antigravity",
+    "__hello__",
+    "__phello__",
+    "tkinter",
+    "turtle",
+    "turtledemo",
+    "idlelib",
+    "webbrowser",
+    "readline",
+    "site",
+    "sitecustomize",
+    "usercustomize",
+}
 
 
 def droppable(module: str) -> bool:
     top = module.split(".")[0]
-    return (top in sys.stdlib_module_names and top not in NO_DROP
-            and module not in SUPPORTED_MODULES and module not in IGNORED_MODULES)
+    return (
+        top in sys.stdlib_module_names
+        and top not in NO_DROP
+        and module not in SUPPORTED_MODULES
+        and module not in IGNORED_MODULES
+    )
 
 
 def referenced_names(tree: ast.Module) -> set[str]:
@@ -43,13 +60,37 @@ def drop_unused_imports(tree: ast.Module) -> ast.Module:
     for _, _, sub in walk_stmt_lists(tree):
         for i, s in enumerate(sub):
             if isinstance(s, ast.Import):
-                keep = [a for a in s.names if not droppable(a.name) or (a.asname or a.name.split(".")[0]) in used]
-            elif isinstance(s, ast.ImportFrom) and not s.level and s.module is not None and droppable(s.module):
-                keep = [a for a in s.names if a.name == "*" or (a.asname or a.name) in used]
-            elif (isinstance(s, ast.ImportFrom) and not s.level and s.module in SUPPORTED_MODULES
-                  and s.module.split(".")[0] in sys.stdlib_module_names):
-                keep = [a for a in s.names if a.name == "*" or (a.asname or a.name) in used or is_known(f"{s.module}.{a.name}")
-                        or not stdlib_has(s.module, [a.name])]
+                keep = [
+                    a
+                    for a in s.names
+                    if not droppable(a.name)
+                    or (a.asname or a.name.split(".")[0]) in used
+                ]
+            elif (
+                isinstance(s, ast.ImportFrom)
+                and not s.level
+                and s.module is not None
+                and droppable(s.module)
+            ):
+                keep = [
+                    a
+                    for a in s.names
+                    if a.name == "*" or (a.asname or a.name) in used
+                ]
+            elif (
+                isinstance(s, ast.ImportFrom)
+                and not s.level
+                and s.module in SUPPORTED_MODULES
+                and s.module.split(".")[0] in sys.stdlib_module_names
+            ):
+                keep = [
+                    a
+                    for a in s.names
+                    if a.name == "*"
+                    or (a.asname or a.name) in used
+                    or is_known(f"{s.module}.{a.name}")
+                    or not stdlib_has(s.module, [a.name])
+                ]
             else:
                 continue
             if len(keep) == len(s.names):
