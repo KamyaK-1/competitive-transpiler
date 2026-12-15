@@ -1,5 +1,5 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/matrix_rank_mod_2
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 input = sys.stdin.readline
@@ -9,7 +9,7 @@ rows = []
 for _ in range(n):
     rows.append(int(input().strip() or "0", 2))
 
-# 各行を整数のビット列として、掃き出す
+# Eliminate each row as an integer bit string
 rank = 0
 for bit in range(m - 1, -1, -1):
     pivot = -1

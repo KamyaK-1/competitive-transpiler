@@ -18,8 +18,10 @@ for i in range(q):
     by_a[qa[i]].append(i)
 
 ans = [0] * q
-# シーウィード（seaweed）の組み合わせ: v[j] は、s の先頭 a 文字を処理したときに、列 j の下端にある線の番号
-# 番号 i < m は、行 i の左端から出た線。番号 m + j は、列 j の上端から出た線
+# Seaweed combination: v[j] is the number of the line at the bottom of column j
+# after processing the first a characters of s
+# Number i < m is a line leaving the left end of row i. Number m + j is a line
+# leaving the top of column j.
 v = [m + j for j in range(n)]
 tree = [0] * (n + 2)
 for a in range(0, m + 1):
@@ -35,7 +37,8 @@ for a in range(0, m + 1):
         continue
     if a == 0:
         continue
-    # 答え = (c - b) - #{ j < c かつ v[j] が上端の線で、その出発列 v[j] - m が b 以上 }
+    # Answer = (c - b) - #{ j < c : v[j] is a top line and its starting column
+    # v[j] - m is at least b }
     buckets = {}
     for i in by_a[a]:
         buckets.setdefault(qc[i], []).append(i)
@@ -51,7 +54,8 @@ for a in range(0, m + 1):
                     p += p & (-p)
         if c in buckets:
             for i in buckets[c]:
-                # 出発列が b 以上: 全体 - 出発列が b 未満（1 始まりの位置で b 以下）
+                # Starting column at least b: total minus those with starting
+                # column less than b (at most b in 1-based positions)
                 total = 0
                 p = n
                 while p > 0:

@@ -1,4 +1,7 @@
-# 型の違う値（list と int など）を取り得る変数、条件式、関数の戻り値（ユニオン型）: 保存、受け渡し、表示、真偽値、等価の比較
+# Variables, conditional expressions, and function returns
+# (unions) that can hold values of different types (list, int,
+# etc.): storing, passing, displaying, truthiness, and equality
+# comparisons.
 import sys
 
 n = len(sys.argv)

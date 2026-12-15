@@ -35,7 +35,7 @@ def prefix(i):
     return s
 
 
-# Mo 法。窓 [cl, cr) の転倒数を cur に持つ
+# Mo method. Keep the inversion count of the window [cl, cr) in cur.
 cl = 0
 cr = 0
 cur = 0

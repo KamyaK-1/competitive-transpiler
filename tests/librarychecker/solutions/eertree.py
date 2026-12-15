@@ -4,7 +4,8 @@ import sys
 s = sys.stdin.readline().strip()
 n = len(s)
 
-# 節点 0 が奇数長の根（長さ -1）、節点 1 が偶数長の根（長さ 0）
+# Node 0 is the odd-length root (length -1); node 1 is the even-length root
+# (length 0)
 length = [-1, 0]
 link = [0, 0]
 parent = [0, 0]
@@ -42,7 +43,7 @@ for i in range(n):
 
 
 def number(node):
-    # 奇数長の根は -1、偶数長の根は 0、それ以外は作られた順に 1, 2, ...
+    # Odd root is -1, even root is 0, others are 1, 2, ... in creation order
     return node - 1
 
 

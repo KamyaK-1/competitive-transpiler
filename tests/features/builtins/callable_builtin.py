@@ -1,4 +1,5 @@
-# callable(x): 関数、クラス、lambda は真。数値、文字列、リスト、クラスのインスタンス（__call__ なし）は偽
+# callable(x): functions, classes, and lambdas are true; numbers, strings,
+# lists, and class instances (without __call__) are false
 def f(x):
     return x
 

@@ -8,7 +8,8 @@ INF = 4 * 10**18
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# Segment Tree Beats。各節点は、和、最大値と 2 番目の最大値と最大値の個数、最小値と 2 番目の最小値と最小値の個数、加算の遅延を持つ
+# Segment Tree Beats. Each node holds the sum, maximum, second maximum and its
+# count, minimum, second minimum and its count, and an addition delay.
 size = 1
 while size < n:
     size *= 2
@@ -29,7 +30,7 @@ def pull(x):
     l = 2 * x
     r = 2 * x + 1
     total[x] = total[l] + total[r]
-    # 最大値
+    # Maximum
     if mx[l] > mx[r]:
         mx[x] = mx[l]
         mxc[x] = mxc[l]
@@ -42,7 +43,7 @@ def pull(x):
         mx[x] = mx[l]
         mxc[x] = mxc[l] + mxc[r]
         mx2[x] = max(mx2[l], mx2[r])
-    # 最小値
+    # Minimum
     if mn[l] < mn[r]:
         mn[x] = mn[l]
         mnc[x] = mnc[l]
@@ -80,7 +81,7 @@ def apply_add(x, v):
 
 
 def apply_chmin(x, v):
-    # mx2[x] < v < mx[x] のとき
+    # When mx2[x] < v < mx[x]
     total[x] -= (mx[x] - v) * mxc[x]
     if mn[x] == mx[x]:
         mn[x] = v
@@ -90,7 +91,7 @@ def apply_chmin(x, v):
 
 
 def apply_chmax(x, v):
-    # mn[x] < v < mn2[x] のとき
+    # When mn[x] < v < mn2[x]
     total[x] += (v - mn[x]) * mnc[x]
     if mx[x] == mn[x]:
         mx[x] = v

@@ -1,3 +1,4 @@
-# with open(...) の本体が pass だけでも、ファイルを開く（存在しなければ FileNotFoundError で終了する）
+# Even if the with open(...) body is only pass, the file is opened (and
+# exits with FileNotFoundError if it does not exist)
 with open("x") as f:
     pass

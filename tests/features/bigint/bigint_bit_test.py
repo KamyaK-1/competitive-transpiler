@@ -1,10 +1,11 @@
-# 変換のオプション: --int-overflow=promote
-# 整数のビットの検査 (x >> k) & 1 と、& | ^ を、小さい整数、巨大な整数、負の数で確かめる
+# Transpiler option: --int-overflow=promote
+# Check integer bit tests (x >> k) & 1 and &, |, ^ on small
+# integers, huge integers, and negative numbers.
 _s = 88172645463325252
 
 
 def rnd64():
-    """決定的な乱数（xorshift64）"""
+    """Deterministic random generator (xorshift64)."""
     global _s
     x = _s
     x ^= (x << 13) & 0xFFFFFFFFFFFFFFFF
@@ -36,13 +37,13 @@ for v in values:
         assert (v >> k) & 1 == 1 & (v >> k)
     print(v.bit_length(), "".join(map(str, bits)))
 
-# k が変数、ループで全ビットを調べる
+# k is a variable; loop over all bits.
 x = big(5) | 1
 y = -x
 n = x.bit_length() + 5
 print(sum((x >> i) & 1 for i in range(n)), sum((y >> i) & 1 for i in range(n)), x.bit_count())
 
-# 0 以上どうしと、符号が違う組の & | ^
+# Pairs of non-negative values, and pairs with opposite signs: &, |, ^
 acc = 0
 for a in values:
     for b in values:

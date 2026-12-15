@@ -1,4 +1,5 @@
-# sys.exit に文字列を渡すと、標準エラー出力に書いて、終了コード 1 で終わる
+# Passing a string to sys.exit writes it to standard error and ends with
+# exit code 1
 import sys
 
 print("before")

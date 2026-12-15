@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
+# Expected failure: conversion error
 a = []
 b = a[:]
 b.append("s")

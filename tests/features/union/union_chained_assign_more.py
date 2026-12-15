@@ -1,4 +1,5 @@
-# 連続した代入（a = b = 値）: ユニオン型の変数、float、list の共有、None
+# Chained assignment (a = b = value): union-typed variables,
+# floats, shared lists, and None.
 cnt = ans = 0
 if len("ab") > 1:
     ans = "Handicapped"

@@ -1,4 +1,4 @@
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 
 def check(value, operand):
     a = value

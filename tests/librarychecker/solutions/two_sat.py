@@ -10,7 +10,7 @@ size = 2 * n
 
 
 def node(x):
-    # リテラル x（1 始まり、負なら否定）を頂点番号にする
+    # Map literal x (1-based; negative means negation) to a vertex number
     return 2 * (x - 1) if x > 0 else 2 * (-x - 1) + 1
 
 
@@ -64,7 +64,8 @@ for x in range(n):
     if comp[2 * x] == comp[2 * x + 1]:
         ok = False
         break
-    # Tarjan 法では、トポロジカル順で後ろの成分ほど番号が小さい
+    # With the Tarjan method, components later in topological order get smaller
+    # numbers.
     ans.append(x + 1 if comp[2 * x] < comp[2 * x + 1] else -(x + 1))
 if ok:
     print("s SATISFIABLE")

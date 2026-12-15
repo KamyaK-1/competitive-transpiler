@@ -6,7 +6,8 @@ input = sys.stdin.readline
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# 重心分解。anc[v] は、v の祖先の重心（自分自身を含む）の列で、外側から順に (重心, 距離)
+# Centroid decomposition. anc[v] lists the centroid ancestors of v (including v
+# itself), outermost first, as (centroid, distance).
 adj = [[] for _ in range(n)]
 for _ in range(n - 1):
     u, v = map(int, input().split())
@@ -14,8 +15,9 @@ for _ in range(n - 1):
     adj[v].append(u)
 removed = [False] * n
 anc = [[] for _ in range(n)]
-max_dist = [0] * n  # 重心 c の成分での、c からの最大距離
-max_dist_parent = [0] * n  # 重心 c の成分での、c の親の重心からの最大距離
+max_dist = [0] * n  # Maximum distance from centroid c within its component
+max_dist_parent = [0] * n  # Maximum distance from the parent centroid of c,
+# within the component of centroid c
 parent = [-1] * n
 size = [0] * n
 stack = [0]
@@ -43,7 +45,7 @@ while stack:
         if biggest * 2 <= total:
             centroid = v
             break
-    # centroid から、成分の各頂点への距離
+    # Distance from centroid to each vertex in the component
     dist = {centroid: 0}
     order = [centroid]
     prev = {centroid: -1}
@@ -63,7 +65,7 @@ while stack:
     for w in adj[centroid]:
         if not removed[w]:
             stack.append(w)
-# 子の重心の成分での、親の重心からの最大距離
+# Maximum distance from the parent centroid within the child centroid component
 for v in range(n):
     chain = anc[v]
     for i in range(1, len(chain)):
@@ -83,7 +85,7 @@ def bit_add(bit, i, x):
 
 
 def bit_prefix(bit, i):
-    # 距離が i 未満の合計
+    # Sum over distances less than i
     s = 0
     if i > len(bit) - 1:
         i = len(bit) - 1

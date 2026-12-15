@@ -1,4 +1,6 @@
-# ユニオン型の値への添字の代入、大小比較、整数が必要な場所（添字、range）、for の変数
+# Subscript assignment to a union value, ordering comparisons,
+# places requiring an integer (subscripts, range), and for-loop
+# variables.
 import sys
 
 n = len(sys.argv)

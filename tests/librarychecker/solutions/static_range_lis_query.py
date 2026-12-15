@@ -3,10 +3,13 @@ import sys
 
 sys.setrecursionlimit(10000)
 
-# 区間 [l, r) の最長増加部分列の長さ（LIS）を、順列 P について、何度も求める。
-# 方法（Tiskin のシーウィード）: P と恒等置換の、部分文字列どうしの LCS を、1 つの置換行列 row で表す。
-# 値を上下の半分に分け、それぞれの row を求めて、単位モンジュ行列の積（steady ant）で合わせる。
-# 答え = (r - l) - #{ i >= l : row[i] < r }
+# Repeatedly compute the length of the longest increasing subsequence (LIS) on
+# interval [l, r) for permutation P.
+# Method (Tiskin seaweed): represent the LCSs of substrings of P and the
+# identity permutation by a single permutation matrix row.
+# Split values into upper and lower halves, compute each row, and combine them
+# with a product of unit Monge matrices (steady ant).
+# Answer = (r - l) - #{ i >= l : row[i] < r }
 
 NONE = -1
 
@@ -21,7 +24,8 @@ def inverse(p):
 
 
 def unit_monge_dmul(n, a, b):
-    # 単位モンジュ行列の（min, +）積（steady ant）。a, b は、長さ n の置換。結果は、行ごとの列
+    # The (min, +) product of unit Monge matrices (steady ant). a and b are
+    # permutations of length n. The result is a column per row.
     if n == 1:
         return [0]
     c_row = [0] * n
@@ -58,7 +62,7 @@ def unit_monge_dmul(n, a, b):
     pos_col = 0
     while row != 0:
         while pos_col != n:
-            # pos を右へ 1 つ動かしてみる
+            # Try moving pos one step to the right
             t_delta = pos_delta
             if b[pos_col] < mid:
                 if c_col[pos_col] >= row:
@@ -72,7 +76,7 @@ def unit_monge_dmul(n, a, b):
             else:
                 break
         row -= 1
-        # neg と pos を、上へ動かす
+        # Move neg and pos upward
         if a[row] < mid:
             if c_row[row] >= neg_col:
                 neg_delta -= 1
@@ -97,21 +101,26 @@ def unit_monge_dmul(n, a, b):
 
 
 def subunit_monge_dmul(a, b):
-    # 部分置換（行ごとに、列が 1 つあるか、NONE）の、（min, +）積。
-    # 置換に直して、unit_monge_dmul で積を求め、元の形に戻す。
+    # The (min, +) product of partial permutations (for each row, one column or
+    # NONE).
+    # Convert to permutations, compute the product with unit_monge_dmul, and
+    # convert back.
     n = len(a)
-    # a: 値のある行を、下に詰める。上には、使われていない列を、昇順に置く
+    # a: pack rows that have values downward. Above them, place unused columns
+    # in ascending order.
     a_rows = [i for i in range(n) if a[i] != NONE]
     a_used = [False] * n
     for i in a_rows:
         a_used[a[i]] = True
     full_a = [j for j in range(n) if not a_used[j]] + [a[i] for i in a_rows]
-    # b: 値のある列を、左に詰める。その列にある行を並べ、残りには、値のない行を、昇順に置く
+    # b: pack columns that have values to the left. List the rows in those
+    # columns, and place valueless rows in the remaining positions in ascending
+    # order.
     b_inv = inverse(b)
     b_cols = [j for j in range(n) if b_inv[j] != NONE]
     full_b = [b_inv[j] for j in b_cols] + [i for i in range(n) if b[i] == NONE]
     c = unit_monge_dmul(n, full_a, full_b)
-    # 詰めた分を取り除いて、元の行と列に戻す
+    # Remove the packed part and restore the original rows and columns.
     result = [NONE] * n
     k = len(a_rows)
     for t in range(k):
@@ -163,7 +172,8 @@ row = seaweed_doubling(perm)
 for i in range(n):
     if row[i] == NONE:
         row[i] = n
-# 区間 [l, r) の答え = (r - l) - #{ i >= l : row[i] < r }。l の降順に、row[i] を足していき、値で数える
+# Answer for [l, r) is (r - l) - #{ i >= l : row[i] < r }. Add row[i] in
+# decreasing l and count by value.
 qs = [[] for _ in range(n + 1)]
 ql = [0] * q
 qr = [0] * q
@@ -181,7 +191,7 @@ for l in range(n, -1, -1):
             p += p & (-p)
     for k in qs[l]:
         r = qr[k]
-        # row[i] < r の個数 = 値が 0 .. r-1 の個数
+        # Number of row[i] < r equals the number of values in 0 .. r-1
         s = 0
         p = r
         while p > 0:

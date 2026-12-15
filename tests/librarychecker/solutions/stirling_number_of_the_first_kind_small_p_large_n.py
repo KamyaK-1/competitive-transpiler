@@ -15,7 +15,7 @@ for i in range(p - 1, 0, -1):
 
 
 def binom(n, k):
-    # ルーカスの定理
+    # Lucas theorem
     if k < 0 or k > n:
         return 0
     res = 1
@@ -30,7 +30,8 @@ def binom(n, k):
     return res
 
 
-# 符号つき第 1 種スターリング数 s(b, t)（b < p）を、三角形の形で、平らに並べる
+# Lay out signed Stirling numbers of the first kind s(b, t) (b < p) flat in
+# triangular form
 tri = [0] * (p * (p + 1) // 2 + 1)
 tri[0] = 1
 for b in range(1, p):
@@ -50,12 +51,13 @@ for i in range(t):
     k = int(data[3 + 2 * i])
     a = n // p
     b = n % p
-    # (x^p - x)^a * (x)_b の x^k の係数。(x^p - x)^a = Σ_j C(a, j) (-1)^(a-j) x^((p-1) j + a)
+    # Coefficient of x^k in (x^p - x)^a * (x)_b. (x^p - x)^a = Σ_j C(a, j)
+    # (-1)^(a-j) x^((p-1) j + a)
     d = k - a
     if d < 0:
         out.append(0)
         continue
-    # t = d - (p - 1) j が、0 以上 b 以下
+    # t = d - (p - 1) j is between 0 and b inclusive
     j_hi = d // (p - 1)
     lo_num = d - b
     j_lo = 0

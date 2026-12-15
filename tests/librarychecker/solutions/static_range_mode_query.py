@@ -8,18 +8,19 @@ from bisect import bisect_left
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# 値を座標圧縮し、値ごとの出現位置を持つ
+# Coordinate-compress values and hold occurrence positions per value.
 vals = sorted(set(a))
 k = len(vals)
 index_of = {v: i for i, v in enumerate(vals)}
 b = [index_of[x] for x in a]
 positions = [[] for _ in range(k)]
-rank = [0] * n  # b[i] の出現位置の列の中での、i の番号
+rank = [0] * n  # Index of i within the occurrence-position list of b[i]
 for i in range(n):
     rank[i] = len(positions[b[i]])
     positions[b[i]].append(i)
 
-# 平方分割。block_mode[i][j] は、ブロック i から j までの最頻値（の圧縮後の値）と個数
+# Square-root decomposition. block_mode[i][j] is the mode (compressed value)
+# from block i to j and its count.
 size = max(1, int(n ** 0.5))
 nb = (n + size - 1) // size
 mode_val = [[0] * nb for _ in range(nb)]
@@ -55,7 +56,8 @@ for _ in range(q):
         v = b[i]
         pos = positions[v]
         p = rank[i]
-        # i を含む位置から、best + 1 個目までが [l, r) に入れば、個数を増やせる
+        # If positions from the one containing i up to the (best + 1)-th lie in
+        # [l, r), the count can be increased.
         while p + best < len(pos) and pos[p + best] < r:
             best += 1
             best_val = v

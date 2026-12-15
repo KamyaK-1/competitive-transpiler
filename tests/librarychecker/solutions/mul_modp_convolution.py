@@ -100,6 +100,6 @@ if p > 2:
         k = pw[x % q]
         c[k] = (c[k] + prod[x]) % MOD
 else:
-    # p = 2: 添字は 0 と 1。1 * 1 = 1
+    # p = 2: indices are 0 and 1; 1 * 1 = 1
     c[1] = a[1] * b[1] % MOD
 print(*c)

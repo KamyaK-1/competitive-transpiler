@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
+# Expected failure: conversion error
 a = []
 for lst in [a]:
     lst.append("x")

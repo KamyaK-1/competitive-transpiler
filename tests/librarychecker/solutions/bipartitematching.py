@@ -10,7 +10,7 @@ for _ in range(m):
     a, b = map(int, input().split())
     adj[a].append(b)
 
-# Hopcroft-Karp 法
+# Hopcroft-Karp method
 match_l = [-1] * left
 match_r = [-1] * right
 dist = [0] * left
@@ -51,7 +51,8 @@ while bfs():
                 it[u] += 1
                 w = match_r[v]
                 if w == -1:
-                    # 増加パスが見つかった。スタックの頂点と辺を、順にたどって更新する
+                    # An augmenting path was found; update along the stacked
+                    # vertices and edges in order
                     path.append(v)
                     for i in range(len(stack)):
                         match_l[stack[i]] = path[i]

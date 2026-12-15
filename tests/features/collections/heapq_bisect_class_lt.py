@@ -1,4 +1,5 @@
-# __lt__ を定義したクラスのオブジェクトを、heapq の各関数と、bisect に渡す（要素の比較は、クラスの __lt__ を使う）
+# Passing objects of a class defining __lt__ to heapq functions and bisect
+# (element comparisons use the class's __lt__)
 import bisect
 import heapq
 

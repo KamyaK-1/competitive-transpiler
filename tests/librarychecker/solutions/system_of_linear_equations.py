@@ -11,7 +11,7 @@ b = list(map(int, input().split()))
 for i in range(n):
     a[i].append(b[i])
 
-# 拡大係数行列を、被約階段形にする
+# Reduce the augmented coefficient matrix to reduced row echelon form
 pivots = []
 rank = 0
 for col in range(m):

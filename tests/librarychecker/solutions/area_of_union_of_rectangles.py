@@ -17,7 +17,8 @@ ys = sorted(set(ys))
 m = len(ys)
 index = {y: i for i, y in enumerate(ys)}
 
-# 区間 [ys[i], ys[i + 1]) ごとに、被覆の回数を持つセグメント木。covered[node] は、節点の区間のうち、覆われている長さ
+# Segment tree with coverage counts for each interval [ys[i], ys[i+1]);
+# covered[node] is the covered length within the node's interval
 size = 1
 while size < max(1, m - 1):
     size *= 2

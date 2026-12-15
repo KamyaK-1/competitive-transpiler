@@ -1,4 +1,4 @@
-# 入れ子の関数を、key= や map に渡す。入れ子の入れ子も使う
+# Passing a nested function to key= / map, including doubly nested ones
 def process(xs, k):
     def key(x):
         return (x % k, -x)

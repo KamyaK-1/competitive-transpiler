@@ -1,4 +1,5 @@
-# list の基本操作。添字は負でもよく、スライスは範囲を切り詰める
+# Basic list operations: negative indices are allowed, and slices are
+# clamped to the valid range
 a = [3, 1, 4, 1, 5, 9, 2, 6]
 print(a, len(a), a[0], a[-1], a[2:5], a[::2], a[::-1], a[-3:], a[:100])
 a.append(7)

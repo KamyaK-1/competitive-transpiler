@@ -1,4 +1,5 @@
-# ファイルオブジェクトを、関数の引数、クラスの属性、リストの要素として使う。os.path.join と os.getcwd
+# Using file objects as function arguments, class attributes, and list
+# elements; os.path.join and os.getcwd
 import os
 
 

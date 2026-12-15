@@ -8,7 +8,7 @@ MOD = 998244353
 
 
 def power_table(d, size):
-    # i^d（i = 0 .. size - 1）を、線形篩で求める。0^0 = 1
+    # Compute i^d (i = 0 .. size - 1) with a linear sieve. 0^0 = 1
     pw = [0] * size
     if size > 0:
         pw[0] = 1 if d == 0 else 0
@@ -60,5 +60,5 @@ else:
         ik = ik * inv_r % MOD
     den = pow((inv_r - 1) % MOD, m, MOD)
     c = (MOD - num) % MOD * pow(den, MOD - 2, MOD) % MOD
-    # |r| < 1 のとき r^n -> 0 なので、極限は -F(0) = -c
+    # When |r| < 1, r^n -> 0, so the limit is -F(0) = -c.
     print((MOD - c) % MOD)

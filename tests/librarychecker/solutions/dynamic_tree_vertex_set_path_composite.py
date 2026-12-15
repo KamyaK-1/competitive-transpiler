@@ -17,7 +17,8 @@ ch0 = [0] * (n + 1)
 ch1 = [0] * (n + 1)
 par = [0] * (n + 1)
 rev = [False] * (n + 1)
-# 集約: 順方向（中順で、左から順に適用）と、逆方向（右から順に適用）の合成 (a, b)
+# Aggregate: compositions (a, b) for the forward direction (applied
+# left-to-right in-order) and the reverse direction (applied right-to-left)
 fwd_a = fa[:]
 fwd_b = fb[:]
 bwd_a = fa[:]
@@ -43,13 +44,13 @@ def push(x):
 def update(x):
     l = ch0[x]
     r = ch1[x]
-    # 順方向: l の部分、x、r の部分の順に適用する
+    # Forward: apply l's part, then x, then r's part
     a1, b1 = fwd_a[l], fwd_b[l]
     a2 = fa[x] * a1 % MOD
     b2 = (fa[x] * b1 + fb[x]) % MOD
     fwd_a[x] = fwd_a[r] * a2 % MOD
     fwd_b[x] = (fwd_a[r] * b2 + fwd_b[r]) % MOD
-    # 逆方向: r の部分（逆順）、x、l の部分（逆順）の順に適用する
+    # Reverse: apply r's part (reversed), then x, then l's part (reversed)
     a1, b1 = bwd_a[r], bwd_b[r]
     a2 = fa[x] * a1 % MOD
     b2 = (fa[x] * b1 + fb[x]) % MOD

@@ -1,20 +1,21 @@
 name: Library Checker
 
-# 手動で実行する。問題名を空白区切りで指定すると、その問題だけを検証する（空なら solutions/ の全件）。
-# 全ケースで正しさを検証する。性能の比較は Bench ワークフローが担当する。
+# Run manually. Whitespace-separated problem names verify only
+# those problems (empty: all of solutions/). Verify correctness
+# on all cases; the Bench workflow handles performance.
 on:
   workflow_dispatch:
     inputs:
       problems:
-        description: "検証する問題名（空白区切り。空なら全件）"
+        description: "Problem names to verify (space-separated; empty means all)"
         required: false
         default: ""
       tle_factor:
-        description: "制限時間（info.toml の timelimit）に掛ける倍率"
+        description: "Multiplier for the time limit (info.toml timelimit)"
         required: false
         default: "1"
       compact:
-        description: "すべての変換を --compact で行う"
+        description: "Transpile everything with --compact"
         required: false
         default: false
         type: boolean
@@ -59,18 +60,18 @@ jobs:
           lscpu
           cat /proc/cpuinfo
       - uses: astral-sh/setup-uv@v10.4.0
-      - name: competitive-verifier を入れる
+      - name: Install competitive-verifier
         run: |
           mkdir -p .cache/lc
           uv venv .cache/lc/venv
           uv pip install --python .cache/lc/venv/bin/python "competitive-verifier==4.2.3"
-      - name: 検証する
+      - name: Verify
         env:
           PROBLEMS: ${{ matrix.problems }}
         run: |
           # shellcheck disable=SC2086
           uv run python tests/librarychecker/run_verify.py $PROBLEMS
-      - name: 結果を保存する
+      - name: Save results
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -79,7 +80,7 @@ jobs:
             build/lc/summary-${{ matrix.id }}.json
             build/lc/environment-${{ matrix.id }}.json
           if-no-files-found: warn
-      - name: 詳細なログを保存する
+      - name: Save detailed logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -98,7 +99,7 @@ jobs:
         with:
           pattern: summary-*
           path: summaries
-      - name: 結果をまとめる
+      - name: Summarize results
         run: |
           # timings.json feeds the job balancing of the next full run (commit it when appropriate).
           python3 tests/librarychecker/summarize.py summaries summaries/all.json --timings summaries/timings.json >> "$GITHUB_STEP_SUMMARY"

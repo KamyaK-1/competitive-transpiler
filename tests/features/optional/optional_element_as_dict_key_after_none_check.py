@@ -1,5 +1,6 @@
-# 期待する失敗: ビルド失敗
-# list[Optional[int]] の要素を、None でないと確かめたあとの式で、dict のキーに使う
+# Expected failure: build failure
+# Use an element of list[Optional[int]] as a dict key in an
+# expression after confirming it is not None
 dic = {0: ["a", "b"], 1: ["c"]}
 lst = [0, None, 1]
 for j in range(3):

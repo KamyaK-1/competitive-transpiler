@@ -9,7 +9,7 @@ children = [[] for _ in range(n)]
 for i, p in enumerate(map(int, input().split()), 1):
     children[p].append(i)
 
-# オイラーツアー（行きがけ順）
+# Euler tour (preorder)
 tin = [0] * n
 tout = [0] * n
 order = 0
@@ -29,7 +29,7 @@ while stack:
         tout[v] = order
         stack.pop()
 
-# Fenwick 木
+# Fenwick tree
 tree = [0] * (n + 1)
 
 

@@ -7,7 +7,8 @@ MOD = 998244353
 
 n, q = map(int, input().split())
 
-# 動的セグメント木。節点 0 は「存在しない節点」で、恒等関数を表す。区間 [0, size) の根は、節点 1
+# Dynamic segment tree. Node 0, the absent node, represents the identity
+# function. The root for [0, size) is node 1.
 size = 1
 while size < n:
     size *= 2
@@ -48,13 +49,14 @@ def update(p, c, d):
     for v in reversed(path):
         l = left[v]
         r = right[v]
-        # 左の関数を先に適用する
+        # Apply the left function first
         fa[v] = fa[r] * fa[l] % MOD
         fb[v] = (fa[r] * fb[l] + fb[r]) % MOD
 
 
 def query(node, lo, hi, ql, qr):
-    # 区間 [ql, qr) と、節点の区間 [lo, hi) が交わる部分の合成関数 (a, b)
+    # Composite function (a, b) over the intersection of [ql, qr) and the node
+    # interval [lo, hi)
     if node == 0 or qr <= lo or hi <= ql:
         return 1, 0
     if ql <= lo and hi <= qr:
@@ -65,7 +67,7 @@ def query(node, lo, hi, ql, qr):
     return ra * la % MOD, (ra * lb + rb) % MOD
 
 
-# 節点 1 を根として作る
+# Build with node 1 as the root
 out = []
 for _ in range(q):
     t = input().split()

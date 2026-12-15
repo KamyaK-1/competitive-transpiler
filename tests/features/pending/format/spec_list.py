@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: には書式指定を使えません
+# Expected failure: conversion error
+# Current transpiler error: cannot use a format spec
 a = [1, 2]
 print(f"{a:>10}")

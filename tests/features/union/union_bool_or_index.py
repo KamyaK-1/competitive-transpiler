@@ -1,4 +1,4 @@
-# int と bool の or の値を、list の添字にする
+# Use an int-or-bool or result as a list index.
 nxt = [[0] * 3 for _ in range(2)]
 for smaller in range(2):
     for x in range(3):

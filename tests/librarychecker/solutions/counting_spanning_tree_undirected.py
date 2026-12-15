@@ -16,7 +16,8 @@ for _ in range(m):
     lap[u][v] -= 1
     lap[v][u] -= 1
 
-# ラプラシアンから、最後の行と列を除いた行列の行列式（行列木定理）
+# Determinant of the Laplacian with the last row and column removed (Matrix Tree
+# theorem)
 size = n - 1
 a = [[x % MOD for x in lap[i][:size]] for i in range(size)]
 det = 1

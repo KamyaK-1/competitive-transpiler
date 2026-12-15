@@ -1,4 +1,5 @@
-# クラス変数を None にしておき、インスタンスの属性に list を代入する（None と list の混在 = Optional[list]）
+# A class variable starts as None, then a list is assigned to an
+# instance attribute (None and list mixed = Optional[list])
 class Tracker:
     count = 0
     names = []

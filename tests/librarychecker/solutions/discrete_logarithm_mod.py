@@ -6,7 +6,8 @@ input = sys.stdin.readline
 
 
 def solve(x, y, m):
-    # x^k ≡ y (mod m) となる最小の k。なければ -1（baby-step giant-step。m と x が互いに素でなくてもよい）
+    # Smallest k with x^k ≡ y (mod m), or -1 if none (baby-step giant-step; x
+    # and m need not be coprime)
     x %= m
     y %= m
     if y == 1 % m:
@@ -25,7 +26,7 @@ def solve(x, y, m):
         d = d * (x // g) % m
         if d == y % m:
             return count
-    # ここで gcd(x, m) = 1。d * x^t ≡ y (mod m) を解く
+    # Now gcd(x, m) = 1; solve d * x^t ≡ y (mod m)
     n = isqrt(m) + 1
     baby = {}
     cur = y % m

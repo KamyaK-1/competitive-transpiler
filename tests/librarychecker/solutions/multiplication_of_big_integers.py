@@ -1,5 +1,5 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/multiplication_of_big_integers
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 input = sys.stdin.readline

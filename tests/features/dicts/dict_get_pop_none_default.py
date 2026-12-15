@@ -1,4 +1,5 @@
-# dict.get(キー, None) と dict.pop(キー, None): キーがなければ None、あれば値（結果は Optional）
+# dict.get(key, None) and dict.pop(key, None): None if the key is absent,
+# otherwise the value (result is Optional)
 d = {0: 5, 1: 7, 2: 9}
 x = d.get(5, None)
 y = d.get(0, None)

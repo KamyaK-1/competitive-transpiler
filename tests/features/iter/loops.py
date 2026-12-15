@@ -1,4 +1,4 @@
-# for ループの反復対象: range / list / str / enumerate / zip / reversed
+# Iterables in for loops: range / list / str / enumerate / zip / reversed
 for i, c in enumerate("abc"):
     print(i, c)
 for i, v in enumerate([10, 20], 1):

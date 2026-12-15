@@ -6,7 +6,7 @@ n = len(s)
 
 
 def suffix_array(text):
-    # 接尾辞配列（倍加法）と、各接尾辞の順位
+    # Suffix array (by doubling) and the rank of each suffix
     m = len(text)
     sa = list(range(m))
     rank = [ord(c) for c in text]
@@ -25,7 +25,8 @@ def suffix_array(text):
 
 
 def build_lcp_table(text):
-    # 接尾辞同士の最長共通接頭辞を、O(1) で答えるための、スパーステーブル（Kasai 法で求めた LCP 配列から作る）
+    # Sparse table for answering longest common prefixes of suffixes in O(1)
+    # (built from the LCP array computed by the Kasai method)
     m = len(text)
     sa, rank = suffix_array(text)
     lcp = [0] * m
@@ -73,7 +74,8 @@ for p in range(1, n // 2 + 1):
     for i in range(0, n - p, p):
         j = i + p
         forward = lcp_of(rank_f, table_f, n, i, j)
-        # i - 1 と j - 1 から、左へ何文字一致するか（反転した文字列での、位置 n - i と n - j の LCP）
+        # How many characters match to the left from i - 1 and j - 1 (the LCP at
+        # positions n - i and n - j in the reversed string)
         backward = lcp_of(rank_r, table_r, n, n - i, n - j) if i > 0 else 0
         if forward + backward >= p:
             l = i - backward

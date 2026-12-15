@@ -1,6 +1,8 @@
-# 変換のオプション: --int-overflow=promote
-# operator モジュールの関数と、組み込み関数（sum、max、min、abs、hash、divmod など）を、関数として渡す。
-# 小さい整数、2^62 付近、巨大な整数、負の数で、CPython と比べる
+# Transpiler option: --int-overflow=promote
+# Pass operator-module functions and builtins (sum, max, min,
+# abs, hash, divmod, etc.) as functions.
+# Compare against CPython for small integers, values near
+# 2^62, huge integers, and negative numbers.
 import functools
 import operator
 

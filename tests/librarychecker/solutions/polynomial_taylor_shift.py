@@ -65,7 +65,8 @@ inv_fact[n] = pow(fact[n], MOD - 2, MOD)
 for i in range(n, 0, -1):
     inv_fact[i - 1] = inv_fact[i] * i % MOD
 
-# b_j * j! = sum_{i >= j} (a_i * i!) * (c^(i-j) / (i-j)!)。a_i * i! を逆順に並べて、畳み込む
+# b_j * j! = sum_{i >= j} (a_i * i!) * (c^(i-j) / (i-j)!). Arrange a_i * i! in
+# reverse order and convolve.
 p = [a[n - 1 - i] * fact[n - 1 - i] % MOD for i in range(n)]
 pw = [1] * n
 for i in range(1, n):

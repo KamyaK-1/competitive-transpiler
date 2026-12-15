@@ -75,9 +75,12 @@ if k == 0:
 f_in = [int(data[pos + i]) for i in range(total)]
 g_in = [int(data[pos + total + i]) for i in range(total)]
 
-# 添字 i = i_1 + i_2 N_1 + ... を、そのまま 1 変数の多項式の指数にして掛けると、桁の繰り上がりで、別の項と混ざる。
-# 繰り上がりの回数が分かるように、chi(i) = Σ_j floor(i / (N_1 ... N_j))（j = 1 .. k - 1）で、k 個の組に分ける。
-# 繰り上がりがない（x + y = i のとき chi(i) = chi(x) + chi(y)）組だけが、組の番号の和が、chi(i) と、k を法として一致する。
+# Using the index i = i_1 + i_2 N_1 + ... directly as a univariate exponent
+# mixes terms through digit carries when multiplying.
+# Split into k classes by chi(i) = Σ_j floor(i / (N_1 ... N_j)) (j = 1 .. k -
+# 1), which records the number of carries.
+# Only carry-free pairs (where x + y = i gives chi(i) = chi(x) + chi(y)) have
+# class numbers summing to chi(i) modulo k.
 bases = []
 b = 1
 for j in range(k - 1):

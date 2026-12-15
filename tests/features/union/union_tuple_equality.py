@@ -1,4 +1,5 @@
-# ユニオン型の要素を持つ tuple と、ほかの tuple の比較（要素ごとに、arm の値で比べる）
+# Comparing a tuple with union-typed elements against other
+# tuples (compared element-wise by arm values).
 for run in (1, 0):
     r = (11, run, run != 1 and "s" or "", 33)
     print(r)

@@ -426,7 +426,7 @@ print(*dist)
 `;
 
 function load(key, fallback) { try { return localStorage.getItem(key) ?? fallback; } catch (e) { return fallback; } }
-function save(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* 保存できなくても、動く */ } }
+function save(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* Works even if saving fails. */ } }
 
 const colorScheme = matchMedia("(prefers-color-scheme: dark)");
 const editorTheme = new Compartment();
@@ -615,7 +615,7 @@ worker.onmessage = (ev) => {
     request();
     return;
   }
-  if (m.type !== "result" || m.id !== latest) return; // 古い結果は、捨てる
+  if (m.type !== "result" || m.id !== latest) return; // Discard stale results
   if (m.error) {
     showOutput("", m.error);
     setStatus("Conversion failed (" + Math.round(m.ms) + " ms)");

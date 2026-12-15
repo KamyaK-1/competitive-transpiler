@@ -71,7 +71,7 @@ def trim(a):
 
 
 def pmul(a, b):
-    # 多項式の積（零多項式は []）
+    # Polynomial product (zero polynomial is [])
     if len(a) == 0 or len(b) == 0:
         return []
     if min(len(a), len(b)) <= 24:
@@ -124,7 +124,7 @@ def psub(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n)（f[0] != 0）
+    # f * g ≡ 1 (mod x^n)(f[0] != 0)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -140,7 +140,7 @@ def poly_inv(f, n):
 
 
 def pdivmod(a, b):
-    # a = q * b + r。b は零でない。(q, r)
+    # a = q * b + r with b nonzero; returns (q, r)
     na = len(a)
     nb = len(b)
     if na < nb:
@@ -170,7 +170,7 @@ def pdivmod(a, b):
 
 
 def mat_mul(x, y):
-    # 2 x 2 の行列の積（x = [x00, x01, x10, x11]）
+    # 2x2 matrix product (x = [x00, x01, x10, x11])
     return [
         padd(pmul(x[0], y[0]), pmul(x[1], y[2])),
         padd(pmul(x[0], y[1]), pmul(x[1], y[3])),
@@ -187,7 +187,8 @@ IDENTITY = [[1], [], [], [1]]
 
 
 def hgcd(a, b):
-    # deg a > deg b。M (a, b) = (c, d)、deg d < m <= deg c のような M を返す（m = ceil((deg a + 1) / 2)）
+    # deg a > deg b: return M with M(a, b) = (c, d) and deg d < m <= deg c (m =
+    # ceil((deg a + 1) / 2))
     m = len(a) // 2
     if len(b) <= m:
         return [[1], [], [], [1]]
@@ -218,7 +219,7 @@ def trim_copy(a):
 
 
 def divmod_naive(a, b):
-    # a = q * b + r（b は 0 でない）
+    # a = q * b + r (b is nonzero)
     a = a[:]
     inv_lead = pow(b[-1], MOD - 2, MOD)
     q = [0] * max(0, len(a) - len(b) + 1)
@@ -244,7 +245,7 @@ def sub_mul(a, b, c):
 
 
 def solve_old(f, g):
-    # 拡張ユークリッドの互除法。s * f ≡ r (mod g) を保つ
+    # Extended Euclidean algorithm; maintains s * f ≡ r (mod g)
     r0 = trim_copy(g)
     r1 = trim_copy(f)
     s0 = []
@@ -254,14 +255,14 @@ def solve_old(f, g):
         s2 = sub_mul(s0, q, s1)
         r0, r1 = r1, r
         s0, s1 = s1, s2
-    # r0 が、f と g の最大公約式。定数でなければ、逆元はない
+    # r0 is the gcd of f and g; if it is not constant, no inverse exists
     if len(r0) != 1:
         print(-1)
     else:
         inv_c = pow(r0[0], MOD - 2, MOD)
         h = [x * inv_c % MOD for x in s0]
         h = trim_copy(h)
-        # deg(h) < deg(g) を保証する
+        # Ensure deg(h) < deg(g)
         if len(h) >= len(trim_copy(g)):
             h = divmod_naive(h, trim_copy(g))[1]
         print(len(h))
@@ -269,7 +270,7 @@ def solve_old(f, g):
 
 
 def solve_fast(f, g):
-    # f, g は、trim 済み。g の長さは大きい
+    # f, g are trimmed, and g is long
     if len(f) >= len(g):
         f = pdivmod(f, g)[1]
     if len(f) == 0:

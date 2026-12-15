@@ -1,4 +1,4 @@
-# 関数の中で定義した NamedTuple
+# A NamedTuple defined inside a function
 from typing import NamedTuple
 
 

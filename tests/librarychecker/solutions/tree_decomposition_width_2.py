@@ -12,7 +12,7 @@ m = int(ms)
 adj = [set() for _ in range(n)]
 for _ in range(m):
     line = input().split()
-    while line[0] == "c":  # コメント行
+    while line[0] == "c":  # Comment line
         line = input().split()
     a = int(line[0]) - 1
     b = int(line[1]) - 1
@@ -21,8 +21,8 @@ for _ in range(m):
 
 removed = [False] * n
 stack = [v for v in range(n) if len(adj[v]) <= 2]
-order = []  # 取り除いた順
-bag_nbrs = [None] * n  # 取り除いたときの隣接頂点
+order = []  # Removal order
+bag_nbrs = [None] * n  # Adjacent vertices at removal time
 while stack:
     v = stack.pop()
     if removed[v] or len(adj[v]) > 2:
@@ -50,7 +50,8 @@ if len(order) < n:
 pos = [0] * n
 for i in range(n):
     pos[order[i]] = i
-# 頂点 v の袋は、v とその隣接頂点。親は、隣接頂点のうち、最も早く取り除かれたものの袋
+# The bag of v is v and its neighbors. The parent is the bag of the
+# earliest-removed neighbor.
 lines = ["s td " + str(n) + " 2 " + str(n)]
 for v in range(n):
     lines.append("b " + str(v + 1) + " " + str(v + 1) + "".join(" " + str(u + 1) for u in bag_nbrs[v]))

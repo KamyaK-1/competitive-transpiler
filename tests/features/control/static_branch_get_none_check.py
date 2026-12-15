@@ -1,4 +1,5 @@
-# dict.get の結果を None と比べて、無ければ作って登録する形（値の型は、分岐の中の代入で決まる）
+# Comparing dict.get's result with None and creating/registering it if
+# absent (the value type is fixed by the assignment in the branch).
 
 
 def count(keys):

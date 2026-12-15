@@ -1,11 +1,12 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/inverse_matrix_mod_2
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 input = sys.stdin.readline
 
 n = int(input())
-# 各行を整数のビット列にして、右側に単位行列をつなげて、掃き出す（先頭の文字が、最上位のビット）
+# Pack each row into an integer bit string, append the identity on the right,
+# and eliminate (the first character is the highest bit)
 rows = []
 for i in range(n):
     s = input().strip()

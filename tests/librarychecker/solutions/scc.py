@@ -9,7 +9,7 @@ for _ in range(m):
     a, b = map(int, input().split())
     adj[a].append(b)
 
-# Tarjan 法（反復版）
+# Tarjan method (iterative version)
 index = [-1] * n
 low = [0] * n
 on_stack = [False] * n

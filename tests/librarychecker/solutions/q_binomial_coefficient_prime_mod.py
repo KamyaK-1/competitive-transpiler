@@ -14,7 +14,8 @@ for i in range(t):
     if ns[i] > nmax:
         nmax = ns[i]
 
-# q の位数 d（q^d ≡ 1 となる最小の d）。nmax より大きければ、その先は使わない
+# Order d of q (the smallest d with q^d ≡ 1). If it exceeds nmax, nothing beyond
+# it is used.
 d = nmax + 1
 if q != 0:
     cur = q % m
@@ -25,9 +26,9 @@ if q != 0:
             break
         cur = cur * q % m
         j += 1
-limit = min(d - 1, nmax)  # q 階乗の表は、limit まで
+limit = min(d - 1, nmax)  # Table of q-factorials up to limit
 
-# F[i] = Π_{j=1..i} (1 - q^j)。d 未満では、どれも 0 にならない
+# F[i] = Π_{j=1..i} (1 - q^j). None of these is 0 for values below d.
 F = [1] * (limit + 1)
 qp = 1
 for i in range(1, limit + 1):
@@ -36,7 +37,7 @@ for i in range(1, limit + 1):
 invF = [1] * (limit + 1)
 invF[limit] = pow(F[limit], m - 2, m)
 qp_list_needed = limit
-# invF[i-1] = invF[i] * (1 - q^i)。q^i を、後ろから求め直す
+# invF[i-1] = invF[i] * (1 - q^i). Recompute q^i from the back.
 qpow = pow(q, limit, m)
 qinv = pow(q, m - 2, m) if q % m != 0 else 0
 for i in range(limit, 0, -1):
@@ -46,7 +47,8 @@ for i in range(limit, 0, -1):
     else:
         qpow = 0
 
-# 通常の二項係数（n // d、k // d の部分）。n // d は nmax // d 以下
+# Ordinary binomial coefficient (the n // d, k // d part). n // d is at most
+# nmax // d.
 top = nmax // d
 fact = [1] * (top + 1)
 for i in range(1, top + 1):

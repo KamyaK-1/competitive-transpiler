@@ -1,4 +1,5 @@
-# モジュールの変数。関数から読めて、global 宣言があれば書ける
+# Module variables. Can be read from functions and, with a global
+# declaration, written.
 counter = 0
 items: list[int] = []
 

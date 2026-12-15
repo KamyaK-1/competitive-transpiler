@@ -1,4 +1,5 @@
-# poly の要素を、整数が必要な場所（添字、range、シフト、ビット演算）と、sum に使う
+# Use poly elements where an integer is required (subscripts,
+# range, shifts, bitwise operations) and in sum
 p = [0] * 4
 p[1] = "s"
 p[2] = 3

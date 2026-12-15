@@ -1,5 +1,6 @@
-# 期待する失敗: 変換エラー（join の引数に str を渡す形に対応していない）
-# str.join の引数は、str のほかに、str を要素とする反復可能オブジェクトでもよい。str を渡すと、1 文字ずつ連結する
+# Expected failure: conversion error (passing str to join is not supported)
+# str.join accepts str or any iterable of str elements. Passing
+# str joins it one character at a time
 s = "abc"
 print("#".join(s))
 print("".join(s))

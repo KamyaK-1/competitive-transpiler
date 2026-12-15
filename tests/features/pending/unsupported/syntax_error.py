@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: 構文エラー
+# Expected failure: conversion error
+# Current transpiler error: syntax error
 def f(:
     pass

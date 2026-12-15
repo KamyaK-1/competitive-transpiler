@@ -11,7 +11,7 @@ for _ in range(m):
     adj[a].append(b)
     radj[b].append(a)
 
-# Lengauer-Tarjan 法。semi[v] は、半支配頂点の、深さ優先探索での番号
+# Lengauer-Tarjan method; semi[v] is the DFS number of v's semidominator
 parent = [-1] * n
 semi = [-1] * n
 vertex = []

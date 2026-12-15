@@ -1,5 +1,5 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: ハッシュできない型です
+# Expected failure: conversion error
+# Current transpiler error: unhashable type
 from collections import deque
 
 s = {deque([1])}

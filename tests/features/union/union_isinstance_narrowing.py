@@ -1,4 +1,5 @@
-# ユニオン型の値の isinstance による場合分け: 当たる arm の型として、枝の中で使える
+# Branching on a union value with isinstance: inside the branch,
+# the value can be used as the matching arm's type.
 import sys
 
 

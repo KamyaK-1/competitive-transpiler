@@ -1,4 +1,5 @@
-# 要素に int と float が混在する deque（要素ごとに、int か float かが決まる）
+# A deque mixing int and float elements (each element is int or float
+# individually)
 from collections import deque
 
 f = deque([1.5, 2.5])

@@ -1,4 +1,4 @@
-# 関数。引数と戻り値の型は、呼び出しと return から推論される
+# Functions: argument and return types are inferred from calls and return.
 def fib(n):
     if n < 2:
         return n

@@ -17,7 +17,8 @@ def find(x):
         path.append(x)
         x = parent[x]
     root = x
-    # 根に近い頂点から順に、根への差を求めて、親を根に付け替える
+    # In order from vertices near the root, compute differences to the root and
+    # reparent them to the root.
     for node in reversed(path):
         p = parent[node]
         if p != root:

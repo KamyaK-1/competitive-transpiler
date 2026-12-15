@@ -1,4 +1,5 @@
-# テキストファイルの書き込みと読み込み（open、write、writelines、read、readline、readlines、反復、close、with、print の file=）
+# Reading and writing text files (open, write, writelines, read, readline,
+# readlines, iteration, close, with, print's file=)
 import os
 
 path = "/tmp/competitive_transpiler_test_file_write_read.txt"

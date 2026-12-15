@@ -9,7 +9,8 @@ MOD = 998244353
 n = int(input())
 s = list(map(int, input().split()))
 
-# Berlekamp-Massey 法。C(x) = 1 + C[1] x + ... + C[L] x^L で、sum_j C[j] s[i - j] = 0 を満たす
+# Berlekamp-Massey method; C(x) = 1 + C[1] x + ... + C[L] x^L satisfies sum_j
+# C[j] s[i - j] = 0
 C = [1]
 B = [1]
 L = 0

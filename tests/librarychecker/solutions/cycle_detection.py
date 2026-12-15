@@ -9,7 +9,7 @@ for i in range(m):
     u, v = map(int, input().split())
     adj[u].append((v, i))
 
-# 0: 未訪問、1: 探索中、2: 完了
+# 0: unvisited, 1: being explored, 2: finished
 state = [0] * n
 parent_edge = [-1] * n
 parent_vertex = [-1] * n

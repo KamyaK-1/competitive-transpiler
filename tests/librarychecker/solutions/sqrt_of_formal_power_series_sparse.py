@@ -4,7 +4,7 @@ import sys
 input = sys.stdin.readline
 
 def sqrt_mod(y, p):
-    # Tonelli-Shanks 法。解がなければ -1
+    # Tonelli-Shanks method. Return -1 if there is no solution.
     y %= p
     if y == 0:
         return 0
@@ -71,7 +71,8 @@ else:
             m = (MOD + 1) // 2
             b = [0] * length
             b[0] = r0
-            # g = h^(1/2) のとき h g' = (1/2) h' g。b_i = (1 / (i h0)) sum_{j >= 1} (m j - (i - j)) h_j b_(i-j)
+            # When g = h^(1/2), h g' = (1/2) h' g. b_i = (1 / (i h0)) sum_{j >=
+            # 1} (m j - (i - j)) h_j b_(i-j)
             for i in range(1, length):
                 s = 0
                 for j, a in rest:

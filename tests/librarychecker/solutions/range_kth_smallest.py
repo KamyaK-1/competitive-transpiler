@@ -9,7 +9,7 @@ vals = sorted(set(a))
 m = len(vals)
 rank = {v: i for i, v in enumerate(vals)}
 
-# 永続セグメント木。roots[i] は、a[0:i] を入れた木の根
+# Persistent segment tree. roots[i] is the root of the tree containing a[0:i].
 left = [0]
 right = [0]
 count = [0]

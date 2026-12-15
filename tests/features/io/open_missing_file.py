@@ -1,2 +1,3 @@
-# 存在しないファイルを開くと、FileNotFoundError で終了する（終了コードと、エラーの最終行が CPython と同じ）
+# Opening a nonexistent file ends with FileNotFoundError (exit code and
+# error's last line match CPython's).
 f = open("data.txt")

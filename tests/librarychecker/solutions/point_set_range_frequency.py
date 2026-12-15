@@ -6,7 +6,8 @@ input = sys.stdin.readline
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# オフライン処理。値ごとに、「位置の追加・削除」と「区間の個数の問い合わせ」を、時刻順に並べる
+# Offline processing. For each value, arrange position insertions/deletions and
+# interval count queries in time order.
 events = {}
 
 
@@ -60,7 +61,7 @@ for x in events:
             add(p, -1)
         else:
             ans[idx] = prefix(r) - prefix(p)
-    # 後片付け: この値の位置を、すべて取り除く
+    # Cleanup: remove all positions of this value.
     for kind, p, r, idx in evs:
         if kind == 0:
             add(p, -1)

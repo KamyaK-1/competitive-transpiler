@@ -1,5 +1,5 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/matrix_product_mod_2
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 input = sys.stdin.readline

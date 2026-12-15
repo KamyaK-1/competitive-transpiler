@@ -7,11 +7,11 @@ MOD = 998244353
 data = sys.stdin.buffer.read().split()
 n = int(data[0])
 a = [[int(data[1 + i * n + j]) for j in range(n)] for i in range(n)]
-deg = n // 2 + 1  # 多項式は、deg 未満の次数まで（x^(n/2) の係数が、答え）
+deg = n // 2 + 1  # degrees < deg; coeff. of x^(n/2) is the answer
 
 
 def mul_shift_add(c, p, q):
-    # c += x * p * q（x^deg 以上の項は捨てる）
+    # c += x * p * q (drop terms of degree at least deg)
     for i in range(deg):
         pi = p[i]
         if pi == 0:
@@ -21,8 +21,9 @@ def mul_shift_add(c, p, q):
 
 
 def hafnian_poly(b):
-    # b[i][j]（j < i）は、頂点 i と j の間の辺を表す、x についての多項式。
-    # 末尾の 2 頂点 x, y を取り除いて、残りについて、2 通りの再帰をする
+    # b[i][j] (j < i) is a polynomial in x representing the edge between
+    # vertices i and j.
+    # Remove the last two vertices x, y and recurse on the rest in two ways
     if len(b) == 0:
         ret = [0] * deg
         ret[0] = 1

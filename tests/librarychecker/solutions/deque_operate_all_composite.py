@@ -5,8 +5,10 @@ input = sys.stdin.readline
 
 MOD = 998244353
 
-# 2 本のスタックによる両端キュー。F の末尾が先頭の要素、B の末尾が末尾の要素。
-# 各スタックは、関数 (a, b)（x -> a * x + b）と、底から順に求めた合成を持つ
+# Deque from two stacks; F's tail is the front element and B's tail is the back
+# element.
+# Each stack holds functions (a, b) (x -> a * x + b) and their compositions
+# computed from the bottom
 fa = []
 fb = []
 fagg_a = []
@@ -21,7 +23,7 @@ def push_front(a, b):
     fa.append(a)
     fb.append(b)
     if fagg_a:
-        # 先頭の要素を先に適用し、そのあとに、すでにある合成を適用する
+        # Apply the front element first, then the existing composition
         ra = fagg_a[-1]
         rb = fagg_b[-1]
         fagg_a.append(ra * a % MOD)

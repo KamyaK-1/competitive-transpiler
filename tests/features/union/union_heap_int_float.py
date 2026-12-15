@@ -1,4 +1,5 @@
-# int と float が混在する値（float("inf") で初期化した距離に、整数を代入する）を、heapq に入れる
+# Put values mixing int and float into heapq (integers are
+# assigned to a distance initialized with float("inf")).
 import heapq
 
 INF = float("inf")

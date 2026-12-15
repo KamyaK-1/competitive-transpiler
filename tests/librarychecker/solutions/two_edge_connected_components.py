@@ -10,7 +10,7 @@ for i in range(m):
     adj[a].append((b, i))
     adj[b].append((a, i))
 
-# lowlink による橋の検出（反復版）
+# Bridge finding by lowlink (iterative version)
 order = [-1] * n
 low = [0] * n
 is_bridge = [False] * m
@@ -40,7 +40,7 @@ for s in range(n):
             if low[v] > order[u]:
                 is_bridge[pe] = True
 
-# 橋を使わずに到達できる頂点を、1 つの成分にする
+# Make vertices reachable without bridges into one component
 comp = [-1] * n
 comps = []
 for s in range(n):

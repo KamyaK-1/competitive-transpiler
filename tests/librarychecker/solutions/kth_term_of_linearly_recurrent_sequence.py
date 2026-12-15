@@ -61,7 +61,8 @@ c = list(map(int, input().split()))
 if d == 0:
     print(0)
 else:
-    # Bostan-Mori 法。a の母関数は P(x) / Q(x)、Q(x) = 1 - sum c_j x^j
+    # Bostan-Mori method; a's generating function is P(x) / Q(x), Q(x) = 1 - sum
+    # c_j x^j
     q = [1] + [(-x) % MOD for x in c]
     p = convolve(a, q)[:d]
     while k > 0:

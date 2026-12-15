@@ -1,4 +1,5 @@
-# リストの要素に、リストと整数（またはクラスのインスタンス）が混ざる: 要素がユニオン型のリストになる
+# A list whose elements mix lists and integers (or class
+# instances): a list whose elements form a union type.
 a = [1, 0]
 r = [a]
 for i in range(3):
@@ -16,7 +17,7 @@ class Field:
     def __init__(self):
         self.enemies = []
 
-    def add(self, Enemy):  # 引数の名前が、クラスの名前と同じ
+    def add(self, Enemy):  # Parameter name matches the class name
         self.enemies.append([])
         self.enemies[-1] = Enemy
 

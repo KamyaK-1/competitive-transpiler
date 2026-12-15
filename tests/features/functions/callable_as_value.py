@@ -1,4 +1,5 @@
-# 関数やクラスを、map、reduce、sorted の key などに、値として渡す: ライブラリの型と関数、文字列のメソッド
+# Passing functions and classes as values to map, reduce, sorted's
+# key, etc.: library types and functions, string methods
 import decimal
 import functools
 import math

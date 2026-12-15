@@ -1,4 +1,5 @@
-# クラス本体の、値のない型注釈（w: int）は、実行時には何もしない（属性は、__init__ などの代入で作られる）
+# A valueless type annotation in the class body (w: int) does nothing
+# at runtime; the attribute is created by an assignment in __init__ etc.
 class Point:
     x: int
     y: int

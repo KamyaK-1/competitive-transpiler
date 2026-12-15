@@ -14,7 +14,7 @@ pc = [0] * size
 for s in range(1, size):
     pc[s] = pc[s >> 1] + (s & 1)
 
-# 次数（立っているビットの数）ごとに、部分集合についての和（ゼータ変換）をとる
+# Zeta transform over subsets grouped by degree (the number of set bits)
 fa = [[0] * size for _ in range(n + 1)]
 fb = [[0] * size for _ in range(n + 1)]
 for s in range(size):
@@ -29,7 +29,7 @@ for k in range(n + 1):
             if s & bit:
                 ra[s] = (ra[s] + ra[s ^ bit]) % MOD
                 rb[s] = (rb[s] + rb[s ^ bit]) % MOD
-# 次数ごとの畳み込み。h[k][s] = sum_{i + j = k} fa[i][s] * fb[j][s]
+# Convolution by degree. h[k][s] = sum_{i + j = k} fa[i][s] * fb[j][s]
 h = [[0] * size for _ in range(n + 1)]
 for s in range(size):
     for i in range(n + 1):
@@ -38,7 +38,7 @@ for s in range(size):
             continue
         for j in range(n + 1 - i):
             h[i + j][s] = (h[i + j][s] + x * fb[j][s]) % MOD
-# メビウス変換を戻して、次数が一致するところだけを取る
+# Undo the Mobius transform and keep only the parts where degrees match
 for k in range(n + 1):
     r = h[k]
     for i in range(n):

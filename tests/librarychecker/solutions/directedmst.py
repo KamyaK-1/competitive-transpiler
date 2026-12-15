@@ -13,7 +13,8 @@ for i in range(m):
     dst[i] = b
     weight[i] = c
 
-# スキュー・ヒープ（遅延加算つき）。節点番号は、辺の番号 + 1。0 は空
+# Skew heap (with lazy addition); node numbers are edge numbers + 1, and 0 is
+# empty
 key = [0] * (m + 1)
 lazy = [0] * (m + 1)
 left = [0] * (m + 1)
@@ -65,7 +66,7 @@ heap = [0] * (2 * n)
 for i in range(m):
     heap[dst[i]] = meld(heap[dst[i]], i + 1)
 
-# 成分の併合（併合のたびに、新しい番号を、n 以上で割り当てる）
+# Merging components (assign a new number >= n on each merge)
 parent = list(range(2 * n))
 
 
@@ -76,10 +77,10 @@ def find(x):
     return x
 
 
-state = [0] * (2 * n)  # 0: 未訪問、1: 今の経路にある、2: 確定
+state = [0] * (2 * n)  # 0: unvisited, 1: on the current path, 2: settled
 state[root] = 2
-chosen = [-1] * (2 * n)  # 成分が選んだ入ってくる辺
-members = {}  # 縮約でできた成分 -> 含まれる成分の列
+chosen = [-1] * (2 * n)  # incoming edge chosen by the component
+members = {}  # contracted component -> list of components it contains
 count = n
 for s in range(n):
     if state[find(s)] != 0:
@@ -89,7 +90,7 @@ for s in range(n):
     while state[cur] != 2:
         state[cur] = 1
         path.append(cur)
-        # cur へ入る辺のうち、成分の外から来る、最小のもの
+        # the minimum incoming edge to cur coming from outside the component
         while True:
             top = heap[cur]
             if top == 0:
@@ -99,18 +100,18 @@ for s in range(n):
             if find(src[e]) != cur:
                 break
         if top == 0:
-            # 根から到達できない（問題の入力では起きない）
+            # unreachable from the root (does not happen for problem inputs)
             break
         k = key[top]
         chosen[cur] = e
-        # 残りの辺の重みを、k だけ下げる
+        # Decrease the remaining edges' weights by k
         h = heap[cur]
         if h != 0:
             key[h] -= k
             lazy[h] -= k
         nxt = find(src[e])
         if state[nxt] == 1:
-            # 閉路ができた。経路の nxt 以降を、1 つの成分にまとめる
+            # A cycle formed; merge the path from nxt onward into one component
             new = count
             count += 1
             group = []
@@ -124,15 +125,17 @@ for s in range(n):
                     break
             members[new] = group
             heap[new] = merged_heap
-            # new は、次の繰り返しの先頭で、state を 1 にして、path に加える
+            # At the start of the next iteration, new is added to path with
+            # state 1
             cur = new
         else:
             cur = nxt
     for c in path:
         state[c] = 2
 
-# 復元。外側の成分から順に、選ばれた辺を、内側へ割り当てる
-# 木の訪問順で、各成分に含まれる元の頂点を、区間として表す
+# Reconstruction: assign the chosen edges from outer components inward
+# In tree-visit order, represent each component's original vertices as an
+# interval
 tin = [0] * (2 * n)
 tout = [0] * (2 * n)
 timer = 0

@@ -1,4 +1,4 @@
-# typing.cast(型, 値) は、実行時には何もせず、値をそのまま返す
+# typing.cast(type, value) does nothing at runtime and returns it unchanged
 import typing
 from typing import List, Optional, cast
 

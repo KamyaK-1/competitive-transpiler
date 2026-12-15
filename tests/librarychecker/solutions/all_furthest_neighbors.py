@@ -18,7 +18,8 @@ for _ in range(t):
         xs[i] = xs[i + n] = int(data[pos])
         ys[i] = ys[i + n] = int(data[pos + 1])
         pos += 2
-    # 頂点 i から最も遠い頂点の番号（倍にした配列の中で、i+1 以上 i+n-1 以下）は、i について単調に増える
+    # The index of the farthest vertex from vertex i (in the doubled array,
+    # between i+1 and i+n-1 inclusive) increases monotonically with i
     best = [0] * n
     stack = [(0, n - 1, 1, 2 * n - 2)]
     while stack:
@@ -36,7 +37,7 @@ for _ in range(t):
             dx = xs[j] - mx
             dy = ys[j] - my
             d = dx * dx + dy * dy
-            if d >= bd:  # 同じ距離なら、番号が大きいほうを選ぶ
+            if d >= bd:  # On a tie, choose the larger index
                 bd = d
                 bj = j
         best[mid] = bj % n

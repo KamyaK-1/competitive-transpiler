@@ -1,4 +1,5 @@
-# deque の比較（==、!=）: 空の deque([])、list を要素にもつ deque、あとから要素が決まる deque
+# Deque comparison (==, !=): empty deque([]), deque of lists, and a deque
+# whose element type is determined later
 from collections import deque
 a = deque([1, 2, 3])
 b = deque([1, 2, 3])

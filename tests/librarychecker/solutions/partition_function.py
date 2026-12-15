@@ -6,7 +6,8 @@ MOD = 998244353
 n = int(sys.stdin.readline())
 p = [0] * (n + 1)
 p[0] = 1
-# 五角数定理: p(i) = sum_k (-1)^(k+1) * (p(i - k(3k-1)/2) + p(i - k(3k+1)/2))
+# Pentagonal number theorem: p(i) = sum_k (-1)^(k+1) * (p(i - k(3k-1)/2) + p(i -
+# k(3k+1)/2))
 for i in range(1, n + 1):
     s = 0
     k = 1

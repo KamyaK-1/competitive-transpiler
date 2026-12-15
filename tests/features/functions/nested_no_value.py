@@ -1,4 +1,4 @@
-# 値を返さない入れ子の関数と、キーワード引数、既定値
+# Nested functions returning no value, keyword arguments, and defaults
 def report(items):
     lines = []
 

@@ -2,25 +2,25 @@
 
 
 def make(n=None):
-    return [1, 2, 3] if n is None else [0] * n   # n は常に None: else 側の range / 掛け算は通らない
+    return [1, 2, 3] if n is None else [0] * n   # n always None: else not taken
 
 
 def total(n=None):
     if n is None:
         return 100
-    return sum(range(n))                          # n は常に None: ここは通らない
+    return sum(range(n))                          # n is always None: not taken
 
 
 class Seg:
     def __init__(self, size, init=None):
         self.size = size
-        self.init = init                          # 常に None
+        self.init = init                          # Always None
         self.data = [0] * size
-        if self.init:                             # 常に偽（None）
+        if self.init:                             # Always false (None)
             for i in range(size):
-                self.data[i] = self.init[i]       # None に添字は付けられない: ここは通らない
+                self.data[i] = self.init[i]  # Cannot subscript None: not taken
         if self.init is not None:
-            self.data[0] = self.init.total        # 通らない
+            self.data[0] = self.init.total        # Not taken
 
     def show(self):
         return self.data
@@ -31,4 +31,4 @@ x = None
 if x is None:
     print("None")
 else:
-    print(x + 1)                                  # x は常に None: ここは通らない
+    print(x + 1)                                  # x is always None: not taken

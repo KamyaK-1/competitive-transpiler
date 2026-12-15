@@ -6,7 +6,7 @@ input = sys.stdin.readline
 
 MOD = 1000000007
 
-# 3 つの NTT 向きの素数と、その原始根
+# Three NTT primes and their primitive roots
 PRIMES = [(998244353, 3), (167772161, 3), (469762049, 3)]
 
 
@@ -71,7 +71,7 @@ for i in range(n + m - 1):
     r1 = results[0][i]
     r2 = results[1][i]
     r3 = results[2][i]
-    # Garner 法: x = r1 + p1 * k1 + p1 * p2 * k2
+    # Garner: x = r1 + p1 * k1 + p1 * p2 * k2
     k1 = (r2 - r1) % p2 * inv_p1_mod_p2 % p2
     x12 = r1 + p1 * k1
     k2 = (r3 - x12 % p3) % p3 * inv_p1p2_mod_p3 % p3

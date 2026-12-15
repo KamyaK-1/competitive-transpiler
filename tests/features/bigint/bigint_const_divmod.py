@@ -1,5 +1,7 @@
-# 変換のオプション: --int-overflow=promote
-# 定数での // と %（リテラルと、定数のグローバル変数）。小さい整数、2^62 付近、巨大な整数、負の数、負の定数
+# Transpiler option: --int-overflow=promote
+# // and % with constants (literals and constant globals): small
+# integers, values near 2^62, huge integers, negative numbers,
+# and negative constants.
 MOD = 998244353
 NEG = -1000000007
 BIG = (1 << 62) + 7

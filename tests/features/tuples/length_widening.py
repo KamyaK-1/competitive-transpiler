@@ -1,4 +1,6 @@
-# 長さの違う tuple を、同じ変数（リスト、deque）に入れると、要素は、長さが実行時に決まる tuple（tuple[int, ...]）になる
+# Putting tuples of different lengths in the same variable (list,
+# deque) makes the elements a tuple whose length is determined
+# at runtime (tuple[int, ...])
 from collections import deque
 
 ops = []

@@ -7,7 +7,7 @@ class Poly:
 
     def __mul__(self, other):
         if type(other) == int:
-            return Poly([x * other for x in self.a])      # other は常に Poly: ここは通らない
+            return Poly([x * other for x in self.a])  # other is always Poly: not taken
         return Poly([x * y for x, y in zip(self.a, other.a)])
 
 
@@ -17,7 +17,7 @@ class Cnt:
 
     def add(self, other):
         if isinstance(other, int):
-            return Cnt(self.v + other)                     # other は常に Cnt: ここは通らない
+            return Cnt(self.v + other)  # other is always Cnt: not taken
         return Cnt(self.v + other.v)
 
 

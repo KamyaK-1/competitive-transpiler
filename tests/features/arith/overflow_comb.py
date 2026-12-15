@@ -1,5 +1,6 @@
-# 変換のオプション: --int-overflow=promote
-# 64 ビットを超える整数。promote では、CPython と同じ結果になる
+# Transpiler option: --int-overflow=promote
+# Integers exceeding 64 bits. With promote, results match
+# CPython.
 import math
 
 print(math.comb(70, 35))

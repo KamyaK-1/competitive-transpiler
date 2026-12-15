@@ -9,9 +9,11 @@ pos = 2 + n
 
 S = 320
 nb = (n + S - 1) // S
-db = [0] * nb  # ブロックに、まだ反映していない加算: a[i] に db * i + dc
+db = [0] * nb  # Addition not yet applied to the block: db * i + dc is added to
+# a[i]
 dc = [0] * nb
-hull = [[] for _ in range(nb)]  # 点 (i, a[i]) の、下側の凸包（添字の列）
+hull = [[] for _ in range(nb)]  # Lower convex hull of the points (i, a[i]) (a
+# sequence of indices)
 ptr = [0] * nb
 
 
@@ -23,7 +25,7 @@ def build(b):
         while len(h) >= 2:
             x1 = h[-2]
             x2 = h[-1]
-            # 点 x2 が、x1 と i を結ぶ線分の上側にあるなら、取り除く
+            # If point x2 lies above the segment joining x1 and i, remove it
             if (x2 - x1) * (a[i] - a[x1]) - (a[x2] - a[x1]) * (i - x1) <= 0:
                 h.pop()
             else:

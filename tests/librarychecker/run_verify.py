@@ -1,12 +1,14 @@
 """Verify solutions and print a short progress report for each problem.
 
-使い方（リポジトリのルートから）:
-    uv run python tests/librarychecker/run_verify.py [問題名...]      # 問題名を省略すると、solutions/ の全件
+Usage (from the repository root):
+    uv run python tests/librarychecker/run_verify.py [problem...]
+        # If omitted, all problems under solutions/ are verified.
 
-標準出力には、問題ごとの開始と結果だけを出す。competitive-verifier の詳細な出力（-v）は、
-build/lc/verbose/<日時>.log に、すべて保存する。失敗の原因を調べるときは、そちらを見る。
+To stdout, print only each problem's start and result. All of
+competitive-verifier's detailed output (-v) is saved to
+build/lc/verbose/<timestamp>.log; check there to investigate failures.
 
-competitive-verifier は、.cache/lc/venv の仮想環境のものを使う。
+Use competitive-verifier from the virtual environment in .cache/lc/venv.
 """
 
 from __future__ import annotations
@@ -28,7 +30,8 @@ ROOT = HERE.parent.parent
 WORK = ROOT / "build" / "lc"
 VENV_BIN = ROOT / ".cache" / "lc" / "venv" / "bin"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-# ローカルでは "Start group:Verify: ..."、GitHub Actions の中では "::group::Verify: ..." の形で出る
+# Locally it appears as "Start group:Verify: ..."; on GitHub Actions,
+# as "::group::Verify: ...".
 START = re.compile(r"(?:Start group:|::group::)Verify: solutions/(\w+)\.py")
 ALL = re.compile(r"current_verification_files: (.*)")
 CASE = re.compile(r"oj_test:\d+:(\S+): (AC|WA|RE|TLE|MLE)\b")
@@ -38,7 +41,7 @@ FAILURE = re.compile(r"oj_test:\d+:FAILURE (.*?) cases?\b")
 SLOWEST = re.compile(r"oj_test:\d+:slowest: ([\d.]+) sec  \(for (\S+)\)")
 COMPILE_FAIL = re.compile(r"Failed to compile: solutions/(\w+)\.py")
 SOURCE_ERROR = re.compile(r"\.py:\d+: error: (.*)")
-PROGRESS_STEP = 10  # 判定中の表示は、この数のケースごと
+PROGRESS_STEP = 10  # Show judging progress every this many cases.
 
 
 def load_make_verify_json():

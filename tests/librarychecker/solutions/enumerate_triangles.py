@@ -15,7 +15,8 @@ for _ in range(m):
     deg[u] += 1
     deg[v] += 1
 
-# 辺を、(次数, 頂点番号) の小さいほうから大きいほうへ向ける
+# Orient each edge from the smaller to the larger endpoint in (degree, vertex)
+# order
 out_adj = [[] for _ in range(n)]
 for u, v in edges:
     if (deg[u], u) < (deg[v], v):

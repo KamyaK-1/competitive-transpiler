@@ -14,12 +14,13 @@ memo = {}
 
 
 def solve(mask):
-    # mask に含まれる頂点の中での、最大独立集合（頂点の集合を、ビット列で返す）
+    # Maximum independent set among the vertices in mask (returned as a bit
+    # string of vertices)
     if mask == 0:
         return 0
     if mask in memo:
         return memo[mask]
-    # 次数（mask の中での隣接数）が最大の頂点 v を選ぶ
+    # Choose vertex v of maximum degree (neighbors within mask)
     best_v = -1
     best_deg = -1
     rest = mask

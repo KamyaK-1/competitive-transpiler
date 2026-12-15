@@ -7,7 +7,8 @@ MOD = 998244353
 
 n = int(input())
 a = list(map(int, input().split()))
-# 相異なる部分列の個数（空列を含む）。同じ値の前回の出現の直前の個数を、重複として引く
+# Number of distinct subsequences (including the empty sequence). Subtract, as
+# duplicates, the count just before the previous occurrence of the same value.
 cur = 1
 prev = {}
 for x in a:

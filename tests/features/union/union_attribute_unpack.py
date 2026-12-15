@@ -1,4 +1,5 @@
-# ユニオン型の値（クラスのインスタンスの arm など）の属性の読み書きと、タプルの展開
+# Reading and writing attributes of union-typed values (such as
+# a class instance arm), and tuple unpacking.
 import sys
 
 

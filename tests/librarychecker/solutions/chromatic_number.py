@@ -14,14 +14,14 @@ for _ in range(m):
     adj[v] |= 1 << u
 
 size = 1 << n
-# independent[S]: S が独立集合か
+# independent[S]: whether S is an independent set
 independent = [True] * size
 for s in range(1, size):
     low = s & -s
     v = low.bit_length() - 1
     rest = s ^ low
     independent[s] = independent[rest] and (adj[v] & rest) == 0
-# f[S]: S に含まれる独立集合の数（部分集合についての和）
+# f[S]: number of independent sets contained in S (sum over subsets)
 f = [1 if independent[s] else 0 for s in range(size)]
 for i in range(n):
     bit = 1 << i

@@ -6,7 +6,8 @@ input = sys.stdin.readline
 MOD = 998244353
 
 def subset_convolution(n, a, b):
-    # 長さ 2^n の列 a, b の、部分集合畳み込み（i & j = 0 のときの、i | j への畳み込み）
+    # Subset convolution of length-2^n sequences a, b (convolution into i | j
+    # when i & j = 0)
     size = 1 << n
     if n == 0:
         return [a[0] * b[0] % MOD]
@@ -47,8 +48,9 @@ def subset_convolution(n, a, b):
 
 n = int(input())
 b = list(map(int, input().split()))
-# f = f_lo + x_i * f_hi のとき、log(f) = log(f_lo) + x_i * (f_hi / f_lo)。f_lo の逆元も、次元ごとに作る
-# 逆元: inv(g_lo + x * g_hi) = inv(g_lo) - x * (g_hi * inv(g_lo)^2)
+# When f = f_lo + x_i * f_hi, log(f) = log(f_lo) + x_i * (f_hi / f_lo); also
+# build f_lo's inverse per dimension
+# Inverse: inv(g_lo + x * g_hi) = inv(g_lo) - x * (g_hi * inv(g_lo)^2)
 inv = [pow(b[0], MOD - 2, MOD)]
 result = [0]
 for i in range(n):

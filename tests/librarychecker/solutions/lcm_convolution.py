@@ -9,7 +9,7 @@ n = int(input())
 a = [0] + list(map(int, input().split()))
 b = [0] + list(map(int, input().split()))
 
-# 約数についての和 A[k] = sum_{d | k} a[d]。lcm(i, j) | k となるのは、i | k かつ j | k のとき
+# Sum over divisors: A[k] = sum_{d | k} a[d]; lcm(i, j) | k iff i | k and j | k
 sa = [0] * (n + 1)
 sb = [0] * (n + 1)
 for d in range(1, n + 1):
@@ -19,7 +19,7 @@ for d in range(1, n + 1):
         sa[m] += ad
         sb[m] += bd
 c = [sa[k] % MOD * (sb[k] % MOD) % MOD for k in range(n + 1)]
-# 約数についての和を戻す
+# Invert the divisor sums
 for k in range(1, n + 1):
     ck = c[k] % MOD
     c[k] = ck

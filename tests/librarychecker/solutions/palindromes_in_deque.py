@@ -1,14 +1,19 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/palindromes_in_deque
 import sys
 
-# 両端から文字を足し引きできる、回文木（Double-Ended Palindromic Trees, Funakoshi & Mieno）。
-# 節点は、回文。link は、最長の真の回文接尾辞、quick は、link をたどる回数を減らすための、近道。
-# 各文字には、その文字で終わる（始まる）最長の回文が、sufsurf（presurf）として残る。
-# cnt は、その回文を sufsurf か presurf に持つ文字の数、linkcnt は、その回文を link にもつ節点の数。
-# どちらも 0 になった節点は、文字列に現れなくなるので、取り除く。
+# A palindromic tree that can add/remove characters at both ends (Double-Ended
+# Palindromic Trees, Funakoshi & Mieno).
+# Nodes are palindromes. link is the longest proper palindromic suffix; quick is
+# a shortcut to reduce the number of link traversals.
+# For each character, the longest palindrome ending (starting) with that
+# character remains as sufsurf (presurf).
+# cnt is the number of characters whose sufsurf or presurf is that palindrome;
+# linkcnt is the number of nodes whose link is that palindrome.
+# A node whose both counts become 0 no longer appears in the string, so remove
+# it.
 
-ODD = 0  # 長さ -1 の仮の節点
-EVEN = 1  # 長さ 0 の節点
+ODD = 0  # Dummy node of length -1
+EVEN = 1  # Node of length 0
 
 length = [-1, 0]
 parent = [ODD, ODD]
@@ -19,8 +24,9 @@ linkcnt = [0, 0]
 nexts = [{}, {}]
 num_nodes = 0
 
-# 両端キュー。左半分 left は、先頭が末尾の側にある（逆順）。右半分 right は、そのまま。
-# 各要素は、[文字, presurf, sufsurf]
+# Deque. The left half left has its front at the end side (reversed). The right
+# half right is as is.
+# Each element is [character, presurf, sufsurf]
 left = []
 right = []
 
@@ -36,7 +42,8 @@ def deque_get(i):
 
 
 def move_half(dst, src):
-    # src の、前半分（切り上げ）を、順序を逆にして dst の末尾へ移す
+    # Move the first half (rounded up) of src, in reverse order, to the end of
+    # dst
     m = (len(src) + 1) // 2
     moved = src[:m]
     moved.reverse()
@@ -70,7 +77,8 @@ def deque_pop_front():
 
 
 def back_appendable(c, p):
-    # p から link をたどり、末尾に c を足すと回文になる、最長の回文を探す
+    # Follow links from p to find the longest palindrome that becomes a
+    # palindrome when c is appended at the end
     n = deque_size()
     while True:
         if length[p] == -1 or (length[p] < n and deque_get(n - length[p] - 1)[0] == c):

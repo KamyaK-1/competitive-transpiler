@@ -1,4 +1,6 @@
-# ジェネレータ式は、要素が取り出されるたびに 1 つずつ計算される（最初の反復対象だけは、作った時点で評価される）
+# A generator expression is computed one element at a time as
+# elements are taken (only the outermost iterable is evaluated
+# at creation time)
 
 
 def f(i):

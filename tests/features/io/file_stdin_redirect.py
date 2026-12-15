@@ -1,4 +1,5 @@
-# sys.stdin にファイルを代入すると、input と sys.stdin.readline が、そのファイルを読む
+# Assigning a file to sys.stdin makes input and sys.stdin.readline read
+# from that file
 import os
 import sys
 

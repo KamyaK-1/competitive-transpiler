@@ -16,18 +16,21 @@ edges = []
 
 
 def add_edges(xs, ys):
-    # 各点 i に対し、x が i 以上、y - x が i 以上の範囲（45 度から 90 度の扇形）で、x + y が最小の点 j への辺を作る
+    # For each point i, create an edge to the point j with minimum x + y in the
+    # region where x >= x_i and y - x >= (y - x)_i (a sector from 45 to 90
+    # degrees)
     order = sorted(range(n), key=lambda i: (-xs[i], -ys[i]))
     keys = sorted(set(ys[i] - xs[i] for i in range(n)))
     k = len(keys)
-    # 添字を逆順にして、接尾辞の最小を、通常の Fenwick 木（接頭辞）で求める
+    # Reverse the indices so suffix minima are obtained with a Fenwick tree over
+    # prefixes
     inf = 4 * 10**18
     best_val = [inf] * (k + 1)
     best_idx = [-1] * (k + 1)
     for i in order:
         key = ys[i] - xs[i]
-        pos = k - bisect_left(keys, key)  # 大きい key ほど、小さい位置
-        # 位置 1..pos（key 以上）の最小
+        pos = k - bisect_left(keys, key)  # larger key means smaller position
+        # minimum over positions 1..pos (keys >= threshold)
         j = pos
         bv = inf
         bi = -1

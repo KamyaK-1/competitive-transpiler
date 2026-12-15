@@ -1,4 +1,5 @@
-# None を返す組み込みのメソッド（append、add、sort、update など）の値を使う
+# Using the value of built-in methods that return None (append, add, sort,
+# update, etc.)
 s = {1, 2}
 print(s.add(5))
 print(sorted(s))

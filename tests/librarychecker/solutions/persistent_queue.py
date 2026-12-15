@@ -4,12 +4,14 @@ import sys
 input = sys.stdin.readline
 
 q = int(input())
-# 要素を、根からの経路（木の頂点）として持つ。版 = (末尾の頂点, すでに取り出した個数)
+# Elements are held as a path from the root (vertices of a tree). A version is
+# (tail vertex, number already taken).
 LOG = max(1, q.bit_length() + 1)
 up = [[0] for _ in range(LOG)]
 depth = [0]
 value = [0]
-tail = [0]  # 版 -1（空）は、添字 0 に入れる（版 t は、添字 t + 1）
+tail = [0]  # Version -1 (empty) is stored at index 0 (version t is at index t +
+# 1)
 taken = [0]
 
 out = []
@@ -27,7 +29,8 @@ for _ in range(q):
         tail.append(node)
         taken.append(taken[version])
     else:
-        # 先頭の要素は、末尾の頂点から見て、深さが taken + 1 の祖先
+        # The front element is the ancestor at depth taken + 1 above the tail
+        # vertex
         node = tail[version]
         steps = depth[node] - (taken[version] + 1)
         for k in range(LOG):

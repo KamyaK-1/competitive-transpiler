@@ -1,4 +1,6 @@
-# 同じ名前の変数が、str の値と、int の値に使われる（値の流れが別なら、別の変数）。int の値に、str を掛ける複合代入
+# The same variable name is used for a str value and an int
+# value (separate flow means a separate variable). Augmented
+# assignment multiplying an int value by a str.
 a = '456'
 a *= 3
 print(a)

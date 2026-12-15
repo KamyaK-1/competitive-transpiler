@@ -1,4 +1,5 @@
-# dict(ペアの並び): タプルの list、zip、items() から、辞書を作る。後のキーが、先のキーを上書きする
+# dict(pairs): building a dict from a list of tuples, zip, and items();
+# later keys overwrite earlier ones
 pairs = [("b", 2), ("a", 1), ("b", 3)]
 print(dict(pairs))
 print(dict(sorted(pairs)))

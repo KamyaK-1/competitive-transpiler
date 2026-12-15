@@ -6,7 +6,7 @@ input = sys.stdin.readline
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# Link-Cut 木。節点は 1 始まり、0 は空
+# Link-Cut tree; nodes are 1-based and 0 is empty
 ch0 = [0] * (n + 1)
 ch1 = [0] * (n + 1)
 par = [0] * (n + 1)
@@ -103,7 +103,7 @@ def link(u, v):
 def cut(u, v):
     make_root(u)
     access(v)
-    # v の左の子が u
+    # v's left child is u
     ch0[v] = 0
     par[u] = 0
     update(v)

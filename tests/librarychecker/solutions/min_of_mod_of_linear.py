@@ -5,7 +5,7 @@ input = sys.stdin.readline
 
 
 def first_in_range(m, a, l, r):
-    # l <= (a * x) mod m <= r となる最小の x >= 0（0 <= l <= r < m）。なければ -1
+    # Smallest x >= 0 with l <= (a * x) mod m <= r (0 <= l <= r < m); -1 if none
     if l == 0:
         return 0
     a %= m
@@ -21,7 +21,8 @@ def first_in_range(m, a, l, r):
 
 
 def min_mod_linear(n, m, a, b):
-    # min_{0 <= x < n} (a x + b) mod m。値の更新（それまでより小さい値が出る位置）を、まとめて飛ばしながら探す
+    # min_{0 <= x < n} (a x + b) mod m; search by skipping together over
+    # positions where the value improves
     a %= m
     v = b % m
     x = 0
@@ -29,7 +30,7 @@ def min_mod_linear(n, m, a, b):
         d = first_in_range(m, a, m - v, m - 1)
         if d == -1 or x + d > n - 1:
             break
-        # d だけ進むと、値は delta だけ減る
+        # Advancing by d decreases the value by delta
         delta = m - a * d % m
         t = min(v // delta, (n - 1 - x) // d)
         v -= t * delta

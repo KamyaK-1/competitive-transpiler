@@ -22,7 +22,8 @@ for i in range(k):
 
 
 def berlekamp_massey(s):
-    # s を生成する、最短の線形漸化式 s[i] = Σ c[j] s[i-1-j] の c を返す
+    # Return c for the shortest linear recurrence s[i] = Σ c[j] s[i-1-j]
+    # generating s
     c = []
     b = []
     fail = 0
@@ -41,7 +42,7 @@ def berlekamp_massey(s):
             continue
         coef = delta * pow(last_delta, MOD - 2, MOD) % MOD
         new_c = [0] * (i - fail - 1) + [(-coef) % MOD] + [coef * x % MOD for x in b]
-        # new_c = coef * x^(i-fail) * (1 - b) の形に、c を足す
+        # Add to c in the form new_c = coef * x^(i-fail) * (1 - b)
         new_c = [0] * (i - fail - 1)
         new_c.append(coef)
         for x in b:
@@ -61,7 +62,7 @@ def berlekamp_massey(s):
 answer = -1
 for attempt in range(12):
     d = [random.randint(1, MOD - 1) for _ in range(n)]
-    # B = A · diag(d) の要素
+    # Elements of B = A · diag(d)
     bv = [vals[i] * d[cols[i]] % MOD for i in range(k)]
     u = [random.randint(0, MOD - 1) for _ in range(n)]
     v = [random.randint(0, MOD - 1) for _ in range(n)]
@@ -78,7 +79,8 @@ for attempt in range(12):
         cur = nxt
     c = berlekamp_massey(seq)
     deg = len(c)
-    # 最小多項式は x^deg - c[0] x^(deg-1) - ... - c[deg-1]。定数項は -c[deg-1]
+    # The minimal polynomial is x^deg - c[0] x^(deg-1) - ... - c[deg-1]. Its
+    # constant term is -c[deg-1].
     if deg == 0:
         answer = 0
         break

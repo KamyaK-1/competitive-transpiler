@@ -1,4 +1,5 @@
-# 条件に使う値の型が、別の関数の解析の後で決まる場合でも、通る側の分岐だけが型に反映される
+# Even if a condition value's type is fixed after analyzing another
+# function, only the taken branch is reflected in the type.
 
 
 def make_int():

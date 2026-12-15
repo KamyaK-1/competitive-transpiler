@@ -7,7 +7,7 @@ MOD = 998244353
 
 n = int(input())
 a = [list(map(int, input().split())) for _ in range(n)]
-# [A | I] を掃き出す
+# Eliminate [A | I]
 for i in range(n):
     a[i] += [1 if i == j else 0 for j in range(n)]
 

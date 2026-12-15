@@ -1,4 +1,5 @@
-# 同じ名前の関数を 2 回定義して、どちらも一度も呼ばない（名前を一度も読まない）。引数の型が決まらなくても、通常の実行ができる
+# Defining the same-named function twice and never calling either (the
+# name is never read). Runs normally even if the argument type is unknown.
 def helper(n):
     return [0] * (n + 1)
 

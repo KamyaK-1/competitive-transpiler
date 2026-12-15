@@ -11,7 +11,8 @@ for _ in range(q):
     t, x = map(int, input().split())
     queries.append((t, x))
 
-# オフラインで、出てくる値を座標圧縮し、Fenwick 木で個数を数える
+# Offline: coordinate-compress the values that appear and count them with a
+# Fenwick tree
 xs = sorted(set(a) | set(x for _, x in queries))
 m = len(xs)
 tree = [0] * (m + 1)
@@ -39,7 +40,7 @@ while (1 << LOG) <= m:
 
 
 def kth(k):
-    # k 番目（1 始まり）の値の、圧縮後の添字
+    # Index after compression of the k-th value (1-based)
     pos = 0
     for b in range(LOG - 1, -1, -1):
         nxt = pos + (1 << b)
@@ -71,7 +72,7 @@ for t, x in queries:
             add(i, -1)
             total -= 1
     elif t == 2:
-        # x は値ではなく順位（1 始まり）
+        # x is a rank (1-based), not a value
         out.append(-1 if x > total else xs[kth(x)])
     elif t == 3:
         out.append(prefix(i + 1))

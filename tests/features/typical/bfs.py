@@ -1,4 +1,4 @@
-# dict / set / list を組み合わせた、グラフの幅優先探索
+# Breadth-first search of a graph combining dict / set / list
 edges = [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (4, 5), (6, 7)]
 adj = {}
 for u, v in edges:

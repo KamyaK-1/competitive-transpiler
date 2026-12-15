@@ -79,7 +79,7 @@ elif n == 2:
     print(c0, c1)
 else:
     r_inv = mod_inv(r)
-    # r^k と、r^(k(k-1)/2)（k は 0 から 2n まで）
+    # r^k and r^(k(k-1)/2) (for k from 0 to 2n)
     rp = [1] * (2 * n + 2)
     for k in range(1, 2 * n + 2):
         rp[k] = rp[k - 1] * r % MOD
@@ -91,7 +91,7 @@ else:
     for k in range(1, 2 * n + 2):
         inv_tri[k] = inv_tri[k - 1] * inv_r_pow % MOD
         inv_r_pow = inv_r_pow * r_inv % MOD
-    # w_s = Π_{k=1..s} (1 - r^k)、u_s = Π (r^k - 1) = (-1)^s w_s
+    # w_s = Π_{k=1..s} (1 - r^k), u_s = Π (r^k - 1) = (-1)^s w_s
     w = [1] * (n + 1)
     for s in range(1, n + 1):
         w[s] = w[s - 1] * ((1 - rp[s]) % MOD) % MOD
@@ -99,7 +99,8 @@ else:
     inv_w[n - 1] = mod_inv(w[n - 1])
     for s in range(n - 1, 0, -1):
         inv_w[s - 1] = inv_w[s] * ((1 - rp[s]) % MOD) % MOD
-    # P(x) = Π (x - a r^j) の係数 p_k = (-a)^(n-k) r^C(n-k, 2) [n choose k]_r
+    # Coefficient p_k of P(x) = Π (x - a r^j): p_k = (-a)^(n-k) r^C(n-k, 2) [n
+    # choose k]_r
     num = [1] * (n + 1)
     for m in range(1, n + 1):
         num[m] = num[m - 1] * ((1 - rp[n - m + 1]) % MOD) % MOD
@@ -115,8 +116,10 @@ else:
         else:
             qb = num[m] * inv_w[m] % MOD
         p[k] = neg_a_pow[n - k] * tri[n - k] % MOD * qb % MOD
-    # d_i = P'(x_i) = a^(n-1) r^(C(i,2) + i j) u_i (-1)^j u_j（j = n-1-i）。u_s = (-1)^s w_s なので、符号は (-1)^i。
-    # i j = C(n-1, 2) - C(i, 2) - C(j, 2) を使って、r の冪を、表から求める。重み y_i / d_i を作る
+    # d_i = P'(x_i) = a^(n-1) r^(C(i,2) + i j) u_i (-1)^j u_j (j = n-1-i). Since
+    # u_s = (-1)^s w_s, the sign is (-1)^i.
+    # Using i j = C(n-1, 2) - C(i, 2) - C(j, 2), get powers of r from a table.
+    # Build the weights y_i / d_i.
     inv_a_pow = mod_inv(pow(a, n - 1, MOD))
     weights = [0] * n
     for i in range(n):
@@ -124,10 +127,12 @@ else:
         val = inv_w[i] * inv_w[j] % MOD
         if i % 2 == 1:
             val = (MOD - val) % MOD
-        # 1 / r^(C(i,2) + i j) = inv_tri[i] * r^(-i j)、r^(-i j) = inv_tri[n-1] * tri[i] * tri[j]
+        # 1 / r^(C(i,2) + i j) = inv_tri[i] * r^(-i j),
+        # r^(-i j) = inv_tri[n-1] * tri[i] * tri[j]
         inv_expo = inv_tri[i] * inv_tri[n - 1] % MOD * tri[i] % MOD * tri[j] % MOD
         weights[i] = ys[i] * inv_a_pow % MOD * inv_expo % MOD * val % MOD
-    # W_t = Σ_i w_i x_i^t = a^t * F(r^t)、F(z) = Σ w_i z^i。F(r^t) をチャープ Z 変換で求める
+    # W_t = Σ_i w_i x_i^t = a^t * F(r^t), F(z) = Σ w_i z^i. Compute F(r^t) by a
+    # chirp Z transform.
     a_vals = [weights[i] * inv_tri[i] % MOD for i in range(n)]
     a_rev = a_vals[::-1]
     b_vals = [tri[k] for k in range(2 * n)]

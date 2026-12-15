@@ -9,7 +9,7 @@ n = int(data[0])
 q = int(data[1])
 pos = 2
 size = 2 * n + 1
-# 頂点は 1..n、辺の節点は n+1..2n-1（辺 e は n+1+e）
+# Vertices are 1..n; edge nodes are n+1..2n-1 (edge e is n+1+e)
 av = [0] * size
 eb = [0] * size
 ec = [0] * size
@@ -30,9 +30,10 @@ ch0 = [0] * size
 ch1 = [0] * size
 par = [0] * size
 rev = [False] * size
-vg = [0] * size  # 仮の子（優先でない子）の寄与の和
+vg = [0] * size  # Sum of contributions of light children (non-preferred
+# children)
 vs = [0] * size
-# 前向きの積 (p, q, r, s) と、後ろ向きの積
+# Forward product (p, q, r, s) and backward product
 fp = [0] * size
 fq = [0] * size
 fr = [0] * size
@@ -44,7 +45,7 @@ bs = [0] * size
 
 
 def update(x):
-    # 節点 x 自身の行列 (p, q, r, s)
+    # Matrix (p, q, r, s) of node x itself
     if x <= n:
         p = 1
         qq = 0
@@ -57,7 +58,7 @@ def update(x):
         s = vs[x]
     l = ch0[x]
     rr = ch1[x]
-    # 前向き: 左 · 自分 · 右
+    # Forward: left * self * right
     a1 = p
     a2 = qq
     a3 = r
@@ -67,7 +68,8 @@ def update(x):
     b3 = r
     b4 = s
     if l:
-        # 前向きでは、左を左から掛ける。後ろ向きでは、左を右から掛ける
+        # Forward: multiply the left part from the left. Backward: multiply the
+        # left part from the right.
         a3 = (fp[l] * a3 + fq[l] * a4 + fr[l]) % MOD
         a2 = (fp[l] * a2 + fq[l]) % MOD
         a1 = fp[l] * a1 % MOD
@@ -191,7 +193,8 @@ def access(x):
     splay(x)
 
 
-# 頂点 1 を根として、初期の構造を作る（すべての子が、仮の子）
+# Build the initial structure with vertex 1 as the root (all children are light
+# children)
 parent_of = [0] * (n + 1)
 parent_edge = [0] * (n + 1)
 order = [1]
@@ -236,7 +239,8 @@ for _ in range(q):
         eb[e] = y
         ec[e] = z
         update(e)
-    # 根は、常に頂点 0（番号 1）。全体の積の先頭が、根の値になる
+    # The root is always vertex 0 (number 1). The head of the overall product is
+    # the root value.
     access(1)
     apply_rev(1)
     out.append(fr[1])

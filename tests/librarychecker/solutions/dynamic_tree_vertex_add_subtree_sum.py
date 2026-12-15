@@ -6,14 +6,15 @@ input = sys.stdin.readline
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# 仮想の子（Link-Cut 木で、選ばれた経路に含まれない子）の部分木の和を持つ Link-Cut 木
+# Link-Cut tree maintaining subtree sums of virtual children (children not on
+# the preferred path)
 ch0 = [0] * (n + 1)
 ch1 = [0] * (n + 1)
 par = [0] * (n + 1)
 rev = [False] * (n + 1)
 val = [0] + a
-virt = [0] * (n + 1)  # 仮想の子の部分木の和
-total = [0] + a  # 自分の splay の部分木と、そこからぶら下がる仮想の部分木の、値の和
+virt = [0] * (n + 1)  # subtree sum of virtual children
+total = [0] + a  # values in own splay subtree + hanging virtual subtrees
 
 
 def is_root(x):
@@ -83,7 +84,8 @@ def access(x):
     y = x
     while y != 0:
         splay(y)
-        # 右の子（今の経路の続き）を仮想の子にして、last を実際の子にする
+        # Make the right child (the rest of the current path) a virtual child,
+        # and last a real child
         virt[y] += total[ch1[y]] - total[last]
         ch1[y] = last
         update(y)
@@ -132,9 +134,11 @@ for _ in range(q):
     else:
         v = int(t[1]) + 1
         p = int(t[2]) + 1
-        # p を根にして、v の部分木（p が親）の和。辺 (v, p) を切って、v の側の和を求める
+        # With p as root, the sum of v's subtree (p is the parent); cut edge (v,
+        # p) and take the sum on v's side
         make_root(p)
         access(v)
-        # v は、根 p の子。access 後、v の仮想の子の和 + v の値が、v の部分木の和
+        # v is a child of root p; after access, v's virtual children's sum + v's
+        # value is v's subtree sum
         out.append(val[v] + virt[v])
 print("\n".join(map(str, out)))

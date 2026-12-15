@@ -1,5 +1,6 @@
-# 期待する失敗: ビルド失敗
-# None の list を返す経路と、int の list を返す経路がある関数（戻り値の list[Optional[int]] へ、int の list を変換していない）
+# Expected failure: build failure
+# A function with paths returning a list of None and a list of int (the
+# int list is not converted to the return type list[Optional[int]]).
 def f(flag, n):
     if flag:
         return [None] * n

@@ -55,7 +55,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g with f * g ≡ 1 (mod x^n) (Newton's method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -70,7 +70,7 @@ def poly_inv(f, n):
 
 
 n = int(input())
-# x / (e^x - 1) = 1 / (sum_k x^k / (k + 1)!)。B_k = k! * [x^k]
+# x / (e^x - 1) = 1 / (sum_k x^k / (k + 1)!). B_k = k! * [x^k]
 fact = [1] * (n + 3)
 for i in range(1, n + 3):
     fact[i] = fact[i - 1] * i % MOD

@@ -1,4 +1,5 @@
-# next(ジェネレータ式): 最初の要素。既定値を渡すと、要素がないときに、その値になる
+# next(generator expression): the first element; with a default, that
+# value is returned when there are no elements.
 xs = [3, 8, 5, 12]
 print(next(x for x in xs if x > 4))
 print(next((x for x in xs if x > 100), -1))

@@ -15,7 +15,8 @@ for _ in range(m):
     deg[u] += 1
     deg[v] += 1
 
-# 辺を、(次数, 頂点番号) の小さいほうから大きいほうへ向ける。クリークは、向きの順に並べて、1 回ずつ数える
+# Orient each edge from the smaller to the larger endpoint in (degree, vertex)
+# order; cliques are listed in orientation order and counted once each
 out_adj = [set() for _ in range(n)]
 for u, v in edges:
     if (deg[u], u) < (deg[v], v):
@@ -25,13 +26,16 @@ for u, v in edges:
 
 total = 0
 for s in range(n):
-    # 頂点 s を最初の頂点とするクリーク。候補は、s から出る辺の先
+    # Cliques whose first vertex is s; candidates are the endpoints of edges out
+    # of s
     stack = [(s, x[s], list(out_adj[s]))]
     while stack:
         v, prod, cands = stack.pop()
         total += prod
         for w in cands:
-            # 次の頂点 w へ進む。残りの候補は、w から出る辺の先に限る（向きの順が、クリークの並びを 1 通りに決める）
+            # Advance to the next vertex w; remaining candidates are endpoints
+            # of edges out of w (orientation order makes the clique listing
+            # unique)
             next_cands = [u for u in cands if u in out_adj[w]]
             stack.append((w, prod * x[w] % MOD, next_cands))
 print(total % MOD)

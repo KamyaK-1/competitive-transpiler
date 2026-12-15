@@ -1,4 +1,5 @@
-# set を代入したグローバル変数を、あとで list にする（展開の代入を含む）
+# A global variable first assigned a set, later reassigned a
+# list (including assignments via unpacking).
 m = len("x" * 12)
 P, n = set(), m
 M = [n] * (n > 1)

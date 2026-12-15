@@ -10,7 +10,8 @@ for i in range(1, 1 << 20):
 
 
 def ranked_zeta(a, m):
-    # 階数ごとの、部分集合に対する和（ゼータ変換）。結果は、(m + 1) * 2^m の平らな配列
+    # Sum over subsets by rank (zeta transform); the result is a flat array of
+    # length (m + 1) * 2^m
     size = 1 << m
     f = [0] * ((m + 1) * size)
     for s in range(size):
@@ -30,7 +31,8 @@ def ranked_zeta(a, m):
 
 
 def subset_convolve_hat(fa, b, m):
-    # fa は、ranked_zeta(a, m)。a と b の、素な和集合による畳み込み（C[S] = Σ_{U ⊔ V = S} a[U] b[V]）
+    # fa is ranked_zeta(a, m); disjoint-union convolution of a and b (C[S] =
+    # Σ_{U ⊔ V = S} a[U] b[V])
     size = 1 << m
     fb = ranked_zeta(b, m)
     g = [0] * ((m + 1) * size)
@@ -64,7 +66,8 @@ def subset_convolve_hat(fa, b, m):
 
 
 def power_projection(n, a, w, m_len):
-    # ans[m] = <w, a^m>（m = 0 .. m_len - 1）。a は、部分集合の冪級数（変数の 2 乗は 0）
+    # ans[m] = <w, a^m> (m = 0 .. m_len - 1); a is a subset power series (each
+    # variable squared is 0)
     b0 = a[0]
     t = a[:]
     t[0] = 0
@@ -112,7 +115,8 @@ def power_projection(n, a, w, m_len):
 
 
 def interpolate(xs, ys):
-    # 点 (xs[i], ys[i]) を通る、次数が len(xs) 未満の多項式の係数（低い次数から）
+    # Coefficients (from low degree) of the polynomial of degree < len(xs)
+    # passing through (xs[i], ys[i])
     k = len(xs)
     result = [0] * k
     for i in range(k):
@@ -137,7 +141,7 @@ data = sys.stdin.buffer.read().split()
 n = int(data[0])
 m = int(data[1])
 full = 1 << n
-# 辺の両端を含む集合は、独立集合ではない
+# A set containing both ends of an edge is not an independent set
 bad = [False] * full
 for i in range(m):
     u = int(data[2 + 2 * i])
@@ -148,7 +152,9 @@ for s in range(full):
         for i in range(n):
             bad[s | (1 << i)] = True
 indep = [0 if bad[s] else 1 for s in range(full)]
-# 独立集合の列を k 個選んで、和集合が全体で、互いに素なものの数 = k 色での彩色の数。これは、indep の k 乗の、全体の係数
+# The number of ways to choose k pairwise disjoint independent sets whose union
+# is everything equals the number of colorings with k colors; this is the
+# coefficient for the full set in indep^k
 w = [0] * full
 w[full - 1] = 1
 values = power_projection(n, indep, w, n + 1)

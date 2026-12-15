@@ -1,5 +1,5 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: import numpy は未対応です
+# Expected failure: conversion error
+# Current transpiler error: import numpy is not supported
 import numpy as np
 
 print(np.zeros(3))

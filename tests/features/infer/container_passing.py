@@ -1,4 +1,5 @@
-# list / dict / set は参照として関数に渡る。型は関数の中の使われ方から決まる
+# list / dict / set are passed by reference. Types are determined by
+# how they are used inside the function
 def fill(xs, n):
     for i in range(n):
         xs.append(i)

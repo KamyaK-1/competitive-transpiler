@@ -5,7 +5,7 @@ input = sys.stdin.readline
 
 
 def sqrt_mod(y, p):
-    # Tonelli-Shanks 法。解がなければ -1
+    # Tonelli-Shanks method. Return -1 if there is no solution.
     y %= p
     if y == 0:
         return 0

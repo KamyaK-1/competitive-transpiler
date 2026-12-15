@@ -4,7 +4,7 @@ import sys
 s = sys.stdin.readline().strip()
 n = len(s)
 
-# 接尾辞配列（倍加法）
+# Suffix array (by doubling)
 sa = list(range(n))
 rank = [ord(c) for c in s]
 k = 1

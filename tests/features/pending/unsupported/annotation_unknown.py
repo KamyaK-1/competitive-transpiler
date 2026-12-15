@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: 未対応の型注釈
+# Expected failure: conversion error
+# Current transpiler error: unsupported type annotation
 x: Foo = 1
 print(x)

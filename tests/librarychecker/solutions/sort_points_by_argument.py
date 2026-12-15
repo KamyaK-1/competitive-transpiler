@@ -6,7 +6,7 @@ input = sys.stdin.readline
 
 
 def half(x, y):
-    # 偏角の範囲を 4 つに分ける。原点は、偏角 0 として扱う
+    # Split the argument range into four parts. Treat the origin as argument 0.
     if y < 0:
         return 0
     if y == 0 and x >= 0:

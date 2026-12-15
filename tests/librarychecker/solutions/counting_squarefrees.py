@@ -1,10 +1,12 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/counting_squarefrees
 import math
 
-# N 以下の無平方数の個数 = Σ_d μ(d) floor(N / d^2)。
-# d が小さい（D 以下）ところは、メビウス関数の表で、直接足す。
-# d が大きいところは、floor(N / d^2) = i（i は I 未満）となる d の範囲ごとに、μ の和（メルテンス関数 M）を、
-# 小さい i の結果を使いながら、i の大きいほうから順に求める（N^(2/5) 程度の時間）。
+# Number of squarefree integers <= N is Σ_d μ(d) floor(N / d^2).
+# For small d (<= D), sum directly using a table of the Möbius function.
+# For large d, over ranges of d where floor(N / d^2) = i (with i < I), the
+# prefix sums of μ (the Mertens function M),
+# are computed from large i downward, reusing results for smaller i (in about
+# N^(2/5) time).
 
 
 def mobius_table(n):
@@ -43,7 +45,7 @@ def count_squarefree(n):
     for i in range(1, d_max + 1):
         total += mu[i]
         ms[i] = total
-    mertens_list = []  # i = big_i - 1, big_i - 2, ... の順に、M(floor(sqrt(n / i)))
+    mertens_list = []  # M(floor(sqrt(n / i))), i descending from big_i - 1
     mertens_sum = 0
     for i in range(big_i - 1, 0, -1):
         mertens = 1

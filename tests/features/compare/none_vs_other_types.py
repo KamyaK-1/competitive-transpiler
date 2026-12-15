@@ -1,4 +1,5 @@
-# None（None を返す関数の値を含む）と、ほかの型の値の == と !=
+# == and != between None (including values returned by functions
+# returning None) and values of other types
 def f():
     print("f")
 

@@ -15,7 +15,7 @@ k = int(data[4])
 ea = [0] * m
 eb = [0] * m
 ec = [0] * m
-radj = [[] for _ in range(n)]  # 逆向きの辺: radj[b] に (a, c, 辺の番号)
+radj = [[] for _ in range(n)]  # reversed edges: (a, c, edge index) in radj[b]
 for i in range(m):
     ea[i] = int(data[5 + 3 * i])
     eb[i] = int(data[6 + 3 * i])
@@ -24,10 +24,10 @@ for i in range(m):
 
 INF = 1 << 60
 dist = [INF] * n
-nxt = [-1] * n  # 最短路木で、v から出る辺
+nxt = [-1] * n  # edge out of v in the shortest-path tree
 dist[t] = 0
 pq = [(0, t)]
-order = []  # 確定した順
+order = []  # settled order
 done = [False] * n
 while pq:
     d, v = heapq.heappop(pq)
@@ -46,12 +46,13 @@ if dist[s] == INF:
     print("\n".join(["-1"] * k))
     sys.exit()
 
-# 持続的な左偏ヒープ。節点は、最短路木にない辺（迂回する辺）で、key はその辺で増える長さ
+# Persistent leftist heap; nodes are non-tree edges (detour edges), keyed by the
+# extra length via that edge
 key = [0]
 lc = [0]
 rc = [0]
 rnk = [0]
-tgt = [0]  # 辺の行き先の頂点
+tgt = [0]  # destination vertex of the edge
 
 
 def new_node(kv, l, r, rk, tv):
@@ -64,7 +65,7 @@ def new_node(kv, l, r, rk, tv):
 
 
 def merge(a, b):
-    # a, b を、変更せずに併合し、新しい根を返す
+    # Merge a and b without modifying them, returning the new root
     if a == 0:
         return b
     if b == 0:

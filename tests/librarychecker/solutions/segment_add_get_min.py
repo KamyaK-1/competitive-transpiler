@@ -22,7 +22,8 @@ for _ in range(q):
 xs = sorted(set(x for t, x, _, _, _ in queries if t == 1))
 m = len(xs)
 
-# 区間つき Li Chao 木（座標は、クエリの x を圧縮したもの。区間は両端を含む）
+# Li Chao tree with intervals (coordinates are compressed query x values;
+# intervals are inclusive)
 la = [0] * (4 * m + 4)
 lb = [INF] * (4 * m + 4)
 has = [False] * (4 * m + 4)
@@ -53,7 +54,7 @@ def insert_line(node, l, r, a, b):
 
 
 def insert_segment(node, l, r, ql, qr, a, b):
-    # 圧縮した座標の範囲 [ql, qr]（両端を含む）に、直線を追加する
+    # Add a line over the compressed coordinate range [ql, qr] (inclusive)
     if qr < l or r < ql:
         return
     if ql <= l and r <= qr:

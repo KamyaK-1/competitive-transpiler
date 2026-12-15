@@ -1,5 +1,6 @@
-# 期待する失敗: 出力の差
-# __lt__ を定義したクラスのオブジェクトを heapq に入れる（変換器は、__lt__ を使わず、入れた順に取り出す）
+# Expected failure: output mismatch
+# Putting objects of a class defining __lt__ into heapq (the transpiler
+# ignores __lt__ and pops them in insertion order)
 import heapq
 
 

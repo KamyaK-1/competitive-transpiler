@@ -1,5 +1,5 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/pow_of_formal_power_series_sparse
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 input = sys.stdin.readline
@@ -17,10 +17,11 @@ terms.sort()
 if m == 0:
     print(*([1] + [0] * (n - 1)))
 elif not terms:
-    # K = 0 のとき、f = 0。m が正なら、f^m = 0
+    # When K = 0, f = 0. If m is positive, f^m = 0.
     print(*([0] * n))
 else:
-    # 先頭の係数の添字 shift。f = x^shift * h（h の定数項は 0 でない）なら、f^m = x^(shift * m) * h^m
+    # shift is the index of the leading coefficient. If f = x^shift * h (h has
+    # nonzero constant term), then f^m = x^(shift * m) * h^m.
     shift = terms[0][0]
     if shift * m >= n:
         print(*([0] * n))
@@ -35,7 +36,8 @@ else:
         mm = m % MOD
         b = [0] * length
         b[0] = pow(h0, m % (MOD - 1), MOD)
-        # g = h^m のとき h g' = m h' g。b_i = (1 / (i h0)) sum_{j >= 1} (m j - (i - j)) h_j b_(i-j)
+        # When g = h^m, h g' = m h' g. b_i = (1 / (i h0)) sum_{j >= 1} (m j - (i
+        # - j)) h_j b_(i-j)
         for i in range(1, length):
             s = 0
             for j, a in rest:

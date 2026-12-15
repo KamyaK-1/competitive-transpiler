@@ -12,7 +12,7 @@ if p == 2:
     sys.exit()
 
 def inv_mod(a, mod):
-    # a と mod は互いに素
+    # a and mod are coprime
     t0, t1 = 0, 1
     r0, r1 = mod, a % mod
     while r1:
@@ -23,7 +23,7 @@ def inv_mod(a, mod):
 
 
 m = p - 1
-# m の素因数分解
+# Prime factorization of m
 factors = []
 rest = m
 d = 2
@@ -40,15 +40,16 @@ if rest > 1:
 
 LARGE = 100000
 big_q = 1
-small = []  # (素数, 指数, 素数の冪)
+small = []  # (prime, exponent, prime power)
 for q, e in factors:
     if q > LARGE:
         big_q = q
     else:
         small.append((q, e, q ** e))
-s_part = m // big_q  # 小さい素因数だけの部分（big_q が 1 なら、m 自体）
+s_part = m // big_q  # part from small prime factors only (m if big_q = 1)
 
-# 小さい素数の冪ごとの準備: 位数 f の元 gf = g^(m / f)、その逆元、γ = gf^(q^(e-1))（位数 q）の冪の表
+# Preparation per small prime power: element gf of order f, gf = g^(m / f), its
+# inverse, and a table of powers of γ = gf^(q^(e-1)) (order q)
 small_gf_inv = []
 small_gamma_table = []
 small_gamma_pow = []
@@ -65,7 +66,7 @@ for q, e, f in small:
     small_gamma_table.append(table)
     moduli.append(f)
 
-# 大きい素数の部分: h = g^(s_part)（位数 big_q）に対する、巨大歩・小歩（BSGS）
+# Large prime part: baby-step giant-step (BSGS) for h = g^(s_part) (order big_q)
 B = 1
 h = 1
 baby_size = 1
@@ -74,7 +75,8 @@ keys = []
 if big_q > 1:
     h = pow(g, s_part, p)
     baby_size = 1
-    # 小歩の数と、巨大歩の合計（クエリ数 × big_q / baby_size）が釣り合うように決める
+    # Choose sizes so the number of baby steps balances the total giant steps
+    # (queries × big_q / baby_size)
     while baby_size * baby_size < n * big_q and baby_size < (1 << 24):
         baby_size *= 2
     if baby_size > big_q:
@@ -83,7 +85,8 @@ if big_q > 1:
     while slots < 2 * baby_size:
         slots *= 2
     smask = slots - 1
-    # 開番地法の表。キーと値を 1 つの整数にまとめる（キー * 2^25 + 値）。空は -1
+    # Open-addressing table; key and value packed into one integer (key * 2^25 +
+    # value); empty is -1
     table = [-1] * slots
     cur = 1
     for j in range(baby_size):
@@ -128,7 +131,7 @@ for a in queries:
                 break
             cur = cur * giant_step % p
         residues.append(xr)
-    # 中国剰余定理
+    # Chinese remainder theorem
     x = 0
     mod_prod = 1
     for idx in range(len(moduli)):

@@ -1,4 +1,4 @@
-# 関数（lambda）を、オブジェクトの属性として持つ
+# Holds a function (lambda) as an object attribute
 class Folder:
     def __init__(self, func, init):
         self.func = func

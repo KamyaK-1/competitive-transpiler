@@ -16,7 +16,7 @@ class BIT:
             i += i & -i
 
     def sum(self, i):
-        # [0, i) の和
+        # Sum over [0, i)
         s = 0
         while i > 0:
             s += self.tree[i]

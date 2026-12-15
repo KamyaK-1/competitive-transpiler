@@ -55,7 +55,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g with f * g ≡ 1 (mod x^n) (Newton's method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -69,7 +69,7 @@ def poly_inv(f, n):
 
 
 def poly_log(f, n):
-    # f[0] = 1 のとき、log f の先頭 n 項。log f = ∫ f' / f
+    # When f[0] = 1, the first n terms of log f; log f = ∫ f' / f
     f = f[:n] + [0] * (n - len(f[:n]))
     df = [f[i] * i % MOD for i in range(1, n)] + [0]
     q = convolve(df, poly_inv(f, n))[:n]

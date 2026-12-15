@@ -17,7 +17,7 @@ for _ in range(q):
     else:
         ops.append((1, int(t[1]), int(t[2]), int(t[3]), int(t[4])))
 
-# 2 次元 Fenwick 木。外側の節点ごとに、内側の座標をオフラインで集める
+# 2D Fenwick tree. For each outer node, collect the inner coordinates offline
 xs = sorted(set(op[1] for op in ops if op[0] == 0))
 nx = len(xs)
 ylists = [[] for _ in range(nx + 1)]
@@ -46,7 +46,7 @@ def point_add(x, y, w):
 
 
 def below(x, y):
-    # x' < x かつ y' < y を満たす点の重みの和
+    # Sum of weights of points with x' < x and y' < y
     i = bisect_left(xs, x)
     s = 0
     while i > 0:
@@ -65,7 +65,7 @@ for t, a, b, c, d in ops:
     if t == 0:
         point_add(a, b, c)
     else:
-        # 長方形 [l, r) x [d, u) は、4 つの左下の和の組み合わせ
+        # Rectangle [l, r) x [d, u) is a combination of four lower-left sums
         l, dd, r, u = a, b, c, d
         out.append(below(r, u) - below(l, u) - below(r, dd) + below(l, dd))
 print("\n".join(map(str, out)))

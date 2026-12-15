@@ -6,7 +6,8 @@ input = sys.stdin.readline
 n, m = map(int, input().split())
 a = [list(map(int, input().split())) for _ in range(n)]
 
-# 法が素数とは限らないため、ユークリッドの互除法と同じ手順で、行を掃き出す
+# The modulus need not be prime, so eliminate rows following the Euclidean
+# algorithm's steps
 det = 1 % m
 for col in range(n):
     for r in range(col + 1, n):

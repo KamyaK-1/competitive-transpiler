@@ -4,7 +4,7 @@ import sys
 data = sys.stdin.buffer.read().split()
 t = int(data[0])
 
-# 小さい素数（p - 1 の素因数分解に使う）
+# Small primes (used to factor p - 1)
 SMALL = 31700
 is_prime = [True] * (SMALL + 1)
 small_primes = []
@@ -16,7 +16,7 @@ for i in range(2, SMALL + 1):
 
 
 def inv_mod(a, m):
-    # a と m は互いに素。m = 1 のときは 0
+    # a and m are coprime; 0 when m = 1
     t0, t1 = 0, 1
     r0, r1 = m, a % m
     while r1:
@@ -33,7 +33,7 @@ def gcd(a, b):
 
 
 def factorize(n):
-    # (素数, 指数) の列
+    # list of (prime, exponent) pairs
     fs = []
     for d in small_primes:
         if d * d > n:
@@ -50,10 +50,11 @@ def factorize(n):
 
 
 def solve_component(p, m, q, e, k, y):
-    # 位数が q^e の部分群の中で、x^k が、y の、その部分群の成分になる x を求める。なければ -1
+    # In the subgroup of order q^e, find x such that x^k is y's component in
+    # that subgroup; -1 if none
     qe = q ** e
     s = m // qe
-    target_base = pow(y, s, p)  # 位数が q^e の約数
+    target_base = pow(y, s, p)  # element whose order divides q^e
     u = inv_mod(s % qe, qe)
     target = pow(target_base, u, p)
     a = 0
@@ -67,7 +68,8 @@ def solve_component(p, m, q, e, k, y):
         return 1
     if e == 1:
         return -1
-    # 離散対数が必要（e >= 2、よって q は小さい）。位数 q^e の元 h を作る
+    # A discrete logarithm is needed (e >= 2, so q is small); construct an
+    # element h of order q^e
     z = 2
     h = 1
     while True:
@@ -90,7 +92,7 @@ def solve_component(p, m, q, e, k, y):
                 return -1
         tlog += dj * qj
         qj *= q
-    # k x ≡ tlog (mod q^e)。k = q^a * k1（a < e でなければ、tlog = 0 のはず）
+    # k x ≡ tlog (mod q^e); k = q^a * k1 (if a >= e, tlog should be 0)
     if a >= e:
         return 1 if tlog == 0 else -1
     if tlog % (q ** a) != 0:

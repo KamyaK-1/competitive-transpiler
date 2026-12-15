@@ -1,4 +1,6 @@
-# ユニオン型の変数を、属性へ代入する: 属性の型が広がると、代入元のユニオン型の変数（空のリストを含む）にも戻る
+# Assigning a union-typed variable to an attribute: when the
+# attribute type widens, the value flows back to the source
+# union-typed variable (including an empty list).
 class Graph:
     def __init__(self, g):
         if isinstance(g, int):

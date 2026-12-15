@@ -1,4 +1,4 @@
-# 空のコンテナの要素型は、後の使われ方から決まる
+# The element type of an empty container is determined by later use
 adj = [[] for _ in range(4)]
 edges = [(0, 1), (0, 2), (1, 3)]
 for u, v in edges:

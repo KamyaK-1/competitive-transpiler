@@ -1,7 +1,8 @@
 """Summarize the summary.json files written by run_verify.py into one Markdown table.
 
 Usage:
-    python3 tests/librarychecker/summarize.py <summary.json のあるディレクトリ> [出力する JSON のパス] [--timings PATH]
+    python3 tests/librarychecker/summarize.py <dir with summary.json>
+        [output JSON path] [--timings PATH]
 
 Reads every summary*.json under the directory (in GitHub Actions, the directory
 holds the artifacts of all jobs). Prints Markdown to stdout; intended for

@@ -1,4 +1,5 @@
-# 関数から参照されるモジュールの変数は、1 つの変数のままにする（関数をまたぐ値の流れは追わない）
+# A module variable referenced from a function stays a single
+# variable (value flow across functions is not tracked)
 x = 1
 
 

@@ -1,4 +1,5 @@
-# ユニオン型の操作の結果が、arm によって int か float のとき、値は、そのまま（int は int のまま）
+# When a union operation yields int or float depending on the
+# arm, the value stays as-is (an int stays an int).
 import sys
 
 n = len(sys.argv)

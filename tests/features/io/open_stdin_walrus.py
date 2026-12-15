@@ -1,3 +1,3 @@
-# open(x := 0): 標準入力を開き、x に 0 を代入する
+# open(x := 0): opens standard input and assigns 0 to x
 _, *rest = open(x := 0)
 print(x, rest)

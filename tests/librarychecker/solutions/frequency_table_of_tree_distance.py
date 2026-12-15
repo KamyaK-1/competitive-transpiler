@@ -58,7 +58,7 @@ INV_P1_MOD_P2 = pow(P1, P2 - 2, P2)
 
 
 def multiply_exact(a, b):
-    # 整数係数の畳み込み（結果は、P1 * P2 未満）
+    # Convolution with integer coefficients (result < P1 * P2)
     if min(len(a), len(b)) <= 16:
         res = [0] * (len(a) + len(b) - 1)
         for i, x in enumerate(a):
@@ -86,7 +86,7 @@ for _ in range(n - 1):
 removed = [False] * n
 parent = [-1] * n
 size = [0] * n
-ans = [0] * (n + 1)  # 順序つきの対の個数（距離ごと）
+ans = [0] * (n + 1)  # number of ordered pairs (by distance)
 stack = [0]
 while stack:
     root = stack.pop()
@@ -103,7 +103,7 @@ while stack:
     for v in reversed(comp):
         if parent[v] != -1:
             size[parent[v]] += size[v]
-    # 重心を求める
+    # Find the centroid
     centroid = root
     for v in comp:
         biggest = total - size[v]
@@ -113,7 +113,7 @@ while stack:
         if biggest * 2 <= total:
             centroid = v
             break
-    # 重心から、各子の部分木の、深さごとの個数を数える
+    # From the centroid, count nodes in each child subtree by depth
     child_counts = []
     for start in adj[centroid]:
         if removed[start]:

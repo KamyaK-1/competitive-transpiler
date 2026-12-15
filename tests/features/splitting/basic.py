@@ -1,4 +1,6 @@
-# 変数の分割: 値が流れる範囲が重ならなければ、同じ名前でも、型の違う別の変数として扱える
+# Variable splitting: if the ranges where a value flows do not
+# overlap, the same name can be treated as separate variables
+# with different types
 a = input()
 n = int(a)
 a = [n, n + 1]

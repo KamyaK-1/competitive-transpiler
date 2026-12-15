@@ -6,7 +6,8 @@ input = sys.stdin.readline
 n, q = map(int, input().split())
 t = input().strip()
 
-# Fenwick 木（要素の有無を 0 / 1 で持つ）。k 番目の要素は、木の上で二分探索して求める
+# Fenwick tree (holds presence of elements as 0 / 1). Find the k-th element by
+# binary search on the tree.
 present = [0] * (n + 1)
 tree = [0] * (n + 1)
 for i in range(n):
@@ -38,7 +39,7 @@ def prefix(i):
 
 
 def kth(k):
-    # k 番目（1 始まり）の要素の位置（1 始まり）
+    # Position (1-based) of the k-th element (1-based)
     pos = 0
     for b in range(LOG - 1, -1, -1):
         nxt = pos + (1 << b)

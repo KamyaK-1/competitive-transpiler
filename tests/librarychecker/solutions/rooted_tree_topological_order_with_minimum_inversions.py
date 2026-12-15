@@ -6,14 +6,15 @@ input = sys.stdin.readline
 import heapq
 
 n = int(input())
-# N = 1 のときも、親の行は、空行として存在する
+# Even when N = 1, the parent row exists as an empty row.
 parent = [-1] + list(map(int, input().split()))
 c = list(map(int, input().split()))
 d = list(map(int, input().split()))
 
 
 class Item:
-    # グループの d の和 / c の和が小さいものを先に取り出す（交差して掛けて比べるため、割り算を使わない）
+    # Take groups with smaller sum(d)/sum(c) first (compare by
+    # cross-multiplication, without division)
     def __init__(self, dsum, csum, version, node):
         self.dsum = dsum
         self.csum = csum
@@ -21,7 +22,9 @@ class Item:
         self.node = node
 
     def __lt__(self, other):
-        # d の和も c の和も 0 のグループは、順序が答えに影響しない。最初に連結する（比べる順序が、推移的になるようにする）
+        # Groups with both sum(d) and sum(c) zero do not affect the answer by
+        # their order. Link them first (so that the comparison order is
+        # transitive).
         zero_self = self.dsum == 0 and self.csum == 0
         zero_other = other.dsum == 0 and other.csum == 0
         if zero_self or zero_other:
@@ -29,7 +32,8 @@ class Item:
         return self.dsum * other.csum < other.dsum * self.csum
 
 
-# 各グループは、根の頂点（先頭の頂点）で表す。グループは、頂点の列（連結リスト）を持つ
+# Each group is represented by its root vertex (head vertex). A group holds a
+# sequence of vertices (a linked list).
 group_c = c[:]
 group_d = d[:]
 head = list(range(n))
@@ -54,7 +58,7 @@ while heap:
     v = item.node
     if find(v) != v or item.version != version[v]:
         continue
-    # グループ v を、親の属するグループの末尾に連結する
+    # Link group v to the end of the group containing the parent
     p = find(parent[v])
     next_vertex[tail[p]] = head[v]
     tail[p] = tail[v]

@@ -1,9 +1,12 @@
-# int と float が混在する値: 3 個以上の引数の max / min、展開で float を代入する、set の要素と dict のキー
+# Values mixing int and float: max/min with three or more
+# arguments, assigning floats via unpacking, and set elements
+# and dict keys.
 INF = float("inf")
 dp = [[-INF, -INF] for _ in range(3)]
 dp[0][1] = -5
 dp[1][0] = 7
-# 結果の int と float の表示は、スカラーの max と同じ扱いなので、値の比較で確かめる
+# Display of int and float results follows scalar max, so check
+# the results by comparing values instead.
 print(max(dp[0][0], dp[0][1], dp[1][0], 3) == 7, min(dp[0][0], dp[0][1], dp[1][0], 3) == -INF)
 print(max(dp[0][1], dp[1][0], dp[1][1]) == 7, min(dp[0][1], dp[1][0], dp[1][1], 100, -100) == -INF, dp[0], dp[1])
 
@@ -23,7 +26,8 @@ box = Box(INF)
 box.items[1] = 4
 print(box.f(), box.items)
 
-# set の要素と dict のキーは、1 == 1.0 で同じ要素になる
+# Set elements and dict keys treat 1 and 1.0 as the same element
+# because 1 == 1.0.
 s = {1, 2.5}
 d = {1: "a", 2.5: "b"}
 d[1.0] = "c"

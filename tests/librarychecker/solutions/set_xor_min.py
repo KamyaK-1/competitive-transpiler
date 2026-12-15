@@ -5,7 +5,8 @@ input = sys.stdin.readline
 
 BITS = 30
 
-# 2 分トライ木。節点 0 が根。child[2 * v + b] が子、cnt[v] が部分木の要素数
+# Binary trie. Node 0 is the root. child[2 * v + b] is the child; cnt[v] is the
+# number of elements in the subtree.
 child = [-1, -1]
 cnt = [0]
 

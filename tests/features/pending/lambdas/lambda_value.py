@@ -1,3 +1,3 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: 未対応の式: Lambda
+# Expected failure: conversion error
+# Current transpiler error: unsupported expression: Lambda
 f = [lambda x: x]

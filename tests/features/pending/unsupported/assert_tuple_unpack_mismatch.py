@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: タプルの展開の個数が合いません
+# Expected failure: conversion error
+# Current transpiler error: tuple unpacking count mismatch
 a, b = (1, 2, 3)
 print(a, b)

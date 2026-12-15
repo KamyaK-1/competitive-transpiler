@@ -9,7 +9,8 @@ queries = []
 for _ in range(q):
     queries.append(tuple(map(int, input().split())))
 
-# 各辺の存在する期間 [開始, 終了) と、頂点への加算の有効な期間を、時間の区間木に載せる
+# Place each edge's lifespan [start, end) and each vertex addition's effective
+# period into a time segment tree
 size = 1
 while size < q:
     size *= 2
@@ -41,12 +42,12 @@ for t, qu in enumerate(queries):
         key = (u, v) if u < v else (v, u)
         add_interval(edge_start.pop(key), t, (0, key[0], key[1]))
     elif qu[0] == 2:
-        # 加算は、その時刻から最後まで有効
+        # An addition is effective from that time to the end
         add_interval(t, q, (1, qu[1], qu[2]))
 for key, start in edge_start.items():
     add_interval(start, q, (0, key[0], key[1]))
 
-# 巻き戻せる併合・検索（経路圧縮なし）
+# Rollback union-find (no path compression)
 parent = list(range(n))
 rank_size = [1] * n
 total = a[:]

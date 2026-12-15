@@ -1,4 +1,5 @@
-# 条件の and / or は真偽だけを使うので、被演算子の型が違っていてよい
+# and / or in a condition use only truthiness, so the operands may
+# have different types
 xs = [1, 2]
 n = 3
 if xs and n > 2:

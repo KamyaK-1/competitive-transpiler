@@ -1,4 +1,4 @@
-# nonlocal で、外側の変数を書き換える
+# Rewriting outer variables with nonlocal
 def count_evens(xs):
     cnt = 0
     last = -1

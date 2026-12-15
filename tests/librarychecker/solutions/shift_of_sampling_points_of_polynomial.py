@@ -56,7 +56,7 @@ def convolve(a, b):
 
 
 def batch_inverse(values):
-    # 0 でない値の列の逆元を、1 回の pow で求める
+    # Compute inverses of a sequence of nonzero values with a single pow
     k = len(values)
     prefix = [1] * (k + 1)
     for i in range(k):
@@ -70,12 +70,13 @@ def batch_inverse(values):
 
 
 def shift(f, c, m):
-    # f(0), ..., f(n - 1) から、f(c), ..., f(c + m - 1) を求める（c は 0 以上 MOD 未満）
+    # From f(0), ..., f(n - 1), compute f(c), ..., f(c + m - 1) (c is at least 0
+    # and less than MOD)
     n = len(f)
     if m == 0:
         return []
     if c < n:
-        # 先頭の部分は、すでに分かっている
+        # The initial part is already known
         head = f[c:min(n, c + m)]
         if len(head) == m:
             return head
@@ -83,7 +84,7 @@ def shift(f, c, m):
     if c + m > MOD:
         first = MOD - c
         return shift(f, c, first) + shift(f, 0, m - first)
-    # n <= c かつ c + m <= MOD。c + i - k は、どれも 0 でない
+    # n <= c and c + m <= MOD. Every c + i - k is nonzero.
     fact = [1] * n
     for i in range(1, n):
         fact[i] = fact[i - 1] * i % MOD
@@ -91,12 +92,13 @@ def shift(f, c, m):
     inv_fact[n - 1] = pow(fact[n - 1], MOD - 2, MOD)
     for i in range(n - 1, 0, -1):
         inv_fact[i - 1] = inv_fact[i] * i % MOD
-    # f(x) = (prod_j (x - j)) * sum_k g_k / (x - k)、g_k = f(k) * (-1)^(n-1-k) / (k! (n-1-k)!)
+    # f(x) = (prod_j (x - j)) * sum_k g_k / (x - k),
+    # g_k = f(k) * (-1)^(n-1-k) / (k! (n-1-k)!)
     g = []
     for k in range(n):
         v = f[k] * inv_fact[k] % MOD * inv_fact[n - 1 - k] % MOD
         g.append(v if (n - 1 - k) % 2 == 0 else (MOD - v) % MOD)
-    # H[j] = 1 / (c - (n - 1) + j)、j = 0 .. n + m - 2
+    # H[j] = 1 / (c - (n - 1) + j), j = 0 .. n + m - 2
     xs = [c - (n - 1) + j for j in range(n + m - 1)]
     h = batch_inverse(xs)
     conv = convolve(g, h)

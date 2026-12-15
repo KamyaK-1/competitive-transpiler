@@ -62,7 +62,7 @@ def ntt(a, invert):
 
 
 def multiply_trunc(a, b, n):
-    # a * b の先頭 n 項（a, b の長さは n 以下）
+    # First n terms of a * b (a and b have length at most n)
     need = len(a) + len(b) - 1
     size = 1
     while size < need:
@@ -94,7 +94,7 @@ def inverse_series(f, n):
 
 
 def compose(f, g, n):
-    # f(g(x)) の先頭 n 項。g[0] = 0（Brent–Kung 法）
+    # First n terms of f(g(x)); g[0] = 0 (Brent–Kung method)
     f = f[:n] + [0] * (n - len(f[:n]))
     g = g[:n] + [0] * (n - len(g[:n]))
     m = 1
@@ -105,7 +105,7 @@ def compose(f, g, n):
     for i in range(1, m + 1):
         powers.append(multiply_trunc(powers[i - 1], g, n))
     blocks = (n + m - 1) // m
-    # 各ブロックの Σ_i f[j m + i] g^i
+    # Σ_i f[j m + i] g^i for each block
     block_polys = []
     for j in range(blocks):
         acc = [0] * n
@@ -120,7 +120,7 @@ def compose(f, g, n):
             for t in range(n):
                 acc[t] = (acc[t] + c * gi[t]) % MOD
         block_polys.append(acc)
-    # ホーナー法で、(g^m) の冪をかけていく
+    # By Horner's method, multiply in powers of (g^m)
     size = 1
     while size < 2 * n:
         size *= 2

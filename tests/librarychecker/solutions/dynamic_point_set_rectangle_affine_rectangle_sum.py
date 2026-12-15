@@ -93,7 +93,8 @@ while stack:
         for j in range(lo, hi):
             leaf_of[order[j]] = nid
     else:
-        # 全体の範囲に対して、広いほうの軸で分ける（x と y の範囲が大きく違っても、箱が細長くならないようにする）
+        # Split the whole range along the wider axis (so boxes stay
+        # non-degenerate even if the x and y ranges differ greatly)
         if (x1 - x0) * gy >= (y1 - y0) * gx:
             keys = [(px[order[j]], order[j]) for j in range(lo, hi)]
         else:
@@ -106,14 +107,15 @@ while stack:
         stack.append((lo, mid, nid, 0))
 num_nodes = len(n_left)
 
-# 葉の中の点が、メモリ上で連続するように、k-d 木の順（order の順）に並べ替えた配列を使う
+# Points within a leaf are contiguous in memory: use an array reordered in k-d
+# tree order (the order of `order`)
 kx = [px[order[j]] for j in range(total)]
 ky = [py[order[j]] for j in range(total)]
 kw = [pw[order[j]] for j in range(total)]
 pos_of = [0] * total
 for j in range(total):
     pos_of[order[j]] = j
-active = [False] * total  # k-d 順の位置ごと
+active = [False] * total  # per position in k-d order
 s_sum = [0] * num_nodes
 s_cnt = [0] * num_nodes
 t_a = [1] * num_nodes

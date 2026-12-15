@@ -9,7 +9,7 @@ random.seed(0)
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# 暗黙のキーの Treap。節点 0 は空
+# Implicit-key treap. Node 0 is empty.
 left = [0] * (n + 1)
 right = [0] * (n + 1)
 priority = [0] * (n + 1)
@@ -51,7 +51,7 @@ def merge(x, y):
 
 
 def split(t, k):
-    # 先頭の k 個と、残りに分ける
+    # Split into the first k elements and the rest
     if t == 0:
         return 0, 0
     push(t)

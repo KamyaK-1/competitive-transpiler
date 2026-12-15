@@ -1,4 +1,4 @@
-# クラスの中で定義したクラス（Outer.Inner の形で参照する）
+# A class defined inside another class (referenced as Outer.Inner)
 from typing import List, NamedTuple, Optional
 
 

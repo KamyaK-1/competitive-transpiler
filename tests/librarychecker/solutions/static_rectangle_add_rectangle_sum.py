@@ -20,7 +20,8 @@ for _ in range(q):
 
 ys = sorted(set([d for _, d, _, _, _ in rects] + [u for _, _, _, u, _ in rects]))
 m = len(ys)
-# 各点 (y 座標) での、符号つきの重みの和を、4 種類の Fenwick 木で持つ
+# Hold signed weight sums at each point (by y-coordinate) in four kinds of
+# Fenwick trees
 ta = [0] * (m + 1)
 tb = [0] * (m + 1)
 tc = [0] * (m + 1)
@@ -43,7 +44,7 @@ def point_add(y, sign, wt, dax, dbx):
 
 
 def below(y):
-    # y 座標が y 未満の点の、4 つの和
+    # Four sums over points whose y-coordinate is less than y
     i = bisect_left(ys, y)
     sa = sb = sc = sd = 0
     while i > 0:
@@ -55,13 +56,14 @@ def below(y):
     return sa % MOD, sb % MOD, sc % MOD, sd % MOD
 
 
-# 事象。x 座標の昇順で、長方形の追加（種類 0: l、種類 1: r）を先に、問い合わせ（種類 2）を後に処理する
+# Events. In increasing x order, process rectangle additions (type 0: l, type 1:
+# r) before queries (type 2).
 events = []
 for i, (l, d, r, u, wt) in enumerate(rects):
     events.append((l, 0, i, 0, 0))
     events.append((r, 1, i, 0, 0))
 for i, (l, d, r, u) in enumerate(queries):
-    # 長方形の和 = F(r, u) - F(l, u) - F(r, d) + F(l, d)
+    # Rectangle sum = F(r, u) - F(l, u) - F(r, d) + F(l, d)
     events.append((l, 2, i, d, 1))
     events.append((l, 2, i, u, -1))
     events.append((r, 2, i, d, -1))
@@ -72,12 +74,14 @@ ans = [0] * q
 for x, kind, i, y, sign in events:
     if kind == 0:
         l, d, r, u, wt = rects[i]
-        # x の重みの関数が、(x - l) となる区間（活性）に入る
+        # Enter the active interval where the weight function of x becomes (x -
+        # l)
         point_add(d, 1, wt, 1, -l)
         point_add(u, -1, wt, 1, -l)
     elif kind == 1:
         l, d, r, u, wt = rects[i]
-        # 活性を取り除き、(r - l) の定数に切り替える（係数の差は、a: -1、b: r）
+        # Remove the active part and switch to the constant (r - l) (coefficient
+        # differences: a: -1, b: r)
         point_add(d, 1, wt, -1, r)
         point_add(u, -1, wt, -1, r)
     else:

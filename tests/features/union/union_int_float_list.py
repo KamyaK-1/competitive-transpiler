@@ -7,22 +7,23 @@ print(dist[0], dist[1], dist[2], dist[3])
 print(dist)
 print(dist[0] < dist[1], dist[1] == 5, dist[3] == INF, dist[2] > 2)
 
-# 要素ごとに、型は変わらない（int のまま足し、float のまま足す）
+# Each element keeps its type (ints stay ints and floats stay
+# floats when added).
 print(dist[1] + 1, dist[2] + 1, dist[0] * 3)
 
-# 後から追加する値も、そのままの型を保つ
+# Values appended later also keep their original type.
 dist.append(7)
 dist.append(0.5)
 print(dist)
 
-# リテラルの要素が混在する
+# Literal elements are mixed.
 mixed = [1, 2.5, 3]
 print(mixed, mixed[0], mixed[1])
 mixed[0] = 4.5
 mixed[1] = 6
 print(mixed)
 
-# 値を比べて更新する（最短距離の更新の形）
+# Compare and update values (the shortest-distance update pattern)
 best = [INF] * 3
 for i, d in enumerate([4, 2, 9]):
     if d < best[i]:

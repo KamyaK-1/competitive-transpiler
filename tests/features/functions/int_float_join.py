@@ -1,5 +1,6 @@
-# 変換時の警告: に int と float が混在しています
-# 同じ関数を int と float で呼ぶと、引数の型は float に統一される（int の呼び出しの表示が Python と変わる場合がある）
+# Conversion warning: int and float are mixed
+# Calling the same function with int and float unifies the argument
+# type to float (display of int calls may differ from Python).
 def half(x):
     return x / 2
 

@@ -13,7 +13,8 @@ for _ in range(n):
     fa.append(x)
     fb.append(y)
 
-# 区間代入つきのセグメント木。節点の (ta, tb) は、区間の関数を、小さい添字から順に適用した合成
+# Segment tree with range assignment. A node (ta, tb) is the composite of the
+# interval functions applied in increasing index order.
 ta = [1] * (4 * n)
 tb = [0] * (4 * n)
 has_tag = [False] * (4 * n)
@@ -22,12 +23,12 @@ tag_d = [0] * (4 * n)
 
 
 def power(c, d, k):
-    # 関数 x -> c * x + d を、k 回合成した (a, b)
+    # (a, b) obtained by composing x -> c * x + d with itself k times
     ra, rb = 1, 0
     pa, pb = c, d
     while k > 0:
         if k & 1:
-            # 先に適用した ra, rb のあとに、(pa, pb) を適用する
+            # Apply (pa, pb) after the earlier-applied (ra, rb)
             ra, rb = pa * ra % MOD, (pa * rb + pb) % MOD
         pa, pb = pa * pa % MOD, (pa * pb + pb) % MOD
         k >>= 1

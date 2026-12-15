@@ -55,7 +55,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g such that f * g ≡ 1 (mod x^n) (Newton method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -70,7 +70,7 @@ def poly_inv(f, n):
 
 
 def poly_log(f, n):
-    # f[0] = 1 のとき、log f の先頭 n 項。log f = ∫ f' / f
+    # When f[0] = 1, the first n terms of log f. log f = ∫ f' / f
     f = f[:n] + [0] * (n - len(f[:n]))
     df = [f[i] * i % MOD for i in range(1, n)] + [0]
     q = convolve(df, poly_inv(f, n))[:n]
@@ -85,7 +85,8 @@ def poly_log(f, n):
 
 
 def poly_exp(f, n):
-    # f[0] = 0 のとき、exp f の先頭 n 項（ニュートン法: g <- g * (1 - log g + f)）
+    # When f[0] = 0, the first n terms of exp f (Newton method: g <- g * (1 -
+    # log g + f))
     g = [1]
     m = 1
     while m < n:
@@ -110,7 +111,8 @@ length = n - k + 1
 inv = [0, 1] + [0] * max(0, length + 1)
 for i in range(2, length + 2):
     inv[i] = (MOD - MOD // i) * inv[MOD % i] % MOD
-# 符号なしの第 1 種スターリング数 c(m, k) = m! / k! * [x^(m - k)] h^k、h = sum x^i / (i + 1)
+# Unsigned Stirling numbers of the first kind: c(m, k) = m! / k! * [x^(m - k)]
+# h^k, h = sum x^i / (i + 1)
 h = [inv[i + 1] for i in range(length)]
 if k == 0:
     hk = [1] + [0] * (length - 1)

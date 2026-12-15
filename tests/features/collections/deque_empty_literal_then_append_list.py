@@ -1,5 +1,6 @@
-# 期待する失敗: ビルド失敗
-# 空の deque([]) に、あとから list を追加する（要素の型を、int と仮定して出力する）
+# Expected failure: build failure
+# Appending a list later to an empty deque([]) (output assumes the element
+# type is int)
 from collections import deque
 q = deque([])
 q.append([0, 5])

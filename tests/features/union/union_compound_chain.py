@@ -1,4 +1,6 @@
-# ユニオン型の複合代入（変数、添字、属性）、連鎖した比較、ord、int、abs などに、arm が合わない場合
+# Cases where the arm does not match: augmented assignment
+# to union-typed variables, subscripts, and attributes; chained
+# comparisons; ord, int, abs, and similar operations.
 import sys
 
 n = len(sys.argv)

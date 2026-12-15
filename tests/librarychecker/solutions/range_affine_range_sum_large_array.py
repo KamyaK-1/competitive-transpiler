@@ -8,7 +8,8 @@ MOD = 998244353
 
 n, q = map(int, input().split())
 
-# 動的セグメント木。節点 0 は存在しない節点。区間 [0, n) の根は、節点 1
+# Dynamic segment tree. Node 0 is the absent node. The root for [0, n) is node
+# 1.
 left = [0, 0]
 right = [0, 0]
 total = [0, 0]

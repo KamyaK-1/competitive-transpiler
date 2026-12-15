@@ -185,7 +185,7 @@ struct NttMod {
   }
 
   // Shoup's method: t * w mod P with fixed w (result 0 <= v < 2P; w_shoup =
-  // floor(w * 2^32 / P)）
+  // floor(w * 2^32 / P))
   static uint32_t Shoup(uint32_t t, uint32_t w, uint32_t ws) {
     return t * w -
            static_cast<uint32_t>((static_cast<uint64_t>(t) * ws) >> 32) * P;
@@ -426,7 +426,7 @@ inline Mag MulNttImpl(const Mag& a, const Mag& b, const NttOperand* bt) {
   for (size_t i = 0; i < na + nb; i++) {
     const uint32_t x1 = M1::Mul(a1[i], inv1), x2 = M2::Mul(a2[i], inv2);
     const uint32_t d =
-        x2 + P2 - x1 % P2;  // x2 - (x1 mod P2) + P2。0 < d < 2 * P2
+        x2 + P2 - x1 % P2;  // x2 - (x1 mod P2) + P2. 0 < d < 2 * P2
     const uint32_t dm = d >= P2 ? d - P2 : d;
     uint32_t t = M2::Mul(dm, p1_inv_p2);
     const uint64_t x = x1 + static_cast<uint64_t>(P1) * t;  // 0 <= x < P1 * P2
@@ -609,7 +609,7 @@ inline Mag ShrMag(const Mag& a, uint64_t n) {  // truncating
 // 2^32) by Newton iteration and estimate the quotient with multiplication
 // alone. The error is a few units; finally compute the exact remainder and
 // correct. Used only for large divisors and quotients (otherwise algorithm
-// D）。
+// D).
 constexpr size_t kNewtonDivThreshold =
     4000;  // divisor limb count must be at least this
 constexpr size_t kNewtonDivThresholdCached =
@@ -903,7 +903,7 @@ inline int Pow2Bits(
 }
 
 // Write x as exactly nd base-base digits/characters (zero-padded on the left).
-// x < base^nd。O(M(n) log n)
+// x < base^nd. O(M(n) log n)
 inline void MagToDigitsPadded(const Mag& x, size_t nd, DigitPows& P,
                               std::string& out) {
   static const char* digits = "0123456789abcdefghijklmnopqrstuvwxyz";
@@ -1306,7 +1306,7 @@ class BigInt {
   }
 
   // ---- Hash (CPython-compatible: remainder modulo 2^61 - 1; negatives get a
-  // sign; -1 is -2）
+  // sign; -1 is -2)
   int64_t Hash() const {
     const uint64_t P = (uint64_t(1) << 61) - 1;
     uint64_t acc = 0;
@@ -1356,7 +1356,7 @@ class BigInt {
     d = std::fabs(std::trunc(d));
     if (d < 1) return BigInt();
     int e;
-    double f = std::frexp(d, &e);  // d = f * 2^e、0.5 <= f < 1
+    double f = std::frexp(d, &e);  // d = f * 2^e, 0.5 <= f < 1
     uint64_t m = static_cast<uint64_t>(std::ldexp(f, 53));  // 53-bit mantissa
     BigInt r = FromU64(m);
     int sh = e - 53;

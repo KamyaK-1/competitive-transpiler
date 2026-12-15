@@ -1,4 +1,4 @@
-# operator モジュール（itemgetter、add、mul など）
+# The operator module (itemgetter, add, mul, etc.)
 import operator
 from itertools import accumulate
 

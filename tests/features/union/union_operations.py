@@ -1,4 +1,6 @@
-# 型の違う値のどれかを取り得る変数（ユニオン型）に、len、添字、メソッド、演算、反復、sum などを使う: 実行時の型で、振り分けられる
+# Applying len, subscripts, methods, operations, iteration,
+# sum, etc. to a union-typed variable holding values of different
+# types: dispatch is by the runtime type.
 import sys
 
 n = len(sys.argv)

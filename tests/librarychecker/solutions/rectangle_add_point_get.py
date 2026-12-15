@@ -16,8 +16,9 @@ for _ in range(q):
     else:
         ops.append((1, int(t[1]), int(t[2]), 0, 0, 0))
 
-# 長方形への加算を、2 次元の差分（4 点への加算）にして、点の値を、左下の全体の和として求める。
-# 2 次元 Fenwick 木。外側の節点ごとに、内側の座標をオフラインで集める
+# Convert rectangle additions to 2D difference (additions at four points), and
+# get point values as prefix sums from the lower-left.
+# 2D Fenwick tree. For each outer node, collect the inner coordinates offline
 points = []
 for op in ops:
     if op[0] == 0:

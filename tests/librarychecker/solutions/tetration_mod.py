@@ -18,7 +18,8 @@ def phi(n):
 
 
 def mm(x, m):
-    # x < m ならそのまま。x >= m なら、x を m で割った余りに m を足した値（「m 以上である」ことを、値に残す）
+    # If x < m, keep x. If x >= m, use x mod m plus m (keeping the fact that it
+    # is at least m in the value).
     return x if x < m else x % m + m
 
 
@@ -34,7 +35,7 @@ def power(a, e, m):
 
 
 def tet(a, b, m):
-    # a ↑↑ b を、mm の形（m 以上かどうかを残した形）で返す
+    # Return a ↑↑ b in mm form (keeping whether it is at least m)
     if b == 0:
         return mm(1, m)
     if a == 0:

@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
+# Expected failure: conversion error
 # A list never equals a set with the same elements, in either operand
 # order, while dict views compare as sets (order does not matter).
 # The transpiler represents dict keys()/items() like lists internally, so

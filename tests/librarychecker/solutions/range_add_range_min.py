@@ -6,7 +6,8 @@ input = sys.stdin.readline
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# 区間加算・区間最小の遅延セグメント木（遅延を子へ伝えない形）
+# Lazy segment tree for range add and range min (a form that does not pass
+# delays to children)
 low = [0] * (4 * n)
 lazy = [0] * (4 * n)
 

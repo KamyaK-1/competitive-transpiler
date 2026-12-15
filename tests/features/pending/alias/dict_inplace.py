@@ -1,5 +1,5 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: dict
+# Expected failure: conversion error
+# Current transpiler error: dict
 d = {"a": 1}
 e = d
 d |= {"b": 2}

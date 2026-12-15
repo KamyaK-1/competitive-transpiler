@@ -10,9 +10,9 @@ for i in range(m):
     adj[u].append((v, i))
     if u != v:
         adj[v].append((u, i))
-    # 自己ループは、頂点 u の隣接リストに 1 回だけ入れる
+    # A self-loop is added only once to vertex u's adjacency list
 
-# 0: 未訪問、1: 探索中（スタックにある）、2: 完了
+# 0: unvisited, 1: being explored (on the stack), 2: finished
 state = [0] * n
 parent = [-1] * n
 parent_edge = [-1] * n
@@ -36,7 +36,8 @@ for s in range(n):
                 parent_edge[w] = e
                 stack.append((w, 0))
             elif state[w] == 1:
-                # 祖先 w への辺が見つかった。w から v までの経路と、この辺が閉路になる
+                # An edge to ancestor w was found; the path from w to v together
+                # with this edge forms a cycle
                 x = v
                 vs = [v]
                 es = [e]
@@ -46,7 +47,8 @@ for s in range(n):
                     vs.append(x)
                 vs.reverse()
                 es.reverse()
-                # vs: w, ..., v。es: w と次の頂点を結ぶ辺 ... v と w を結ぶ辺（e）
+                # vs: w, ..., v; es: edges joining w to the next vertex, ..., v
+                # to w (e)
                 cycle_vertices = vs
                 cycle_edges = es
         else:

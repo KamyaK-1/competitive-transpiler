@@ -9,7 +9,8 @@ MOD = 998244353
 n, q = map(int, input().split())
 parent = list(range(n))
 size = [1] * n
-# pot[x] は、a[x] = a[parent[x]] * pot[x] を満たす 2 x 2 行列（(p, q, r, s) の 4 つ組）
+# pot[x] is a 2 x 2 matrix (a quadruple (p, q, r, s)) satisfying a[x] =
+# a[parent[x]] * pot[x]
 IDENTITY = (1, 0, 0, 1)
 pot = [IDENTITY] * n
 
@@ -24,7 +25,7 @@ def mul(x, y):
 
 
 def inverse(x):
-    # 行列式が 1 なので、余因子行列が逆行列になる
+    # The determinant is 1, so the cofactor matrix is the inverse.
     return (x[3], (MOD - x[1]) % MOD, (MOD - x[2]) % MOD, x[0])
 
 

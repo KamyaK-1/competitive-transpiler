@@ -20,7 +20,8 @@ terminals = list(map(int, input().split())) if k > 0 else []
 INF = 4 * 10**18
 size = 1 << k
 dp = [[INF] * n for _ in range(size)]
-# 復元用。kind: 0 なら部分集合の分割（arg が一方の部分集合）、1 なら辺 arg からの伸長（from_vertex が元の頂点）
+# For reconstruction: kind 0 = subset split (arg is one subset), kind 1 =
+# extension from edge arg (from_vertex is the original vertex)
 kind = [[-1] * n for _ in range(size)]
 arg = [[-1] * n for _ in range(size)]
 from_vertex = [[-1] * n for _ in range(size)]

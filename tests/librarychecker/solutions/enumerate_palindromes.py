@@ -3,7 +3,8 @@ import sys
 
 s = sys.stdin.readline().strip()
 
-# Manacher 法: 間に区切りを入れた文字列で半径を求める
+# Manacher's method: find radii in the string with separators inserted between
+# characters
 t = "#" + "#".join(s) + "#"
 m = len(t)
 rad = [0] * m

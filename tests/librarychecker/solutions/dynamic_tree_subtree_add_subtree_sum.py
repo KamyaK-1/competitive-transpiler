@@ -22,14 +22,14 @@ ch0 = [0] * size
 ch1 = [0] * size
 par = [0] * size
 rev = [False] * size
-tot = [1] * size  # 仮の子も含めた、部分木の頂点数
+tot = [1] * size  # subtree vertex count, including virtual children
 tot[0] = 0
-total = [0] * size  # 同じく、値の和
-vsz = [0] * size  # 仮の子の頂点数の和
-vsum = [0] * size  # 仮の子の値の和
-lz = [0] * size  # 優先の子（スプレー木の子）へ、まだ渡していない加算
-vadd = [0] * size  # この節点の部分木全体に、これまでに加えた量の合計（仮の子が、遅れて受け取る）
-snap = [0] * size  # 仮の子の根が、親の vadd のどこまでを受け取ったか
+total = [0] * size  # likewise, sum of values
+vsz = [0] * size  # sum of virtual children's vertex counts
+vsum = [0] * size  # sum of virtual children's values
+lz = [0] * size  # addition not yet passed to the preferred child (splay child)
+vadd = [0] * size  # total added to this subtree (virtual children lag)
+snap = [0] * size  # how much parent vadd the virtual root received
 
 
 def update(x):
@@ -76,7 +76,7 @@ def rotate(x):
     p = par[x]
     g = par[p]
     if is_root(p):
-        snap[x] = snap[p]  # 仮の子の根が、p から x に代わる
+        snap[x] = snap[p]  # the virtual child's root changes from p to x
     else:
         if ch0[g] == p:
             ch0[g] = x
@@ -104,7 +104,7 @@ stk = [0] * (size + 1)
 
 
 def push_path(y, a):
-    # スプレー木の根 a から y までの節点に、上から順に、タグを渡す
+    # Push tags top-down to the nodes from splay root a down to y
     sp = 0
     z = y
     stk[0] = z
@@ -134,7 +134,7 @@ def splay(x):
 
 
 def sync_chain(x):
-    # x から根までの、すべてのスプレー木で、遅れているタグを、上から順に渡す
+    # In every splay tree from x up to the root, push pending tags top-down
     starts = [x]
     roots = []
     while True:
@@ -186,7 +186,8 @@ def make_root(x):
     push(x)
 
 
-# 頂点 1 を根として、初期の構造を作る（すべての子が、仮の子）
+# Build the initial structure rooted at vertex 1 (all children are virtual
+# children)
 parent_of = [0] * size
 order = [1]
 seen = [False] * size
@@ -214,13 +215,13 @@ for _ in range(q):
         w = int(data[pos + 3]) + 1
         x = int(data[pos + 4]) + 1
         pos += 5
-        # 辺 (u, v) を切る
+        # Cut edge (u, v)
         make_root(u)
         access(v)
         ch0[v] = 0
         par[u] = 0
         update(v)
-        # 辺 (w, x) をつなぐ
+        # Link edge (w, x)
         make_root(w)
         access(x)
         par[w] = x

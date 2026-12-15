@@ -10,7 +10,8 @@ for _ in range(m):
     adj[a].add(b)
     adj[b].add(a)
 
-# 補グラフの幅優先探索。まだ訪れていない頂点のリストから、元のグラフで隣り合わない頂点だけを取り出す
+# Breadth-first search on the complement graph; from the list of unvisited
+# vertices, take only those not adjacent in the original graph
 unvisited = list(range(n))
 comps = []
 while unvisited:

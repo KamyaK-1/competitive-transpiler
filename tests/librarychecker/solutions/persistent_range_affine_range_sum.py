@@ -8,7 +8,8 @@ MOD = 998244353
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# 永続セグメント木（パスのコピー）。節点 0 は存在しない。配列の各要素は、節点ごとの値
+# Persistent segment tree (path copying). Node 0 does not exist. Each array
+# element is the per-node value.
 left = [0]
 right = [0]
 total = [0]
@@ -35,12 +36,13 @@ def build(lo, hi):
 
 
 def apply_copy(x, length, b, c):
-    # 節点 x に、a <- b * a + c を適用した、新しい節点
+    # New node obtained by applying a <- b * a + c to node x
     return new_node(left[x], right[x], (b * total[x] + c * length) % MOD, mul[x] * b % MOD, (add[x] * b + c) % MOD)
 
 
 def push_copy(x, lo, hi):
-    # 遅延を、子へ渡した新しい節点（元の節点は変えない）
+    # New node with the delay passed to its children (the original node is
+    # unchanged)
     if mul[x] == 1 and add[x] == 0:
         return new_node(left[x], right[x], total[x], 1, 0)
     mid = (lo + hi) // 2
@@ -63,7 +65,7 @@ def update(x, lo, hi, l, r, b, c):
 
 
 def copy_range(x, s, lo, hi, l, r):
-    # 版 x の [l, r) を、版 s の同じ範囲で置き換える
+    # Replace [l, r) of version x with the same range of version s
     if r <= lo or hi <= l:
         return x
     sp = push_copy(s, lo, hi) if not (l <= lo and hi <= r) else s
@@ -88,7 +90,7 @@ def query(x, lo, hi, l, r):
     return (mul[x] * part + add[x] * overlap) % MOD
 
 
-roots = [build(0, n)]  # roots[0] が版 -1。版 i は roots[i + 1]
+roots = [build(0, n)]  # roots[0] is version -1. Version i is roots[i + 1]
 out = []
 for i in range(q):
     t = input().split()

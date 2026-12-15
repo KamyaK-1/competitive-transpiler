@@ -8,7 +8,7 @@ out = []
 for _ in range(t):
     n, m = map(int, input().split())
     adj = [[] for _ in range(n)]
-    diff = [0] * n  # 出次数 - 入次数
+    diff = [0] * n  # out-degree - in-degree
     for i in range(m):
         u, v = map(int, input().split())
         adj[u].append((v, i))

@@ -1,4 +1,5 @@
-# str.join の引数に str を渡す（1 文字ずつの str を連結する）: 空文字列、式の結果、str のメソッドの結果
+# Passing str to str.join (joins one-character str values): an
+# empty string, an expression result, a str method result
 s = "hello"
 print("-".join(s))
 print("-".join(""))

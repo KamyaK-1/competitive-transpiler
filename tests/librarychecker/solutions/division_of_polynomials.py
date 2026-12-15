@@ -55,7 +55,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g with f * g ≡ 1 (mod x^n) (Newton's method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -77,7 +77,7 @@ if n < m:
     print()
     print(*f)
 else:
-    # q = reverse( reverse(f) * inverse(reverse(g)) ) の先頭 n - m + 1 項
+    # First n - m + 1 terms of q = reverse( reverse(f) * inverse(reverse(g)) )
     size = n - m + 1
     rf = f[::-1][:size]
     rg = g[::-1][:size]
@@ -85,7 +85,7 @@ else:
     inv = poly_inv(rg, size)
     rq = convolve(rf, inv)[:size]
     q = rq[::-1]
-    # r = f - q * g（次数が m 未満の部分）
+    # r = f - q * g (the part of degree < m)
     prod = convolve(q, g)
     r = [(f[i] - prod[i]) % MOD for i in range(m - 1)]
     while r and r[-1] == 0:

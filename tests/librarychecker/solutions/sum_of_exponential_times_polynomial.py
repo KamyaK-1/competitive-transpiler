@@ -8,7 +8,7 @@ MOD = 998244353
 
 
 def power_table(d, size):
-    # i^d（i = 0 .. size - 1）を、線形篩で求める。0^0 = 1
+    # Compute i^d (i = 0 .. size - 1) with a linear sieve. 0^0 = 1
     pw = [0] * size
     if size > 0:
         pw[0] = 1 if d == 0 else 0
@@ -32,12 +32,12 @@ def power_table(d, size):
 r, d, n = map(int, input().split())
 r %= MOD
 if r == 0:
-    # i = 0 の項だけ（0^0 = 1）
+    # Only the i = 0 term (0^0 = 1)
     print(1 if (d == 0 and n >= 1) else 0)
 else:
     size = d + 2
     pw = power_table(d, size)
-    # S[k] = sum_{i < k} r^i i^d（k = 0 .. d + 1）
+    # S[k] = sum_{i < k} r^i i^d (k = 0 .. d + 1)
     s = [0] * size
     rp = 1
     for k in range(1, size):
@@ -45,7 +45,8 @@ else:
         rp = rp * r % MOD
     xn = n % MOD
     if r == 1:
-        # S は、次数 d + 1 の多項式。節点 0 .. d + 1 で、ラグランジュ補間
+        # S is a polynomial of degree d + 1. Lagrange interpolation at nodes 0
+        # .. d + 1.
         pts = size
         values = s
         prefix = [1] * (pts + 1)
@@ -69,7 +70,8 @@ else:
             ans = (ans + term) % MOD
         print(ans)
     else:
-        # S(n) = r^n F(n) - F(0)、F は次数 d 以下の多項式。(d + 1) 階の差分が 0 になることから、F(0) を求める
+        # S(n) = r^n F(n) - F(0), where F is a polynomial of degree at most d.
+        # Find F(0) from the (d+1)-st finite difference being 0.
         m = d + 1
         fact = [1] * (m + 1)
         for i in range(1, m + 1):
@@ -79,7 +81,8 @@ else:
         for i in range(m, 0, -1):
             inv_fact[i - 1] = inv_fact[i] * i % MOD
         inv_r = pow(r, MOD - 2, MOD)
-        # F(k) = (S(k) + c) / r^k。sum_k (-1)^(m - k) C(m, k) F(k) = 0 から c を解く
+        # F(k) = (S(k) + c) / r^k. Solve for c from sum_k (-1)^(m - k) C(m, k)
+        # F(k) = 0.
         num = 0
         ik = 1
         for k in range(m + 1):
@@ -90,7 +93,8 @@ else:
             ik = ik * inv_r % MOD
         den = pow((inv_r - 1) % MOD, m, MOD)
         c = (MOD - num) % MOD * pow(den, MOD - 2, MOD) % MOD
-        # F(k)（k = 0 .. d）を求めて、F(n mod MOD) をラグランジュ補間で求める
+        # Compute F(k) (k = 0 .. d) and interpolate F(n mod MOD) by Lagrange
+        # interpolation.
         pts = d + 1
         f = [0] * pts
         ik = 1

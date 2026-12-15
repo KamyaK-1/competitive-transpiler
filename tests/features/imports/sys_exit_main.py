@@ -1,4 +1,4 @@
-# sys.exit(main())（main は値を返さないので、終了コードは 0）
+# sys.exit(main()) (main returns no value, so the exit code is 0)
 import sys
 
 

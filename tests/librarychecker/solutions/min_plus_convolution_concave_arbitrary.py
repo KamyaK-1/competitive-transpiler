@@ -7,7 +7,8 @@ m = int(data[1])
 a = [int(data[2 + i]) for i in range(n)]
 b = [int(data[2 + n + j]) for j in range(m)]
 INF = 1 << 62
-# b の長さを、n の倍数にそろえる（足した分は、とても大きい値にして、答えに影響させない）
+# Pad b's length to a multiple of n (with huge values, so the padding does not
+# affect the answer)
 m_pad = (m + n - 1) // n * n
 for j in range(m, m_pad):
     b.append(1 << 60)
@@ -15,8 +16,10 @@ c = [INF] * (m_pad + n)
 
 
 def rect(k_lo, k_hi, j_lo, j_hi):
-    # 行 k（k_lo 以上 k_hi 未満）、列 j（j_lo 以上 j_hi 未満）で、値は b[j] + a[k - j]。
-    # a が凹なので、各行の最小値を取る j は、k について、増えない（単調）
+    # For row k (k_lo <= k < k_hi) and column j (j_lo <= j < j_hi), the value is
+    # b[j] + a[k - j].
+    # Since a is concave, the j minimizing each row is non-increasing in k
+    # (monotone)
     stack = [(k_lo, k_hi, j_lo, j_hi)]
     while stack:
         rl, rh, cl, ch = stack.pop()
@@ -37,7 +40,7 @@ def rect(k_lo, k_hi, j_lo, j_hi):
 
 
 def lower(lo, hi):
-    # 同じ範囲 [lo, hi) の k と j で、j <= k の組
+    # Pairs (k, j) in the same range [lo, hi) with j <= k
     stack = [(lo, hi)]
     while stack:
         l, h = stack.pop()
@@ -53,14 +56,14 @@ def lower(lo, hi):
 
 
 def upper(lo, hi):
-    # 同じ範囲 [lo, hi) の k' と j で、k' < j の組。k = k' + n
+    # Pairs in the same range [lo, hi) with k' < j; k = k' + n
     stack = [(lo, hi)]
     while stack:
         l, h = stack.pop()
         if h - l <= 1:
             continue
         mid = (l + h) // 2
-        # 行は k = k' + n（k' は l 以上 mid 未満）、列は j（mid 以上 h 未満）
+        # Rows are k = k' + n (l <= k' < mid); columns are j (mid <= j < h)
         rect(l + n, mid + n, mid, h)
         stack.append((l, mid))
         stack.append((mid, h))

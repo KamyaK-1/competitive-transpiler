@@ -1,9 +1,9 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/multivariate_convolution_cyclic
 import sys
 
-PRIMES = [998244353, 167772161, 469762049]  # どれも、原始根は 3
+PRIMES = [998244353, 167772161, 469762049]  # all have primitive root 3
 
-# NTT の回転因子の表: tables[素数の番号][逆変換か][段]
+# NTT twiddle-factor tables: tables[prime index][inverse?][stage]
 tables = [[[[] for _ in range(26)] for _ in range(2)] for _ in range(3)]
 
 
@@ -62,7 +62,8 @@ def ntt(a, invert, pi):
 
 
 def convolve(a, b, p):
-    # 任意の法 p での畳み込み。3 つの NTT 素数で計算して、中国剰余定理（Garner の方法）で合わせる
+    # Convolution modulo arbitrary p: compute with three NTT primes and combine
+    # by CRT (Garner's method)
     if len(a) == 0 or len(b) == 0:
         return []
     need = len(a) + len(b) - 1
@@ -101,14 +102,14 @@ def convolve(a, b, p):
         c1 = parts[1][i]
         c2 = parts[2][i]
         t1 = (c1 - c0) % m1 * inv_m0_m1 % m1
-        x01 = c0 + m0 * t1  # m0 * m1 未満
+        x01 = c0 + m0 * t1  # less than m0 * m1
         t2 = (c2 - x01 % m2) % m2 * inv_m01_m2 % m2
         res[i] = (x01 + m01_mod_p * t2) % p
     return res
 
 
 def dft(line, root, p):
-    # F[i] = Σ_j line[j] * root^(i j)（root は、長さ n の 1 の冪根）
+    # F[i] = Σ_j line[j] * root^(i j) (root is an n-th root of unity)
     n = len(line)
     if n < 100:
         out = [0] * n
@@ -122,7 +123,8 @@ def dft(line, root, p):
             out[i] = acc
             r_i = r_i * root % p
         return out
-    # チャープ Z 変換: root^(i j) = root^(C(i+j, 2)) / (root^(C(i, 2)) root^(C(j, 2)))
+    # Chirp Z transform: root^(i j) = root^(C(i+j, 2)) / (root^(C(i, 2))
+    # root^(C(j, 2)))
     inv_root = pow(root, p - 2, p)
     tri = [1] * (2 * n)
     inv_tri = [1] * n
@@ -185,7 +187,8 @@ inv_roots = [pow(x, p - 2, p) for x in roots]
 
 
 def transform(arr, root_list):
-    # 各変数について、その方向の、長さ n の列ごとに、離散フーリエ変換をする
+    # For each variable, apply the DFT to every length-n sequence along that
+    # direction
     step = 1
     for axis in range(k):
         n = dims[axis]

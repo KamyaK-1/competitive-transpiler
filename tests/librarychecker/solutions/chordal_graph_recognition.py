@@ -10,7 +10,8 @@ for _ in range(m):
     adj[a].append(b)
     adj[b].append(a)
 
-# 最大濃度探索。訪問済みの隣接頂点の数が最大の頂点を、次に訪れる
+# Maximum cardinality search: next visit the vertex with the most visited
+# neighbors
 weight = [0] * n
 visited = [False] * n
 buckets = [[] for _ in range(n + 2)]
@@ -36,7 +37,7 @@ for _ in range(n):
     cur += 1
     if cur > n:
         cur = n
-# 訪問順の逆が、完全消去順序の候補
+# The reverse of the visit order is a perfect elimination ordering candidate
 peo = order[::-1]
 pos = [0] * n
 for i, v in enumerate(peo):
@@ -64,7 +65,8 @@ if bad is None:
     print(*peo)
 else:
     v, p, w = bad
-    # v の隣接頂点（p と w を除く）を使わずに、p から w への最短路を探す。これと v で、弦のない閉路になる
+    # Find a shortest path from p to w avoiding v's neighbors (except p and w);
+    # together with v this forms a chordless cycle
     blocked = [False] * n
     blocked[v] = True
     for x in adj[v]:

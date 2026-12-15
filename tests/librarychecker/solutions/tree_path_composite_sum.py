@@ -14,7 +14,8 @@ for _ in range(n - 1):
     adj[u].append((v, b, c))
     adj[v].append((u, b, c))
 
-# 根 0 から。parent_b, parent_c は、親との辺の関数
+# From root 0. parent_b and parent_c are the functions of the edge to the
+# parent.
 parent = [-1] * n
 parent_b = [0] * n
 parent_c = [0] * n
@@ -27,7 +28,7 @@ for v in order:
             parent_c[w] = c
             order.append(w)
 size = [1] * n
-down = a[:]  # down[v] = sum_{y in 部分木(v)} P(v, y)
+down = a[:]  # down[v] = sum_{y in subtree(v)} P(v, y)
 for v in reversed(order):
     p = parent[v]
     if p != -1:
@@ -41,7 +42,7 @@ for v in order:
         continue
     b = parent_b[v]
     c = parent_c[v]
-    # p から v 側を除いた和を、辺の関数で v へ持ってくる
+    # Bring the sum excluding the v side from p to v using the edge function.
     from_p = (full[p] - (b * down[v] + c * size[v])) % MOD
     outside = (b * from_p + c * (n - size[v])) % MOD
     full[v] = (down[v] + outside) % MOD

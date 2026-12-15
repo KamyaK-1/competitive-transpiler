@@ -1,5 +1,6 @@
-# 期待する失敗: 変換エラー
-# 標準ライブラリだが、変換器が未対応のモジュール。CPython では import が成功するので、本体が動く
+# Expected failure: conversion error
+# A standard-library module that the transpiler does not support.
+# The import succeeds under CPython, so the body runs.
 try:
     import decimal
 except ImportError:

@@ -1,12 +1,14 @@
-# 変換のオプション: --int-overflow=promote
-# 巨大な整数を、リスト、辞書のキーと値、集合、タプル、Optional、ユニオン型、Counter、deque、heapq、bisect、sorted に入れて使う
+# Transpiler option: --int-overflow=promote
+# Use huge integers in lists, dict keys and values, sets,
+# tuples, Optional, unions, Counter, deque, heapq, bisect,
+# and sorted.
 import bisect
 import heapq
 from collections import Counter, defaultdict, deque
 
 big = [3 ** 50, -(7 ** 30), 1 << 70, (1 << 62) + 1, 5, 0, -(1 << 63) - 9, 10 ** 25]
 
-# リスト、スライス、メソッド
+# Lists, slicing, and methods
 xs = list(big)
 xs.append(2 ** 100)
 xs.insert(2, -(2 ** 90))
@@ -16,35 +18,35 @@ print(xs[0], xs[-1], sorted(xs, reverse=True)[:2], min(xs), max(xs), sum(xs))
 xs.remove(5)
 print(xs.pop(), xs.pop(0), len(xs), xs == sorted(xs), xs[::-1][:2])
 
-# 辞書（キーも値も、巨大な整数）
+# Dicts (huge integers as both keys and values)
 d = {x: x * 2 for x in big}
 print(d[1 << 70], d.get(5), d.get(6, -1), (1 << 70) in d, len(d), sum(d.values()) % 1000003, sorted(d)[:2])
 d[3 ** 50] += 1
 del d[0]
 print(d[3 ** 50] - 2 * 3 ** 50, len(d), list(d.items())[:2])
 
-# 集合
+# Sets
 s = set(big) | {2 ** 70 + 3}
 print(len(s), (1 << 70) in s, (1 << 70) + 1 in s, sorted(s)[:3], len(s & set(big[:3])), len(s - set(big)))
 
-# タプルと、辞書のキーになるタプル
+# Tuples, including tuples used as dict keys
 t = (3 ** 50, 5, -(2 ** 80))
 print(t, t[2], t < (3 ** 50, 6, 0), {t: 1}[(3 ** 50, 5, -(2 ** 80))], max([t, (3 ** 50, 5, 0)]))
 
-# Optional と、None との比較
+# Optional, and comparison with None
 def f(n):
     return n * n if n > 0 else None
 
 r = [f(x) for x in big]
 print(r[0], r[1], r[2], [v is None for v in r])
 
-# ユニオン型（整数と文字列、整数と実数）
+# Union types (int/str and int/float)
 u = [2 ** 70, "a", 5, "b"]
 print(u, [type(v).__name__ for v in u], sorted([v for v in u if isinstance(v, int)]))
 w = [2 ** 70, 1.5, 2, 0.25]
 print(w, sorted(w), max(w), min(w), sum(w), [v == 2 ** 70 for v in w])
 
-# Counter、defaultdict、deque、heapq、bisect
+# Counter, defaultdict, deque, heapq, bisect
 c = Counter([2 ** 70, 5, 2 ** 70, 3 ** 50])
 print(c[2 ** 70], c.most_common(1), len(c), sorted(c))
 dd = defaultdict(int)
@@ -62,6 +64,7 @@ print(bisect.bisect_left(a, 5), bisect.bisect_right(a, 10 ** 25), bisect.bisect(
 bisect.insort(a, 2 ** 65)
 print(a)
 
-# 内包表記、zip、enumerate、辞書の内包表記、range の引数
+# Comprehensions, zip, enumerate, dict comprehensions, and
+# range arguments.
 print([x for x in big if x > 0][:3], list(zip(big, big[1:]))[:2], list(enumerate(big))[:2][1][1])
 print(len(range(0, 10 ** 20, 10 ** 18)), list(range(10 ** 20, 10 ** 20 + 3)), (10 ** 20 + 2) in range(10 ** 20, 10 ** 20 + 3))

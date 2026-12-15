@@ -1,5 +1,5 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/kth_root_integer
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 input = sys.stdin.readline
@@ -12,7 +12,7 @@ for _ in range(t):
     if k == 1 or a <= 1:
         out.append(a)
         continue
-    # floor(a^(1/k))。2^k > a なら 1（a >= 2 のとき）
+    # floor(a^(1/k)); 1 if 2^k > a (for a >= 2)
     if k >= a.bit_length():
         out.append(1)
         continue

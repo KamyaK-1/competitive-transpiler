@@ -55,7 +55,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g with f * g ≡ 1 (mod x^n) (Newton's method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -70,7 +70,7 @@ def poly_inv(f, n):
 
 
 def poly_log(f, n):
-    # f[0] = 1 のとき、log f の先頭 n 項。log f = ∫ f' / f
+    # When f[0] = 1, the first n terms of log f; log f = ∫ f' / f
     f = f[:n] + [0] * (n - len(f[:n]))
     df = [f[i] * i % MOD for i in range(1, n)] + [0]
     q = convolve(df, poly_inv(f, n))[:n]
@@ -85,7 +85,8 @@ def poly_log(f, n):
 
 
 def poly_exp(f, n):
-    # f[0] = 0 のとき、exp f の先頭 n 項（ニュートン法: g <- g * (1 - log g + f)）
+    # When f[0] = 0, the first n terms of exp f (Newton: g <- g * (1 - log g +
+    # f))
     g = [1]
     m = 1
     while m < n:
@@ -106,7 +107,7 @@ inv_fact = [1] * (n + 2)
 inv_fact[n + 1] = pow(fact[n + 1], MOD - 2, MOD)
 for i in range(n + 1, 0, -1):
     inv_fact[i - 1] = inv_fact[i] * i % MOD
-# 指数型母関数は exp(e^x - 1)。B_k = k! * [x^k]
+# The exponential generating function is exp(e^x - 1); B_k = k! * [x^k]
 f = [0] + [inv_fact[i] for i in range(1, n + 1)]
 g = poly_exp(f, n + 1)
 print(*[g[k] * fact[k] % MOD for k in range(n + 1)])

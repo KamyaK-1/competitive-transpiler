@@ -7,7 +7,8 @@ n, m = map(int, input().split())
 a = list(map(int, input().split()))
 b = list(map(int, input().split()))
 
-# 凸な列の min-plus 畳み込みは、階差を小さい順にマージしたもの
+# The min-plus convolution of convex sequences is the merge of their difference
+# sequences in increasing order
 c = [a[0] + b[0]]
 i = 0
 j = 0

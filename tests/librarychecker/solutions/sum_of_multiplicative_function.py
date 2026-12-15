@@ -18,7 +18,7 @@ for i in range(2, LIMIT + 1):
 
 
 def tri(v):
-    # 2 から v までの整数の和を、MOD で割った余り
+    # Sum of integers from 2 to v, modulo MOD
     a = v
     b = v + 1
     if a % 2 == 0:
@@ -38,7 +38,8 @@ for _ in range(t):
     sq = 1
     while (sq + 1) * (sq + 1) <= n:
         sq += 1
-    # 素数の個数と、素数の和を、n // i の値すべてで求める（Lucy_Hedgehog 法）
+    # Compute the prime count and prime sum for all values of n // i
+    # (Lucy_Hedgehog method)
     c_lo = [0] * (sq + 2)
     s_lo = [0] * (sq + 2)
     c_hi = [0] * (sq + 2)
@@ -74,7 +75,7 @@ for _ in range(t):
             c_lo[v] = (c_lo[v] - (c_lo[q] - cp)) % MOD
             s_lo[v] = (s_lo[v] - (s_lo[q] - sp) * p) % MOD
 
-    # 素数での f の和 G(v)、素数の番号ごとの前置和
+    # G(v), the sum of f over primes; prefix sums by prime index
     cnt = 0
     while primes[cnt] <= sq:
         cnt += 1
@@ -89,7 +90,8 @@ for _ in range(t):
         return (ca * c_hi[i] + cb * s_hi[i]) % MOD
 
     def rec(m, j):
-        # m 以下で、最小の素因数が primes[j] 以上の、2 以上の整数 x についての f(x) の和
+        # Sum of f(x) over integers x at least 2, at most m, whose smallest
+        # prime factor is at least primes[j]
         if primes[j] > m:
             return 0
         res = big_g(m) - pre[j]

@@ -5,7 +5,7 @@ data = sys.stdin.buffer.read().split()
 t = int(data[0])
 p = int(data[1])
 
-# 階乗（p 未満）と、ルーカスの定理による二項係数
+# Factorials (below p) and binomial coefficients by Lucas theorem
 fact = [1] * p
 for i in range(1, p):
     fact[i] = fact[i - 1] * i % p
@@ -30,7 +30,8 @@ def binom(n, k):
     return res
 
 
-# S2[m][b]（1 <= m <= p - 1）を、三角形の形で、平らに並べる。行 m の先頭は m * (m + 1) // 2
+# Lay out S2[m][b] (1 <= m <= p - 1) flat in triangular form. Row m starts at m
+# * (m + 1) // 2.
 tri = [0] * (p * (p + 1) // 2 + 1)
 tri[0] = 1  # S(0, 0)
 for m in range(1, p):

@@ -1,5 +1,5 @@
-# 期待する失敗: 出力の差
-# bool の累積（CPython は、最初の要素だけ True のまま残す）
+# Expected failure: output mismatch
+# Accumulation of bool (CPython leaves only the first element as True)
 from itertools import accumulate
 
 print(list(accumulate([True, False, True])))

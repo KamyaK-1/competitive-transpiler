@@ -7,7 +7,8 @@ n, m = map(int, input().split())
 a = list(map(int, input().split()))
 b = list(map(int, input().split()))
 
-# c[k] = min_j (b[j] + a[k - j])。a が凸なので、最小を与える j は、k について単調。分割統治で求める
+# c[k] = min_j (b[j] + a[k - j]); since a is convex, the minimizing j is
+# monotone in k, so compute by divide and conquer
 size = n + m - 1
 c = [0] * size
 stack = [(0, size - 1, 0, m - 1)]

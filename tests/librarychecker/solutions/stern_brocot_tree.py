@@ -5,7 +5,8 @@ input = sys.stdin.readline
 
 
 def encode(a, b):
-    # 1/1 から a/b への、Stern-Brocot 木での経路を、連長圧縮した (文字, 個数) の列
+    # Run-length-compressed sequence of (character, count) for the path from 1/1
+    # to a/b in the Stern-Brocot tree
     letters = []
     counts = []
     while a != b:
@@ -23,7 +24,8 @@ def encode(a, b):
 
 
 def decode(letters, counts):
-    # 経路をたどって、節点 (a, b) と、その区間の両端 lo = (lo_a, lo_b)、hi = (hi_a, hi_b) を返す
+    # Follow the path and return node (a, b) with interval ends lo = (lo_a,
+    # lo_b) and hi = (hi_a, hi_b)
     cur_a, cur_b = 1, 1
     lo_a, lo_b = 0, 1
     hi_a, hi_b = 1, 0

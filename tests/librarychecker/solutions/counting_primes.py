@@ -5,7 +5,8 @@ from math import isqrt
 n = int(sys.stdin.readline())
 r = isqrt(n)
 
-# Lucy_Hedgehog 法。small[i]: i 以下の素数の個数、large[i]: n // i 以下の素数の個数（篩の途中の値）
+# Lucy_Hedgehog method; small[i]: number of primes <= i, large[i]: number of
+# primes <= n // i (intermediate sieve values)
 small = [i - 1 for i in range(r + 1)]
 small[0] = 0
 large = [0] * (r + 1)

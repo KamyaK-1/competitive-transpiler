@@ -1,4 +1,5 @@
-# str。不変で、添字とスライスは新しい str を返す（ASCII のみ対応）
+# str. Immutable; indexing and slicing return new str values
+# (ASCII only)
 s = "Hello, World"
 print(s, len(s), s[0], s[-1], s[7:], s[:5], s[::-1], s[::2])
 print(s + "!", "ab" * 3, 3 * "xy")

@@ -1,4 +1,4 @@
-# int と float が混在する値（要素ごとに型が違う）の書式指定
+# Formatting values that mix int and float (types differ per element)
 dp = [0] * 4
 dp[1] = 5
 dp[2] /= 4

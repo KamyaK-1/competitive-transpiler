@@ -1,4 +1,5 @@
-# dict の添字が Optional（None かもしれない値）のとき: None でなければ、その値で引き、None なら KeyError
+# When a dict subscript is Optional (a value that may be None): use
+# that value unless it is None, in which case raise KeyError
 dic = {0: ["a", "b"], 1: ["c"]}
 lst = [0, None, 1]
 for j in range(3):

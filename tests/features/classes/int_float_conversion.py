@@ -1,4 +1,5 @@
-# クラスの __int__、__float__、__bool__、__index__ を、int()、float()、bool()、組み込みの関数が呼ぶ
+# int(), float(), and bool() call the class's __int__, __float__,
+# __bool__, and __index__
 class Money:
     def __init__(self, cents):
         self.cents = cents

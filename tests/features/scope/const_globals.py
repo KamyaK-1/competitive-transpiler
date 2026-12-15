@@ -1,5 +1,7 @@
-# モジュール直下で 1 回だけ代入されるグローバルの定数（MOD、INF、EPS など）は、どこで使っても値が変わらない。
-# 同じ名前を、ほかの場所で束縛する形（再代入、+=、global、for、引数、局所変数）では、書き換えた値が使われる
+# A global constant assigned only once at module level (such as
+# MOD, INF, or EPS) keeps its value wherever it is used.
+# Binding the same name elsewhere (reassignment, +=, global, for,
+# an argument, a local variable) uses the overwritten value instead
 MOD = 10 ** 9 + 7
 INF = 1 << 60
 EPS = 1e-9

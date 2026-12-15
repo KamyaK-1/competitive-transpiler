@@ -10,7 +10,8 @@ children = [[] for _ in range(n)]
 for v in range(1, n):
     children[parent[v]].append(v)
 
-# 根から幅優先の順を作り、葉に近い側から、子の部分木の番号の並びに番号を付ける
+# Make a breadth-first order from the root, and number the sequences of child
+# subtree numbers from the leaf side.
 order = [0]
 for v in order:
     for w in children[v]:

@@ -20,11 +20,12 @@ if m == 0:
 elif any(out_deg[v] != in_deg[v] for v in range(n)):
     print(0)
 else:
-    # BEST の定理: 閉路の個数 = (ある頂点を根とする有向全域木の個数) * prod (deg(v) - 1)!
+    # BEST theorem: number of circuits = (number of arborescences rooted at a
+    # vertex) * prod (deg(v) - 1)!
     verts = [v for v in range(n) if out_deg[v] > 0]
     index = {v: i for i, v in enumerate(verts)}
     k = len(verts)
-    # 辺でつながっているか（無向とみなして）
+    # Whether connected by edges (treating the graph as undirected)
     parent = list(range(n))
 
     def find(x):

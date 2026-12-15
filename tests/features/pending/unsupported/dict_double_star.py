@@ -1,5 +1,5 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: ** 展開は未対応
+# Expected failure: conversion error
+# Current transpiler error: ** unpacking is not supported
 a = {1: 2}
 b = {**a}
 print(b)

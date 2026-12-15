@@ -18,7 +18,7 @@ for i in range(2, LIMIT + 1):
 
 
 def tri(v):
-    # 2 から v までの整数の和を、MOD で割った余り
+    # Sum of integers from 2 to v, modulo MOD
     a = v
     b = v + 1
     if a % 2 == 0:
@@ -38,7 +38,8 @@ for _ in range(t):
     sq = 1
     while (sq + 1) * (sq + 1) <= n:
         sq += 1
-    # 素数の個数と、素数の和を、n // i の値すべてで求める（Lucy_Hedgehog 法）
+    # Compute the prime count and prime sum for all values of n // i
+    # (Lucy_Hedgehog method)
     c_lo = [0] * (sq + 2)
     s_lo = [0] * (sq + 2)
     c_hi = [0] * (sq + 2)
@@ -47,7 +48,7 @@ for _ in range(t):
         c_lo[v] = v - 1
         s_lo[v] = tri(v)
         w = n // v
-        c_hi[v] = w - 1  # 個数は、正確な値（法で割らない）
+        c_hi[v] = w - 1  # Counts are exact values (not reduced modulo MOD)
         s_hi[v] = tri(w)
     for p in primes:
         if p * p > n:
@@ -69,7 +70,8 @@ for _ in range(t):
                 sv = s_lo[idx]
             c_hi[i] -= cv - cp
             s_hi[i] = (s_hi[i] - (sv - sp) * p) % MOD
-        # v // p が同じ値 q の v は、まとめて処理する（割り算を減らす）。大きい v から、小さい v へ
+        # Process together all v with the same v // p value q (to reduce
+        # divisions). From larger v to smaller v.
         q = sq // p
         while q * p >= p2 or q * p + p - 1 >= p2:
             lo_v = q * p
@@ -87,7 +89,8 @@ for _ in range(t):
             if q < 0:
                 break
 
-    # 素数の個数 π と、素数の和 S から、素数での f の和 G(v) = a π(v) + b S(v) の表
+    # Table of G(v) = a π(v) + b S(v), the sum of f over primes, from the prime
+    # count π and prime sum S
     g_lo = [0] * (sq + 2)
     g_hi = [0] * (sq + 2)
     for v in range(1, sq + 1):
@@ -99,10 +102,11 @@ for _ in range(t):
             return g_lo[v]
         return g_hi[n // v]
 
-    ans = [(big_g(n) + 1) % MOD]  # 1 と、すべての素数
+    ans = [(big_g(n) + 1) % MOD]  # 1 and all primes
 
     def dfs(i, c, prod, cur):
-        # prod は、primes[i] の c 乗を最大の素因数にもつ数。cur は、prod の手前の素数の冪での f の積
+        # prod is a number whose largest prime factor is primes[i]^c. cur is the
+        # product of f over prime powers before prod.
         p = primes[i]
         total = cur * ((ca * (c + 1) + cb * p) % MOD) % MOD
         lim = n // prod
@@ -111,11 +115,11 @@ for _ in range(t):
         cur = cur * ((ca * c + cb * p) % MOD) % MOD
         total = (total + cur * (big_g(lim) - g_lo[p])) % MOD
         j = i + 1
-        # p_j の 3 乗が lim 以下のものは、さらに掘り下げる
+        # For p_j^3 at most lim, recurse further
         while j < len(primes) and primes[j] * primes[j] <= lim // primes[j]:
             dfs(j, 1, prod * primes[j], cur)
             j += 1
-        # p_j の 2 乗が lim 以下で、3 乗が lim より大きいものは、ここで一括して足す
+        # For p_j^2 at most lim but p_j^3 above lim, add them all here
         while j < len(primes) and primes[j] * primes[j] <= lim:
             q = primes[j]
             sm = (ca * 2 + cb * q) % MOD

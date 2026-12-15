@@ -1,4 +1,5 @@
-# poly の要素を、型の決まる場所で使うとき、実行時に検査する（Python と同じ例外と文言）
+# When a poly element is used where a type is determined, check it
+# at runtime (same exceptions and messages as Python)
 S = [0] * 2
 S[1] = "x"
 try:

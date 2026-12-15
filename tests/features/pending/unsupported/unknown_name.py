@@ -1,3 +1,3 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: が定義されていません
+# Expected failure: conversion error
+# Current transpiler error: is not defined
 print(undefined_name)

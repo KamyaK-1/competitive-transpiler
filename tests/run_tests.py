@@ -1,30 +1,53 @@
 """Run differential tests for individual transpiler features.
 
-tests/features/*.py を 1 本ずつ、次の手順で検証する（差分テスト）:
-  1. competitive_transpiler で C++ に変換し、g++ でビルドする
-  2. 同じソースを CPython で実行する
-  3. 標準出力、終了コード、標準エラーの最終行（例外名とメッセージ）を比べる
+Verify each tests/features/*.py file separately, in this order
+(differential testing):
+  1. Transpile it to C++ with competitive_transpiler and build
+     it with g++.
+  2. Run the same source under CPython.
+  3. Compare stdout, the exit code, and the last line of stderr
+     (the exception name and message).
 
-- 入力が必要なテストは、同名の .in ファイルを標準入力に渡す。
-- テストは、Python と同じ挙動を示すことの確認だけに使う。テストの中身は、変換器の都合で書き換えたり消したりしない。
-- 「まだ対応していない」「Python では動くが、失敗することを想定している」テストは、パスで区別する:
-  features/pending/ の下に置く。pending/ のテストは、失敗することを期待して実行し、
-  通ったときは失敗として知らせる（features/ の同じ領域へ移すため）。理由は、コメントに書いてよい。
-- pending/ のテストは、先頭のコメントに「# 期待する失敗: 種類」と書ける。書いてあるときは、失敗の種類が
-  一致しないと、失敗として知らせる（変換エラーを期待したテストが g++ の失敗に変わった、などを見つけるため）。
-  種類は、変換エラー（変換器が CompileError を出す）、ビルド失敗（生成した C++ を g++ がコンパイルできない）、
-  内部エラー（変換器の例外）、出力の差（標準出力、終了コード、エラーの最終行のどれかが CPython と違う）、
-  時間切れのどれか。書いていないテストは、どの種類の失敗でも期待どおりとみなす。
+- A test that needs input reads a same-named .in file on stdin.
+- Tests only check that behavior matches Python. Do not rewrite
+  or delete test contents for the transpiler's convenience.
+- Tests that are "not supported yet" or "expected to fail even
+  though they run under Python" are distinguished by path: put
+  them under features/pending/. Pending tests are run expecting
+  failure, and a pass is reported as a failure (so they can be
+  moved to the same area under features/). The reason may be
+  noted in a comment.
+- A pending test may declare its expected failure kind with a
+  leading "# Expected failure: <kind>" comment (the Japanese
+  "# 期待する失敗: <kind>" form is also accepted). When present, a
+  mismatch in failure kind is reported as a failure (to catch,
+  e.g., an expected transpilation error becoming a g++ failure).
+  Kinds are transpilation error (変換エラー, the transpiler
+  raises CompileError), build failure (ビルド失敗, g++ cannot
+  compile the generated C++), internal error (内部エラー, an
+  exception in the transpiler), output mismatch (出力の差,
+  stdout, exit code, or the last stderr line differs from
+  CPython), or timeout (時間切れ). In directives, use the English
+  kind names; the Japanese names are also accepted. Without a
+  declaration, any failure kind counts as expected.
 
-- テストの先頭のコメント（最初の 10 行）に「# 変換のオプション: --int-overflow=promote」と書くと、そのテストだけ、その値で変換する
-  （コマンドラインの --int-overflow より優先する）。多倍長整数のテストなど、既定（check）では通らないものに使う。
+- A leading comment in the first ten lines such as
+  "# Transpiler option: --int-overflow=promote" (the Japanese
+  "# 変換のオプション: ..." form is also accepted) transpiles only
+  that test with that value (overriding --int-overflow on the
+  command line). Use it for tests that fail under the default
+  (check), such as arbitrary-precision integer tests.
 
-perf/ のテストは、実行時間を測るので、ほかのテストが終わってから、1 件ずつ実行する（並列の負荷で、CPython 側が時間切れになるのを避ける）。
+perf/ tests measure runtime, so run them one at a time after
+all other tests finish (to avoid CPython timing out under
+parallel load).
 
-使い方: uv run python tests/run_tests.py [名前の一部 ...] [-j 並列数] [-v] [--ref-only]
+Usage: uv run python tests/run_tests.py [name substring ...]
+       [-j jobs] [-v] [--ref-only]
 
-  --ref-only: テストを CPython だけで実行する（変換器は使わない）。テストを書いた直後に、
-              出力が毎回同じで、意図した動作になっていることを確かめるために使う。
+  --ref-only: Run tests under CPython only (no transpiler). Use
+              it right after writing a test to check that the
+              output is stable and behavior is as intended.
 """
 
 from __future__ import annotations
@@ -53,20 +76,22 @@ CXX = ["g++", "-std=c++17", "-Werror=narrowing", "-fno-diagnostics-show-caret"]
 if shutil.which("mold"):
     CXX.append(
         "-fuse-ld=mold"
-    )  # リンクが、GNU ld より速い。なければ、既定のリンカー
+    )  # Mold links faster than GNU ld; otherwise default linker.
 
-INT_OVERFLOW = "check"  # --int-overflow: 変換器に渡す、整数の桁あふれの扱い
-BOUNDS_CHECK = "check"  # --bounds-check: 変換器に渡す、添字の範囲の検査
-COMPACT = False  # --compact: 変換器に渡す、出力 C++ の最小化
-SANITIZE = "address"  # --sanitize: g++ のサニタイザー（perf/ は実行時間を測るので、常に none）
+INT_OVERFLOW = "check"  # --int-overflow: overflow handling
+BOUNDS_CHECK = "check"  # --bounds-check: subscript bounds check
+COMPACT = False  # --compact: minimize the output C++
+SANITIZE = "address"  # --sanitize: g++ sanitizer (none for perf/)
 
 RUN_TIMEOUT = 20
-PENDING_FAILED: set[str] = set()  # pending/ のうち、期待どおり失敗したもの
+PENDING_FAILED: set[str] = set()  # pending/ tests failing as expected
 STATE_LOCK = threading.Lock()
-STOP = threading.Event()  # 最初の失敗で止める（--keep-going で無効）。立つと、まだ始めていないテストは、実行しない
+# Stop at the first failure (disabled by --keep-going). When set,
+# tests that have not started yet are not run.
+STOP = threading.Event()
 FAIL_FAST = True
 
-# --timing 用: テストごとの、段階別の所要時間（秒）。実行を始めたテストだけが入る。
+# For --timing: per-test stage times (seconds), started tests only.
 TIMES: dict[str, dict[str, float]] = {}
 TIMES_LOCK = threading.Lock()
 
@@ -116,7 +141,10 @@ def is_pending(path: Path) -> bool:
     return rel_name(path).startswith("pending/")
 
 
-EXPECTED_FAILURE_RE = re.compile(r"^#\s*期待する失敗:\s*(\S+)", re.M)
+EXPECTED_FAILURE_RE = re.compile(
+    r"^#\s*(?:期待する失敗|Expected failure):\s*([^\n(]+?)\s*(?:\(.*\))?\s*$",
+    re.M,
+)
 FAILURE_KINDS = (
     "変換エラー",
     "ビルド失敗",
@@ -124,12 +152,24 @@ FAILURE_KINDS = (
     "出力の差",
     "時間切れ",
 )
+# English directive kind names mapped to the internal Japanese kind labels.
+_FAILURE_KIND_ALIASES = {
+    "conversion error": "変換エラー",
+    "build failure": "ビルド失敗",
+    "internal error": "内部エラー",
+    "output mismatch": "出力の差",
+    "timeout": "時間切れ",
+}
 
 
 OPTION_RE = re.compile(
-    r"^#\s*変換のオプション:\s*--int-overflow=(check|wrap|promote)", re.M
+    r"^#\s*(?:変換のオプション|Transpiler option):\s*"
+    r"--int-overflow=(check|wrap|promote)",
+    re.M,
 )
-COMPACT_RE = re.compile(r"^#\s*変換のオプション:.*--compact\b", re.M)
+COMPACT_RE = re.compile(
+    r"^#\s*(?:変換のオプション|Transpiler option):.*--compact\b", re.M
+)
 
 
 def int_overflow_of(path: Path) -> str:
@@ -149,7 +189,10 @@ def expected_failure(path: Path) -> str | None:
     """Read the expected failure kind from a pending test's first ten lines."""
     head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:10])
     m = EXPECTED_FAILURE_RE.search(head)
-    return m.group(1) if m else None
+    if not m:
+        return None
+    kind = m.group(1).strip()
+    return _FAILURE_KIND_ALIASES.get(kind, kind)
 
 
 class Job:
@@ -159,27 +202,28 @@ class Job:
         self.path = path
         self.name = rel_name(path).replace(
             "/", "__"
-        )  # 別のフォルダの同名ファイルと衝突しないようにする
+        )  # Avoid collisions with same-named files elsewhere.
         self.perf = rel_name(path).startswith("perf/")
         # Performance tests measure runtime, so AddressSanitizer would change the result.
         self.sanitize = "none" if self.perf else SANITIZE
-        # 性能を測る perf/ だけ最適化する。それ以外はビルド時間を優先して最適化しない。
+        # Optimize only perf/, which measures performance; skip it
+        # otherwise to keep build times low.
         self.opt = "-O2" if self.perf else "-O0"
         self.int_overflow = int_overflow_of(
             path
-        )  # --int-overflow（テストの先頭のコメントで、テストごとに指定できる）
+        )  # --int-overflow (per-test leading-comment override)
         self.compact = (
             compact_of(path) or COMPACT
-        )  # --compact（テストごとの指定が優先され、全体の指定にも従う）
+        )  # --compact (per-test setting, or the overall one)
         self.stdin_path = path.with_suffix(".in")
         self.cpp = ""
         self.include: list[str] = []
         self.times: dict[str, float] = {}
         self.result: tuple[bool, str, str] | None = (
-            None  # 終わったとき: (合否, 失敗の説明, 失敗の種類)
+            None  # When finished: (passed, message, failure kind)
         )
         self.final: tuple[bool, str] | None = (
-            None  # pending/ の扱いを反映した、最終の (合否, 説明)
+            None  # Final (passed, message) after pending/ handling
         )
 
     @property
@@ -195,7 +239,7 @@ def settle(job: Job) -> tuple[bool, str]:
     ok, msg, kind = job.result
     path = job.path
     if is_pending(path):
-        if ok:  # 失敗を期待していたのに通った
+        if ok:  # Passed although failure was expected
             return (
                 False,
                 "通るようになりました。pending/ から出して、features/ の同じ領域へ移してください",
@@ -213,7 +257,7 @@ def settle(job: Job) -> tuple[bool, str]:
             )
         with STATE_LOCK:
             PENDING_FAILED.add(rel_name(path))
-        return True, ""  # 期待どおり失敗した
+        return True, ""  # Failed as expected
     return ok, msg
 
 
@@ -227,7 +271,7 @@ def guarded(stage, job: Job) -> None:
             f"時間切れ: {e.cmd[0] if e.cmd else ''}",
             "時間切れ",
         )
-    except Exception:  # テストランナー自身の不具合も、1 件の失敗として報告する
+    except Exception:  # Report runner bugs as one test failure
         import traceback
 
         job.result = (
@@ -263,7 +307,7 @@ def stage_convert(job: Job) -> None:
             "変換エラー",
         )
         return
-    except Exception:  # コンパイラ自身の不具合
+    except Exception:  # Bug in the transpiler itself
         import traceback
 
         job.result = (
@@ -381,8 +425,10 @@ STAGES = (
 def run_all(jobs: list[Job], workers: int) -> None:
     """Run the test suite one stage at a time.
 
-    失敗は、その場で表示する。終わったテスト（失敗、キャッシュ済み）は、次の段階へ進まない。
-    perf/ は、実行時間を測るので、並列にせず、最後に 1 件ずつ、全段階を続けて行う。
+    Failures are shown as they happen. Finished tests (failed or
+    cached) do not advance to the next stage. perf/ tests measure
+    runtime, so run them serially last, one at a time, through
+    all stages in sequence.
     """
     parallel = [j for j in jobs if not j.perf]
     serial = [j for j in jobs if j.perf]
@@ -408,7 +454,7 @@ def run_all(jobs: list[Job], workers: int) -> None:
 
         def work(job: Job, stage=stage, progress=progress) -> Job:
             if STOP.is_set():
-                return job  # 最初の失敗で止める: まだ始めていないテストは、実行しない
+                return job  # First failure: do not start new tests
             guarded(stage, job)
             if job.result is not None:
                 finish(job, progress)
@@ -424,7 +470,7 @@ def run_all(jobs: list[Job], workers: int) -> None:
         alive = [j for j in alive if j.result is None]
         if STOP.is_set():
             return
-    for job in alive:  # 全段階を通った（result が設定されなかった）ものは、ない（stage_run が必ず設定する）
+    for job in alive:  # None remain: stage_run always sets result
         raise AssertionError(job.path)
     for job in serial:
         if STOP.is_set():
@@ -563,8 +609,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         wall0 = time.perf_counter()
-        # perf/ は、実行時間を測るテストなので、ほかのテストと並列にしない（CPython 側が、負荷で時間切れになるため）。
-        # 並列のテストを先に終えてから、perf/ を 1 件ずつ実行する。
+        # perf/ tests measure runtime, so do not run them in parallel
+        # with other tests (load could time out the CPython side).
+        # Finish the parallel tests first, then run perf/ one by one.
         jobs = [Job(f) for f in files]
         for jb in jobs:
             jb.tmp = tmp
@@ -599,7 +646,7 @@ def main() -> int:
     failed = 0
     skipped = 0
     for f, r in zip(files, results):
-        if r is None:  # 最初の失敗で止めたため、実行していない
+        if r is None:  # Not run: stopped at the first failure
             skipped += 1
             continue
         ok, msg = r

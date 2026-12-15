@@ -66,7 +66,7 @@ def ntt(a, invert):
 
 
 def convolve(a, b):
-    # a * b（長さ len(a) + len(b) - 1）
+    # a * b (length len(a) + len(b) - 1)
     need = len(a) + len(b) - 1
     size = 1
     while size < need:
@@ -82,7 +82,7 @@ def convolve(a, b):
 
 
 def middle_product(a, b):
-    # c[i] = Σ_j b[j] a[i + j]（i = 0 .. len(a) - len(b)）
+    # c[i] = Σ_j b[j] a[i + j](i = 0 .. len(a) - len(b))
     size = 1
     while size < len(a):
         size *= 2
@@ -93,12 +93,14 @@ def middle_product(a, b):
     for i in range(size):
         fa[i] = fa[i] * fb[i] % MOD
     ntt(fa, True)
-    # 巡回畳み込みだが、必要な範囲（len(b) - 1 以上、len(a) 未満）は、折り返しの影響を受けない
+    # Cyclic convolution, but the needed range (>= len(b) - 1 and < len(a)) is
+    # unaffected by wrap-around
     return fa[len(b) - 1:len(a)]
 
 
 def convolve_2d(f, g):
-    # 2 変数の多項式の積（f[x][y]）。y の方向の幅を、積の幅にそろえて、1 列にして、畳み込む
+    # Product of two-variable polynomials (f[x][y]); align the y-width with the
+    # product width, flatten to one column, and convolve
     h1 = len(f)
     w1 = len(f[0])
     h2 = len(g)
@@ -122,7 +124,7 @@ def convolve_2d(f, g):
 
 
 def multiply_trunc(a, b, n):
-    # a * b の先頭 n 項（a, b の長さは n 以下）
+    # First n terms of a * b (a and b have length at most n)
     need = len(a) + len(b) - 1
     size = 1
     while size < need:
@@ -159,7 +161,7 @@ def integrate_series(f):
 
 
 def series_log(f, n):
-    # f[0] = 1 の、log f の先頭 n 項
+    # First n terms of log f, where f[0] = 1
     f = f[:n] + [0] * (n - len(f[:n]))
     derivative = [f[i] * i % MOD for i in range(1, n)]
     if len(derivative) == 0:
@@ -170,7 +172,7 @@ def series_log(f, n):
 
 
 def series_exp(f, n):
-    # f[0] = 0 の、exp f の先頭 n 項（ニュートン法）
+    # First n terms of exp f, where f[0] = 0 (Newton's method)
     g = [1]
     m = 1
     while m < n:
@@ -186,7 +188,7 @@ def series_exp(f, n):
 
 
 def series_pow_1(f, exponent, n):
-    # f[0] = 1 の、f^exponent の先頭 n 項
+    # First n terms of f^exponent, where f[0] = 1
     lg = series_log(f, n)
     return series_exp([x * exponent % MOD for x in lg], n)
 
@@ -202,7 +204,8 @@ def flatten_2d(f, width, size):
 
 
 def power_coefficients(f, k, n):
-    # [x^k] f(x)^i（i = 0 .. n）を、分母 1 - y f(x) の、Bostan-Mori 法で求める。len(f) == k + 1
+    # Compute [x^k] f(x)^i (i = 0 .. n) with the Bostan-Mori method for
+    # denominator 1 - y f(x); len(f) == k + 1
     P = [[0, 0] for _ in range(k + 1)]
     Q = [[0, 0] for _ in range(k + 1)]
     P[0][0] = 1
@@ -213,7 +216,8 @@ def power_coefficients(f, k, n):
         R = [row[:] for row in Q]
         for i in range(1, len(R), 2):
             R[i] = [(MOD - x) % MOD for x in R[i]]
-        # P * R と、Q * R を、R の変換を共有して求める（P, Q, R は、同じ形）
+        # Compute P * R and Q * R sharing R's transform (P, Q, R have the same
+        # shape)
         height = len(P)
         width = 2 * len(P[0]) - 1
         need = (2 * height - 1) * width
@@ -248,7 +252,8 @@ def power_coefficients(f, k, n):
 
 
 def compositional_inverse(f):
-    # f[0] = 0、f[1] != 0。ラグランジュの反転公式: n [x^n] f(x)^i = [x^(n-i)] i (g(x) / x)^(-n)
+    # f[0] = 0, f[1] != 0; Lagrange inversion: n [x^n] f(x)^i = [x^(n-i)] i
+    # (g(x) / x)^(-n)
     n = len(f) - 1
     if n == 0:
         return f[:]

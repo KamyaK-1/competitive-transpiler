@@ -31,7 +31,8 @@ def binom(n, k):
     return fact[n] * inv_fact[k] % MOD * inv_fact[n - k] % MOD
 
 
-# Mo 法。S(n, k) = sum_{i <= k} C(n, i) を、n と k を 1 ずつ動かしながら更新する
+# Mo method. Update S(n, k) = sum_{i <= k} C(n, i) while moving n and k one step
+# at a time.
 block = max(1, int(top / max(1.0, t ** 0.5)))
 queries.sort(key=lambda q: (q[0] // block, q[1] if (q[0] // block) % 2 == 0 else -q[1]))
 cn = 0

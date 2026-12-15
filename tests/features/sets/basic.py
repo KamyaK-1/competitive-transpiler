@@ -1,4 +1,5 @@
-# set の基本操作。反復順は CPython と異なるため、順序に依存する出力は sorted を通す
+# Basic set operations. Iteration order differs from CPython, so
+# order-dependent output is passed through sorted
 s = {3, 1, 2}
 s.add(5)
 s.add(3)

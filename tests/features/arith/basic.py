@@ -1,4 +1,5 @@
-# 整数の算術。// と % は Python の意味（床除算、除数と同じ符号の剰余）
+# Integer arithmetic. // and % follow Python semantics (floor
+# division, and a remainder with the divisor's sign).
 a = 17
 b = 5
 print(a + b, a - b, a * b, a // b, a % b)

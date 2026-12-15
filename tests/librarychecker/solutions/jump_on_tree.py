@@ -31,7 +31,7 @@ for k in range(1, LOG):
 
 
 def ancestor(v, d):
-    # v の d 個上の祖先
+    # ancestor d steps above v
     for k in range(LOG):
         if (d >> k) & 1:
             v = up[k][v]

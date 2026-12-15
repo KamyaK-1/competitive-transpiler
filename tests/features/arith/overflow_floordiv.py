@@ -1,4 +1,5 @@
-# 変換のオプション: --int-overflow=promote
-# 64 ビットを超える整数。promote では、CPython と同じ結果になる
+# Transpiler option: --int-overflow=promote
+# Integers exceeding 64 bits. With promote, results match
+# CPython.
 x = -(1 << 62) - (1 << 62)
 print(x // -1)

@@ -62,7 +62,7 @@ def ntt(a, invert):
 
 
 def convolve_full(a, b):
-    # a * b（長さは、len(a) + len(b) - 1）
+    # a * b (of length len(a) + len(b) - 1)
     need = len(a) + len(b) - 1
     size = 1
     while size < need:
@@ -104,7 +104,8 @@ m_val = int(data[1])
 a = [int(data[2 + i]) for i in range(n)]
 b = [int(data[2 + n + i]) - 1 for i in range(n)]
 
-# 条件: 広義単調増加な整数列 x で、a[i] <= x[i] <= b[i]（a, b の単調性は、この下で直す）
+# Condition: a nondecreasing integer sequence x with a[i] <= x[i] <= b[i] (the
+# monotonicity of a and b is fixed below)
 impossible = False
 for i in range(n):
     if a[i] > b[i]:
@@ -143,7 +144,7 @@ for i in range(2, table_size):
 
 
 def enumerate_f(length, v, count):
-    # f(x) = Σ_i C(length - 1 - i + x, x) v[i] の、x = 0 .. count - 1 での値
+    # Values of f(x) = Σ_i C(length - 1 - i + x, x) v[i] at x = 0 .. count - 1
     w = v[:length][::-1]
     for i in range(length):
         w[i] = w[i] * finv[i] % MOD
@@ -154,16 +155,19 @@ def enumerate_f(length, v, count):
 
 
 def enumerate_g(length, v, l):
-    # g(x) = Σ_i C(l - i + x, l) v[i] の、x = 0 .. length - 1 での値
+    # Values of g(x) = Σ_i C(l - i + x, l) v[i] at x = 0 .. length - 1
     gsub = [0] * (length - 1) + [fac[l + i] * finv[i] % MOD for i in range(length)]
     g = convolve(v[:length], gsub)
     return [g[length - 1 + i] * finv[l] % MOD for i in range(length)]
 
 
 def sub(length, heights, start):
-    # 横の長さ length の格子。左から i 番目の地点から、heights[i] だけ上に伸びる辺がある（heights は、広義単調増加）。
-    # 下辺の左から i 番目の地点に、start[i] が書かれている。この状態で、格子点を数える動的計画法をしたときの、
-    # 一番右の辺（長さ heights[length - 1] + 1）に書かれる値を返す
+    # A grid of horizontal length length. From the i-th point from the left, an
+    # edge extends upward by heights[i] (heights is nondecreasing).
+    # start[i] is written at the i-th point from the left on the bottom edge.
+    # For the DP counting grid points in this state,
+    # return the value written on the rightmost edge (of length heights[length -
+    # 1] + 1)
     top = heights[length - 1]
     res = [0] * (top + 1)
     if length == 1:
@@ -222,14 +226,14 @@ def count_sequences():
                 break
             now[i] = (now[i] - now[i - 1]) % MOD
         if py == qy:
-            # 上に伸ばす
+            # extend upward
             heights = [b[px + i] - py for i in range(qx - px + 1)]
             now = sub(qx - px + 1, heights, now)
             px = qx
             py = qy
             qy = b[qx]
         else:
-            # 右に伸ばす
+            # extend rightward
             index = bisect.bisect_right(a, qy)
             heights = [bisect.bisect_right(a, py + i) - px for i in range(qy - py + 1)]
             base = heights[0]

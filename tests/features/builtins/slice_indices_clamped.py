@@ -1,4 +1,5 @@
-# slice.indices(n) の stop は、長さ n の範囲に収めた値（start + step * 要素数 ではない）
+# slice.indices(n) stop is clamped to the range for length n (not
+# start + step * element count)
 print(slice(1, None, 2).indices(10))
 print(slice(None, None, 3).indices(10))
 print(slice(None, None, -3).indices(10))

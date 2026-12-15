@@ -1,4 +1,5 @@
-# int の list の要素に float を代入すると、list 全体が float にそろえられる（表示は float の要素だけ確認する）
+# Assigning a float to an element of an int list aligns the whole list to
+# float (only float elements are printed)
 n = 6
 numerator = [n + k for k in range(3)]
 denominator = [k + 1 for k in range(3)]

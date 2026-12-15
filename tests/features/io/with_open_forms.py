@@ -1,4 +1,5 @@
-# with open(...) の形: 本体からの return、複数の項目、本体で例外が起きても閉じる、as を省く形
+# Forms of with open(...): return from the body, multiple items, closing
+# even if the body raises, and omitting as
 import os
 
 path = "/tmp/competitive_transpiler_test_with_open_forms.txt"

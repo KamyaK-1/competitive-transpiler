@@ -11,12 +11,12 @@ for _ in range(n - 1):
     adj[u].append(v)
     adj[v].append(u)
 
-# 根 0 から探索する。行きがけ順の番号 tin と、部分木の終わり tout を求める
+# Search from root 0. Compute preorder numbers tin and subtree ends tout.
 parent = [0] * n
 depth = [0] * n
 tin = [0] * n
 tout = [0] * n
-base = a[:]  # 根からその頂点までの、初期値の和
+base = a[:]  # Sum of initial values from the root to that vertex
 stack = [0]
 it = [0] * n
 tin[0] = 0
@@ -60,7 +60,7 @@ def lca(u, v):
     return parent[u]
 
 
-# 区間加算・一点取得の Fenwick 木
+# Fenwick tree for range add and point query
 tree = [0] * (n + 2)
 
 

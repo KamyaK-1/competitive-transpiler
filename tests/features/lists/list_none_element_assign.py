@@ -1,4 +1,4 @@
-# list[None] を要素にもつ list の要素へ、文字の list を代入する
+# Assigning a list of characters to an element of a list of list[None]
 H = 3
 S = [[None] for _ in range(H)]
 for i in range(H):

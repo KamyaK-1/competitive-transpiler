@@ -1,10 +1,12 @@
-# 変換のオプション: --int-overflow=promote
-# pow(a, e, m): 法が 63 ビット以下（奇数と偶数）、1、負、巨大。指数が 0、大きい値、負。底が負、法より大きい
+# Transpiler option: --int-overflow=promote
+# pow(a, e, m): moduli up to 63 bits (odd and even), 1,
+# negative, and huge; exponents of 0, large values, and negative;
+# negative bases and bases larger than the modulus.
 _s = 88172645463325252
 
 
 def rnd64():
-    """決定的な乱数（xorshift64）"""
+    """Deterministic random generator (xorshift64)."""
     global _s
     x = _s
     x ^= (x << 13) & 0xFFFFFFFFFFFFFFFF
@@ -33,7 +35,8 @@ for m in mods:
     print(m, len(row), row[0], row[len(row) // 2], row[-1])
 print(acc)
 
-# 負の法（結果は、法と同じ符号）と、負の指数（逆元）
+# Negative moduli (result takes the modulus's sign) and
+# negative exponents (modular inverses)
 for m in (-7, -(1 << 62) - 1, -1000000007):
     print(m, pow(3, 5, m), pow(-3, 5, m), pow(2, 0, m))
 for m in (7, 1000000007, (1 << 61) - 1, (1 << 70) + 25):

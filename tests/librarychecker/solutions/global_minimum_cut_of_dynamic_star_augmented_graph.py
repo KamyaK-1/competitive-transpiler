@@ -5,10 +5,14 @@ import sys
 sys.setrecursionlimit(100000)
 INF = 1 << 60
 
-# 方針（Iwata らの extreme vertex set）: 頂点を、最大隣接順序に似た並びにして、最後の 2 頂点を併合することを繰り返すと、
-# 全体の最小カットになりうる頂点集合（extreme vertex set）が、木（laminar 族）の形で得られる。
-# 各集合 S について、G での辺の重み b[S] と、S の頂点の a の和を足した値の、最小値が、答えになる。
-# a の更新は、その頂点から木の根までの、全ての集合への加算になるので、HL 分解と、遅延つきセグメント木で処理する。
+# Approach (Iwata et al.'s extreme vertex set): order the vertices similarly to
+# maximum adjacency ordering and repeatedly merge the last two vertices;
+# vertex sets that can be a global minimum cut (extreme vertex sets) are
+# obtained as a tree (a laminar family).
+# For each set S, the minimum of b[S], the total edge weight in G, plus the sum
+# of a over S's vertices, is the answer.
+# Updating a adds to every set on the path from that vertex to the tree root, so
+# use HL decomposition and a lazy segment tree.
 
 data = sys.stdin.buffer.read().split()
 n = int(data[0])
@@ -27,7 +31,7 @@ for i in range(m):
     graph[u].append((v, w))
     graph[v].append((u, w))
 
-# 最大隣接順序に似た順序で、最後の 2 頂点を併合する
+# Merge the last two vertices in an order similar to maximum adjacency ordering
 tree = [[] for _ in range(2 * n - 1)]
 g = [list(row) for row in graph]
 used = [True] * (2 * n - 1)
@@ -75,7 +79,7 @@ for step in range(n - 1):
     tree[new_node].append(v0)
     tree[new_node].append(v1)
 
-# HL 分解
+# HL decomposition
 total_nodes = 2 * n - 1
 root = total_nodes - 1
 parent = [-1] * total_nodes
@@ -113,7 +117,7 @@ while qi < len(queue):
                 queue.append(w)
         u = heavy[u]
 
-# 遅延つきセグメント木（区間加算、全体の最小値）
+# Lazy segment tree (range add, global minimum)
 leaves = 1
 while leaves < total_nodes:
     leaves *= 2
@@ -143,7 +147,8 @@ def query(v, x):
     return mn[1]
 
 
-# 各集合 S の、G での辺の重み b[S]。辺 (u, v) は、u と v から、共通の祖先の手前までの、全ての集合に、重みを加える
+# b[S]: total edge weight of set S in G; edge (u, v) adds its weight to every
+# set from u and v up to (but not including) their common ancestor
 b = [0] * total_nodes
 for i in range(n):
     for (j, w) in graph[i]:

@@ -4,9 +4,13 @@ import sys
 
 MOD = 998244353
 
-# 数列 f, g の、Q_N = { floor(N / x) } の各値までの累積和から、ディリクレ畳み込み h = f * g の、同じ値までの累積和を求める。
-# 累積和の添字: id <= SQ なら値 id、そうでなければ値 N // (sz - id)。
-# 累積和の「差分」が 0 でない場所（x の候補、y の候補）だけを使って、長方形ごとに、z = x * y の範囲へ、差分配列で加える。
+# From prefix sums of sequences f, g up to each value in Q_N = { floor(N / x) },
+# compute prefix sums of their Dirichlet convolution h = f * g up to the same
+# values.
+# Prefix-sum index: id <= SQ gives value id, otherwise value N // (sz - id).
+# Using only positions where the prefix sum's "differences" are nonzero
+# (candidates for x and y), add over rectangles into the difference array for
+# the range of z = x * y.
 
 
 def solve_case(n, f_prefix, g_prefix):

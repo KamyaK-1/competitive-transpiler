@@ -1,4 +1,6 @@
-# 入れ子の関数が、外側の関数と同じ名前の局所変数（引数を含む）を持つとき、外側の変数は、別々の値（int と bool）として扱われる
+# When a nested function has a local variable (including an
+# argument) with the same name as an outer function's variable,
+# the outer variable is treated as separate values (int and bool)
 def solve(n, m, a, b):
     ops = []
     param = (n, m, a, b)

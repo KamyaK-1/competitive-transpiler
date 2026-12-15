@@ -3,7 +3,7 @@ import sys
 
 MOD = 998244353
 
-# NTT の回転因子の表（段ごとに、一度だけ作る）
+# Table of NTT twiddle factors (built once per stage)
 roots_fwd = [[] for _ in range(26)]
 roots_inv = [[] for _ in range(26)]
 
@@ -78,7 +78,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g with f * g ≡ 1 (mod x^n) (Newton's method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -97,12 +97,14 @@ k = int(data[1])
 m = int(data[2])
 a = [int(data[3 + i]) for i in range(d)]
 c = [int(data[3 + d + i]) for i in range(d)]
-# a_i = sum_j c_j a_(i-j)。母関数は P(x) / Q(x)、Q(x) = 1 - sum c_j x^j
+# a_i = sum_j c_j a_(i-j); generating function P(x) / Q(x), Q(x) = 1 - sum c_j
+# x^j
 q = [1] + [(-x) % MOD for x in c]
 
 
 def terms_from(b, count):
-    # 先頭の d 項が b の数列の、先頭 count 項（b は a_k.. a_(k+d-1) など）
+    # First count terms of the sequence b, given its first d terms (b = a_k ..
+    # a_(k+d-1), etc.)
     pk = convolve(b, q)[:d]
     inv_q = poly_inv(q + [0] * max(0, count - len(q)), count)
     res = convolve(pk, inv_q)[:count]
@@ -110,7 +112,7 @@ def terms_from(b, count):
 
 
 if k < d:
-    # 先頭の d 項が、そのまま使える
+    # The first d terms can be used directly
     out = terms_from(a, m + d)[k:k + m]
     print(*out)
     sys.exit()
@@ -131,7 +133,8 @@ p = convolve(a, q)[:d]
 ext = convolve(p, inv_q)[:length]
 ext = ext + [0] * (length - len(ext))
 
-# 特性多項式 C(x) = x^d - sum c_j x^(d - j)（モニック）。x^k mod C を、上位ビットから、2 乗と、x を掛けることで求める
+# Characteristic polynomial C(x) = x^d - sum c_j x^(d - j) (monic); compute x^k
+# mod C from the highest bit by squaring and multiplying by x
 char = [0] * (d + 1)
 char[d] = 1
 for j in range(1, d + 1):
@@ -142,7 +145,7 @@ inv_rev = poly_inv(rev_char + [0] * max(0, d - len(rev_char)), d)
 size = 1
 while size < 2 * d:
     size *= 2
-kk = d - 1  # 2 乗の結果（長さ 2d - 1）を C で割るときの、商の長さ
+kk = d - 1  # quotient length on dividing the square (length 2d - 1) by C
 inv_rev_hat = inv_rev[:kk] + [0] * (size - kk)
 ntt(inv_rev_hat, False)
 char_hat = char + [0] * (size - len(char))
@@ -150,14 +153,14 @@ ntt(char_hat, False)
 
 
 def square_mod(x):
-    # x は、長さ d の多項式。x^2 mod C
+    # x is a polynomial of length d; x^2 mod C
     fa = x + [0] * (size - d)
     ntt(fa, False)
     for i in range(size):
         fa[i] = fa[i] * fa[i] % MOD
     ntt(fa, True)
     f = fa[:2 * d - 1]
-    # 商 = rev( rev(f)[:kk] * inv_rev[:kk] )[:kk]
+    # quotient = rev( rev(f)[:kk] * inv_rev[:kk] )[:kk]
     rf = [f[2 * d - 2 - i] for i in range(kk)] + [0] * (size - kk)
     ntt(rf, False)
     for i in range(size):
@@ -172,7 +175,7 @@ def square_mod(x):
 
 
 def shift_mod(x):
-    # x * t mod C（C はモニック）
+    # x * t mod C (C is monic)
     top = x[d - 1]
     res = [0] * d
     for i in range(d - 1, 0, -1):
@@ -195,7 +198,7 @@ for idx in range(len(bits) - 1, -1, -1):
     if bits[idx] == 1:
         result = shift_mod(result)
 
-# a_(k + t) = sum_i result_i * a_(i + t)。t = 0 .. d - 1
+# a_(k + t) = sum_i result_i * a_(i + t). t = 0 .. d - 1
 rev_r = result[::-1]
 corr = convolve(rev_r, ext[:2 * d])
 b = [corr[d - 1 + t] for t in range(d)]

@@ -9,7 +9,8 @@ n = int(input())
 size = 2 * n
 a = [list(map(int, input().split())) for _ in range(size)]
 
-# 歪対称行列のパフィアン。2 行 2 列ずつ、掃き出す
+# Pfaffian of a skew-symmetric matrix. Eliminate two rows and two columns at a
+# time.
 result = 1
 for k in range(0, size, 2):
     pivot = -1
@@ -21,7 +22,7 @@ for k in range(0, size, 2):
         result = 0
         break
     if pivot != k + 1:
-        # 行と列を入れ替える。符号が変わる
+        # Swap a row and a column. The sign changes.
         a[k + 1], a[pivot] = a[pivot], a[k + 1]
         for row in a:
             row[k + 1], row[pivot] = row[pivot], row[k + 1]
@@ -32,7 +33,8 @@ for k in range(0, size, 2):
         f = a[k][i] * inv % MOD
         if f == 0:
             continue
-        # 行 i から f * 行 (k + 1) を引き、列 i から f * 列 (k + 1) を引く
+        # Subtract f * row (k + 1) from row i, and f * column (k + 1) from
+        # column i
         row_i = a[i]
         row_p = a[k + 1]
         for c in range(size):

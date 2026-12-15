@@ -55,7 +55,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g such that f * g ≡ 1 (mod x^n) (Newton method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -88,7 +88,8 @@ def trim(a):
 
 
 def poly_divmod(f, g):
-    # f = q * g + r（g の最高次の係数は 0 でない）。(q, r) を返す。r は、m - 1 個以下の係数
+    # f = q * g + r (the leading coefficient of g is nonzero). Return (q, r); r
+    # has at most m - 1 coefficients.
     f = trim(f)
     g = trim(g)
     n = len(f)
@@ -129,7 +130,7 @@ def build(node, lo, hi, pts, tree):
 
 
 def evaluate(node, lo, hi, f, tree, res):
-    # f は、tree[node] で割った余り
+    # f is the remainder modulo tree[node]
     if hi - lo == 1:
         res[lo] = f[0]
         return
@@ -148,7 +149,7 @@ def multipoint(f, pts):
 
 
 def combine(node, lo, hi, weights, tree):
-    # sum_i weights[i] * prod_{j != i} (x - pts[j]) を、区間 [lo, hi) の範囲で
+    # sum_i weights[i] * prod_{j != i} (x - pts[j]) over the interval [lo, hi)
     if hi - lo == 1:
         return [weights[lo]]
     mid = (lo + hi) // 2

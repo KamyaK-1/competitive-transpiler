@@ -1,3 +1,4 @@
-# int と float が混在する list は、要素ごとに型を保つ（[1.5, 2] は、そのまま [1.5, 2] と表示される）
+# A list mixing int and float keeps each element's type ([1.5, 2]
+# is displayed as [1.5, 2])
 x = [1.5, 2]
 print(x)

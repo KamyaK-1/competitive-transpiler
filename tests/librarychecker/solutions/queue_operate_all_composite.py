@@ -6,7 +6,7 @@ input = sys.stdin.readline
 MOD = 998244353
 
 q = int(input())
-# 2 本のスタックによるキュー。関数 (a, b) は x -> a * x + b
+# Queue from two stacks. A function (a, b) is x -> a * x + b.
 back_a = []
 back_b = []
 back_agg_a = 1
@@ -26,7 +26,8 @@ for _ in range(q):
         back_agg_a, back_agg_b = a * back_agg_a % MOD, (a * back_agg_b + b) % MOD
     elif t[0] == "1":
         if not front_a:
-            # 後ろのスタックを、前のスタックへ移す（先頭の関数が、スタックの一番上になる）
+            # Move the back stack to the front stack (the front function ends up
+            # on top of the stack)
             while back_a:
                 a = back_a.pop()
                 b = back_b.pop()
@@ -34,7 +35,7 @@ for _ in range(q):
                 rb = front_agg_b[-1]
                 front_a.append(a)
                 front_b.append(b)
-                # この関数を先に適用し、その後にすでに積んだ関数を適用する
+                # Apply this function first, then the functions already stacked
                 front_agg_a.append(ra * a % MOD)
                 front_agg_b.append((ra * b + rb) % MOD)
             back_agg_a = 1

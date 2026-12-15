@@ -1,12 +1,13 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/sum_of_totient_function
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 MOD = 998244353
 
 n = int(sys.stdin.readline())
 
-# 小さい値は、線形篩でオイラーのφ関数を求めて、累積和をとる
+# For small values, compute Euler's totient function with a linear sieve and
+# take prefix sums.
 limit = max(1, int(round(n ** (2 / 3))) + 1)
 if limit > n:
     limit = n
@@ -19,7 +20,8 @@ small = [0] * (limit + 1)
 for i in range(1, limit + 1):
     small[i] = (small[i - 1] + phi[i]) % MOD
 
-# 大きい値は、Φ(x) = x(x+1)/2 - sum_{d >= 2} Φ(x // d) の漸化式を、x = n // i について大きい i から解く
+# For large values, solve Φ(x) = x(x+1)/2 - sum_{d >= 2} Φ(x // d) for x = n //
+# i, from large i downward.
 cache = {}
 big = {}
 steps = n // (limit + 1)

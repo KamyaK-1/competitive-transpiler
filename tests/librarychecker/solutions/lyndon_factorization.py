@@ -4,7 +4,7 @@ import sys
 s = sys.stdin.readline().strip()
 n = len(s)
 
-# Duval のアルゴリズム
+# Duval's algorithm
 res = [0]
 i = 0
 while i < n:

@@ -19,10 +19,10 @@ for i in range(M):
     deg[L + b] += 1
 K = max(deg)
 
-# at[v][c] = 色 c の辺の番号（v に接する辺で、色 c のもの）
+# at[v][c] = number of the edge of color c (among edges incident to v)
 at = [dict() for _ in range(n)]
 color = [-1] * M
-ptr = [0] * n  # 頂点 v で、これより小さい色は、すべて使われている
+ptr = [0] * n  # At vertex v, all smaller colors are already used
 
 
 def free_color(v):
@@ -44,7 +44,8 @@ for i in range(M):
     elif c2 not in at[u]:
         c1 = c2
     else:
-        # v から、色 c1 と c2 が交互に並ぶ道をたどり、2 色を入れ替える。道は u に届かない
+        # Follow the path alternating colors c1 and c2 from v and swap the two
+        # colors; the path does not reach u
         path = []
         x = v
         c = c1

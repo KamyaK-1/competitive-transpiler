@@ -1,4 +1,5 @@
-# sys.stdin を反復して、残りの行を読む（input と readline で読んだ分は含まない）
+# Iterating sys.stdin reads the remaining lines (excluding those already
+# read by input and readline)
 import sys
 from sys import stdin
 

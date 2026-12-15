@@ -3,7 +3,7 @@ import sys
 
 input = sys.stdin.readline
 
-best = [0, 0, 0]  # 距離の 2 乗、頂点の番号 2 つ
+best = [0, 0, 0]  # squared distance, and the two vertex indices
 
 
 def consider(p, q):
@@ -17,7 +17,8 @@ def consider(p, q):
 
 
 def solve(pts, l, r):
-    # pts[l:r] を、x 座標で分割して再帰し、戻るときは y 座標の昇順に並べる
+    # Recurse on pts[l:r] split by x-coordinate; on return, sort by y-coordinate
+    # ascending
     if r - l <= 3:
         for i in range(l, r):
             for j in range(i + 1, r):

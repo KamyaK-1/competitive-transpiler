@@ -4,7 +4,8 @@ for i in range(100000):
     a[0:4] = [i % 7, i % 5, i % 3, i % 2]
 print(a[:6], a[-3:], len(a), sum(a) % 1000003)
 
-# 長さの違う代入の結果は、変わらない（短くする、長くする、挿入、削除）
+# The result of assignments with different lengths is unchanged (shortening,
+# lengthening, insertion, deletion)
 b = list(range(10))
 b[2:5] = [100]
 b[1:3] = [7, 8, 9, 10]

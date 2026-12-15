@@ -1,4 +1,5 @@
-# dict の使い方いろいろ: 数え上げ、タプルのキー、入れ子、グループ化、内包表記
+# Various dict usage patterns: counting, tuple keys, nesting,
+# grouping, comprehensions
 counts = {}
 for ch in "mississippi":
     if ch in counts:

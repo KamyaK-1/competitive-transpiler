@@ -5,7 +5,8 @@ data = sys.stdin.buffer.read().split()
 n = int(data[0])
 x = [int(data[1 + i]) for i in range(n)]
 
-# 位置 0 .. n-1 の値（初めはすべて -2^30）。範囲加算と、範囲の最大値、1 点の設定ができる
+# Values at positions 0 .. n-1 (initially all -2^30); supports range add, range
+# maximum, and point assignment
 size = 1
 while size < n:
     size *= 2
@@ -32,7 +33,7 @@ def seg_add(node, nl, nr, l, r, v):
 
 
 def seg_max(node, nl, nr, l, r):
-    # このノードの子孫の範囲での最大値（このノードより上のタグは含まない）
+    # Maximum over this node's descendant range (excluding tags above this node)
     if r <= nl or nr <= l:
         return NEG * 4
     if l <= nl and nr <= r:
@@ -44,7 +45,8 @@ def seg_max(node, nl, nr, l, r):
 
 
 def seg_set(node, nl, nr, idx, val):
-    # val を、真の値にする（このノードより上のタグの合計は、呼び出し側が引いて渡す）
+    # Restore val to its true value (the caller passes it with tags above this
+    # node subtracted)
     if nr - nl == 1:
         mx_tree[node] = val
         add_tree[node] = 0
@@ -60,7 +62,8 @@ def seg_set(node, nl, nr, idx, val):
     mx_tree[node] = (a if a > b else b) + add_tree[node]
 
 
-# 木の節点（半開区間 [l, r)、値の範囲 [mn, mx)、線形か、子）
+# Tree node (half-open interval [l, r), value range [mn, mx), linear or
+# children)
 node_l = []
 node_r = []
 node_mn = []
@@ -154,7 +157,7 @@ for idx in range(n):
     seg_set(1, 0, size, idx, 0)
 
 root = stk[-1]
-# 先行順に番号を付けて、出力する
+# Number in preorder and output
 out_parent = []
 out_line = []
 walk = [(root, -1)]

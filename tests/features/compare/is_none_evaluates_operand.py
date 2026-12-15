@@ -1,4 +1,5 @@
-# x is None、x is not None の x は、結果が型から決まる場合も、評価される（副作用が残る）
+# The operand of x is None / x is not None is evaluated even when the
+# result is determined by the type (side effects remain)
 def counter():
     print("called")
     return 3

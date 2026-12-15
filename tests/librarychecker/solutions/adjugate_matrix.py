@@ -10,7 +10,8 @@ a = [list(map(int, input().split())) for _ in range(n)]
 
 
 def rref(matrix, rows, cols):
-    # 被約階段形にして、(行列、主成分の列の一覧) を返す
+    # Put into reduced row echelon form and return (matrix, list of pivot
+    # columns)
     m = [row[:] for row in matrix]
     pivots = []
     r = 0
@@ -64,7 +65,8 @@ def determinant(matrix, size):
 
 
 def kernel_vector(matrix, rows, cols):
-    # 行列の右零空間（次元 1）の基底。被約階段形から求める
+    # Basis of the matrix's right null space (dimension 1), obtained from the
+    # reduced row echelon form
     m, pivots = rref(matrix, rows, cols)
     is_pivot = [False] * cols
     for c in pivots:
@@ -81,7 +83,8 @@ m_all, pivots = rref(a, n, n)
 rank = len(pivots)
 result = [[0] * n for _ in range(n)]
 if rank == n:
-    # 逆行列は、[A | I] の掃き出しで求め、行列式を掛ける
+    # Compute the inverse by eliminating [A | I], then multiply by the
+    # determinant
     aug = [a[i][:] + [1 if i == j else 0 for j in range(n)] for i in range(n)]
     reduced, _ = rref(aug, n, 2 * n)
     det = determinant(a, n)
@@ -89,7 +92,7 @@ if rank == n:
         for j in range(n):
             result[i][j] = det * reduced[i][n + j] % MOD
 elif rank == n - 1:
-    # adj(A) = c * u v^T（u は A u = 0、v は v^T A = 0）。1 つの余因子から、c を求める
+    # adj(A) = c * u v^T (u: A u = 0, v: v^T A = 0); get c from one cofactor
     u = kernel_vector(a, n, n)
     at = [[a[j][i] for j in range(n)] for i in range(n)]
     v = kernel_vector(at, n, n)
@@ -100,7 +103,8 @@ elif rank == n - 1:
         for j in range(n):
             if v[j] == 0:
                 continue
-            # adj[i][j] = (-1)^(i + j) * (A から j 行と i 列を除いた行列式)
+            # adj[i][j] = (-1)^(i + j) * det of A with row j and column i
+            # removed
             sub = [[a[r][c] for c in range(n) if c != i] for r in range(n) if r != j]
             cof = determinant(sub, n - 1) if n > 1 else 1
             if (i + j) % 2 == 1:

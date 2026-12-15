@@ -1,4 +1,4 @@
-# Expected failure: unused class body effects need code generation.
+# Expected failure: conversion error (unused class body effects need code generation)
 state = []
 
 

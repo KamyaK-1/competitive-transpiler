@@ -1,4 +1,4 @@
-# Generic[T] を使うクラス（要素の型ごとに別のクラスとして使う）
+# A class using Generic[T] (used as a separate class per element type)
 from typing import Generic, TypeVar
 
 T = TypeVar("T")

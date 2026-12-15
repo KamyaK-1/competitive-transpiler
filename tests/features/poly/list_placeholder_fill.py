@@ -1,4 +1,6 @@
-# 先に作ったリストの要素を、別の型の値で上書きする: 要素の型が食い違うと、リストの要素は poly（実行時に型を判別する値）になる
+# Overwrite elements of a previously created list with values of
+# another type: if the element type differs, list elements become
+# poly (values whose type is determined at runtime)
 H = int(input())
 S = [0] * H
 for i in range(H):

@@ -1,4 +1,5 @@
-# 引数に int と float の両方を渡す関数（変換器は、引数を float にそろえるため、int の呼び出しの表示が 12.0 になる）
+# A function called with both int and float arguments (the transpiler
+# aligns arguments to float, so int calls display as 12.0).
 def area(w, h, scale=1.0):
     return w * h * scale
 

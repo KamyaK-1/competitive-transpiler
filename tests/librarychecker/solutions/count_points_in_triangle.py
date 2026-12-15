@@ -28,7 +28,7 @@ for i in range(m):
 q = int(data[pos])
 pos += 1
 
-# 点を、重複を除いて集める
+# Collect the points, removing duplicates
 uid = {}
 ux = []
 uy = []
@@ -41,7 +41,7 @@ for i in range(n):
         uy.append(ay[i])
     a_id[i] = uid[key]
 u = len(ux)
-dup = [0] * u  # 頂点と同じ位置にある B の点の数
+dup = [0] * u  # number of B points at the same position as the vertex
 for k in range(m):
     key = (bx[k], by[k])
     if key in uid:
@@ -55,7 +55,8 @@ px = [key[0] for key in everything]
 py = [key[1] for key in everything]
 total = len(px)
 
-# 基準点 O を、すべての点の左に取る。O と 2 つの異なる点が、同じ直線に乗らないようにする
+# Take the reference point O to the left of all points, so that O and any two
+# distinct points are not collinear
 ox = -1000000001
 oy = 0
 while True:
@@ -73,7 +74,7 @@ while True:
     if ok:
         break
 
-# 一意な A の点を、O から見た角度の順に並べる
+# Sort the unique A points by angle around O
 rank = [0] * u
 for i in range(u):
     r = 0
@@ -88,7 +89,7 @@ sx = [ux[order[r]] for r in range(u)]
 sy = [uy[order[r]] for r in range(u)]
 sdup = [dup[order[r]] for r in range(u)]
 
-# left[r][k]: O から A_r への半直線の、左側に B_k があるか
+# left[r][k]: whether B_k is to the left of the ray from O to A_r
 left = []
 for r in range(u):
     row = [False] * m
@@ -96,8 +97,9 @@ for r in range(u):
         row[k] = (sx[r] - ox) * (by[k] - oy) - (sy[r] - oy) * (bx[k] - ox) > 0
     left.append(row)
 
-# cnt[r][s]（r < s）: 三角形 O, A_r, A_s の内部（辺は含まない）にある B の点の数
-# on_seg[r][s]: 線分 A_r A_s の上（端点を除く）にある B の点の数
+# cnt[r][s] (r < s): number of B points inside triangle O, A_r, A_s (excluding
+# the boundary)
+# on_seg[r][s]: number of B points on segment A_r A_s (excluding endpoints)
 cnt = [[0] * u for _ in range(u)]
 on_seg = [[0] * u for _ in range(u)]
 for r in range(u):
@@ -120,7 +122,7 @@ for r in range(u):
 
 
 def inside(r, s, x, y):
-    # r < s のとき、点 (x, y) が、三角形 O, A_r, A_s の内部にあるか
+    # For r < s, whether point (x, y) is inside triangle O, A_r, A_s
     if (sx[r] - ox) * (y - oy) - (sy[r] - oy) * (x - ox) <= 0:
         return False
     if (sx[s] - ox) * (y - oy) - (sy[s] - oy) * (x - ox) >= 0:
@@ -135,18 +137,18 @@ for _ in range(q):
     c = a_id[int(data[pos + 2])]
     pos += 3
     if (ux[b] - ux[a]) * (uy[c] - uy[a]) - (uy[b] - uy[a]) * (ux[c] - ux[a]) == 0:
-        out.append(0)  # 3 点が一直線に並ぶときは、内部がない
+        out.append(0)  # If the three points are collinear, there is no interior
         continue
     ra = rank[a]
     rb = rank[b]
     rc = rank[c]
-    # 符号つきの和。(ra, rb) の組は、小さいほうが先
+    # Signed sum; in each pair (ra, rb), the smaller comes first
     total_signed = 0
-    orient = 1  # (a, b, c) の順が、反時計回りなら 1
+    orient = 1  # 1 if (a, b, c) is counterclockwise
     if (ux[b] - ux[a]) * (uy[c] - uy[a]) - (uy[b] - uy[a]) * (ux[c] - ux[a]) < 0:
         orient = -1
     for (r1, r2, r3) in ((ra, rb, rc), (rb, rc, ra), (rc, ra, rb)):
-        # 辺 (r1, r2) の項。r3 は、向かい側の頂点
+        # Term for edge (r1, r2); r3 is the opposite vertex
         if r1 < r2:
             sign = 1
             lo = r1
@@ -156,12 +158,14 @@ for _ in range(q):
             lo = r2
             hi = r1
         total_signed += sign * cnt[lo][hi]
-        # O から見える辺（O と、向かい側の頂点が、辺の反対側にある）の上の点は、余分に数えられる
+        # Points on an edge visible from O (where O and the opposite vertex are
+        # on opposite sides of the edge) are overcounted
         cx = sx[r3]
         cy = sy[r3]
         if (sx[hi] - sx[lo]) * (cy - sy[lo]) - (sy[hi] - sy[lo]) * (cx - sx[lo]) < 0:
             total_signed -= orient * on_seg[lo][hi]
-        # 頂点 r3 と同じ位置の B の点が、この辺の三角形の内部にあるときは、取り除く
+        # If B points at vertex r3's position lie inside this edge's triangle,
+        # remove them
         if sdup[r3] > 0 and inside(lo, hi, sx[r3], sy[r3]):
             total_signed -= sign * sdup[r3]
     out.append(abs(total_signed))

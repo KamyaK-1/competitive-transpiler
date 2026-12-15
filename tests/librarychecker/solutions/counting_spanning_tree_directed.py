@@ -11,11 +11,12 @@ for _ in range(m):
     u, v = map(int, input().split())
     if u == v:
         continue
-    # 根から出る有向全域木では、根以外の各頂点が、入ってくる辺を 1 本だけ選ぶ
+    # In an arborescence out of the root, each non-root vertex chooses exactly
+    # one incoming edge
     lap[v][v] += 1
     lap[v][u] -= 1
 
-# 根の行と列を除いた行列の行列式
+# Determinant of the matrix with the root's row and column removed
 idx = [i for i in range(n) if i != r]
 size = n - 1
 a = [[lap[i][j] % MOD for j in idx] for i in idx]

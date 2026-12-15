@@ -1,4 +1,6 @@
-# 添字の境界（0、n-1、-1、-n、n、-n-1）: 範囲内は、そのまま（負の添字は、末尾から）、範囲外は IndexError（読みと書きで、メッセージが違う）
+# Index boundaries (0, n-1, -1, -n, n, -n-1): in range works as-is (negative
+# indices count from the end); out of range raises IndexError (message
+# differs for reading vs. writing)
 from collections import deque
 
 a = [10, 20, 30, 40]
@@ -36,7 +38,7 @@ for i in (0, 2, -1, -3, 3, -4):
     except IndexError as e:
         print("deque", i, "IndexError", e)
 
-# 空のリストと、1 要素
+# Empty list and one element
 e = []
 for i in (0, -1):
     try:

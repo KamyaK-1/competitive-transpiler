@@ -1,4 +1,4 @@
-# 入れ子の関数（外側の変数を使わない）
+# Nested functions (not using outer variables)
 def solve(n):
     def square(x):
         return x * x

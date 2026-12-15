@@ -1,5 +1,6 @@
-# 期待する失敗: 変換エラー
-# クラス属性の関数をインスタンスの属性で上書きすると、生の関数と束縛された関数のどちらになるかが実行時に決まる
+# Expected failure: conversion error
+# Overwriting a class-attribute function with an instance attribute
+# makes it either the raw function or a bound method, decided at runtime
 
 
 def combine(self, a, b):

@@ -1,5 +1,6 @@
-# 期待する失敗: 変換エラー
-# 空の list を chain.from_iterable に渡す（要素の型が決まらない）
+# Expected failure: conversion error
+# Passing an empty list to chain.from_iterable (the element type
+# cannot be determined)
 from itertools import chain
 
 print(list(chain.from_iterable([])) == [])

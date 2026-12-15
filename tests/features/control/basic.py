@@ -1,4 +1,4 @@
-# if / elif / else、while、break / continue、入れ子のループ
+# if / elif / else, while, break / continue, nested loops
 def classify(n):
     if n < 0:
         return "neg"

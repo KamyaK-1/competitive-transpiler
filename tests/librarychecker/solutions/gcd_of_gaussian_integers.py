@@ -5,7 +5,7 @@ input = sys.stdin.readline
 
 
 def round_div(num, den):
-    # num / den に最も近い整数（den > 0）
+    # Integer nearest to num / den (den > 0)
     return (2 * num + den) // (2 * den)
 
 
@@ -17,7 +17,7 @@ def gaussian_gcd(a1, b1, a2, b2):
         im = b1 * a2 - a1 * b2
         q1 = round_div(re, norm)
         q2 = round_div(im, norm)
-        # 余り = (a1 + b1 i) - q (a2 + b2 i)
+        # remainder = (a1 + b1 i) - q (a2 + b2 i)
         r1 = a1 - (q1 * a2 - q2 * b2)
         r2 = b1 - (q1 * b2 + q2 * a2)
         a1, b1, a2, b2 = a2, b2, r1, r2

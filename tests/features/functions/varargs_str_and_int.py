@@ -1,4 +1,4 @@
-# 可変長引数に、int と str を渡す
+# Passing int and str to a variadic argument
 def show(*args):
     print(" ".join(map(str, args)))
 

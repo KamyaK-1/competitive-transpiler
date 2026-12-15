@@ -4,8 +4,10 @@ import sys
 
 MOD = 998244353
 
-# f（累積和 F が与えられる）のディリクレ逆元 g の累積和を求める。h = f * g が、δ（h(1) = 1、ほかは 0）になるように。
-# 値の一覧: Q_N = { floor(N / x) } を、添字 0 .. n - 1 に並べる。添字 i <= t なら、値は i。そうでなければ、値は N // (n - i)。
+# Compute prefix sums of g, the Dirichlet inverse of f (given via its prefix
+# sums F), so that h = f * g is δ (h(1) = 1, else 0).
+# Values: Q_N = { floor(N / x) } arranged at indices 0 .. n - 1; index i <= t
+# has value i, otherwise value N // (n - i).
 
 
 def cube_root(x):
@@ -32,7 +34,7 @@ def inverse_prefix(n_max, F):
             return i
         return n_max // (n - i)
 
-    # H は、δ の累積和（1 以上の全ての値で 1）
+    # H is the prefix sum of δ (1 for all values >= 1)
     H = [1] * n
     H[0] = 0
     if n_max == 1:

@@ -1,5 +1,5 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/system_of_linear_equations_mod_2
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 input = sys.stdin.readline
@@ -7,7 +7,8 @@ input = sys.stdin.readline
 n, m = map(int, input().split())
 a = [input().strip() for _ in range(n)]
 bvec = input().strip()
-# 各行を、(係数の m 個のビット, 右辺の 1 ビット) の整数にする。列 j は、ビット m - j
+# Encode each row as an integer of m coefficient bits plus 1 right-hand-side
+# bit. Column j is bit m - j.
 rows = [(int(a[i], 2) << 1) | int(bvec[i]) for i in range(n)]
 pivots = []
 rank = 0

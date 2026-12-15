@@ -1,4 +1,4 @@
-# 変換時の警告: int と float が混在
+# Conversion warning: int and float are mixed
 NEG = float("-inf")
 a = [0] + [NEG] * 3
 print(len(a), a[0] < 1, a[1])

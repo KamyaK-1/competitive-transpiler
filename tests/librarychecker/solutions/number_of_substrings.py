@@ -18,7 +18,7 @@ while True:
         break
     k *= 2
 
-# Kasai 法で LCP 配列を求める
+# Compute the LCP array by the Kasai method
 lcp_sum = 0
 h = 0
 for i in range(n):

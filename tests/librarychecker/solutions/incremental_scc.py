@@ -13,18 +13,19 @@ for i in range(m):
     src[i] = int(data[2 + n + 2 * i])
     dst[i] = int(data[3 + n + 2 * i])
 
-merge_time = [m] * m  # 辺 i の両端が、同じ強連結成分になる最小の時刻（なければ m）
+merge_time = [m] * m  # earliest time edge i joins one SCC (m if never)
 
-local_id = [-1] * n  # 頂点の、現在の部分問題での番号（使い終わったら -1 に戻す）
+local_id = [-1] * n  # id in current subproblem (reset to -1 after use)
 
 
 def strongly_connected(num, head, nxt_to, nxt_next):
-    # 前向き星の形（head, to, next）の辺で、反復版の Tarjan 法。各頂点の成分番号を返す
+    # Iterative Tarjan with forward-star edges (head, to, next); returns each
+    # vertex's component id
     index = [-1] * num
     low = [0] * num
     on_stack = [False] * num
     comp = [-1] * num
-    cur = head[:]  # 各頂点で、次に見る辺
+    cur = head[:]  # next edge to examine at each vertex
     stack = [0] * num
     sp = 0
     call = [0] * num
@@ -77,7 +78,8 @@ def strongly_connected(num, head, nxt_to, nxt_next):
 
 
 def solve(lo, hi, ids, ea, eb):
-    # ids の辺の merge_time は、[lo, hi] にある。ea, eb は、その辺の現在の端点
+    # The edges in ids have merge_time in [lo, hi]; ea, eb are those edges'
+    # current endpoints
     if not ids:
         return
     if lo == hi:
@@ -85,7 +87,7 @@ def solve(lo, hi, ids, ea, eb):
             merge_time[e] = lo
         return
     mid = (lo + hi) // 2
-    # 時刻 mid までに加わった辺（番号が mid 以下）で、強連結成分を求める
+    # Compute SCCs using edges added by time mid (ids <= mid)
     originals = []
     k_total = len(ids)
     for k in range(k_total):
@@ -109,7 +111,7 @@ def solve(lo, hi, ids, ea, eb):
             nxt_next.append(head[a])
             head[a] = len(nxt_to) - 1
     comp = strongly_connected(num, head, nxt_to, nxt_next)
-    rep = [-1] * num  # 成分の代表となる頂点（元の番号）
+    rep = [-1] * num  # representative vertex of the component (original id)
     for i in range(num):
         if rep[comp[i]] == -1:
             rep[comp[i]] = originals[i]
@@ -146,7 +148,7 @@ def solve(lo, hi, ids, ea, eb):
 
 solve(0, m, list(range(m)), src[:], dst[:])
 
-# 時刻の順に、両端を併合して、X を更新する
+# Merge endpoints in time order and update X
 parent = list(range(n))
 total = x[:]
 

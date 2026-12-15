@@ -1,4 +1,4 @@
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 limit = 1 << 63
 values = [0, 1, -1, limit - 1, -limit, limit, 1 << 120]
 for a in values:

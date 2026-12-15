@@ -12,9 +12,11 @@ for _ in range(n):
     pts.append((x, y))
 
 
-# 円は、境界を決める点の列（1、2、3 個）で表す。判定は、整数だけで行う
+# A circle is represented by the list of points determining its boundary (1, 2,
+# or 3 points); all tests use integers only
 def in_circle3(a, b, c, d):
-    # 3 点 a, b, c を通る円の、内側または円周上に d があるか（a, b, c は、一直線上にない）
+    # Whether d lies inside or on the circle through a, b, c (a, b, c are not
+    # collinear)
     ax = a[0] - d[0]
     ay = a[1] - d[1]
     bx = b[0] - d[0]

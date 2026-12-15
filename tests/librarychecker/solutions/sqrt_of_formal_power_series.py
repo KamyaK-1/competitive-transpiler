@@ -55,7 +55,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g such that f * g ≡ 1 (mod x^n) (Newton method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -70,7 +70,7 @@ def poly_inv(f, n):
 
 
 def sqrt_mod(y, p):
-    # Tonelli-Shanks 法。解がなければ -1
+    # Tonelli-Shanks method. Return -1 if there is no solution.
     y %= p
     if y == 0:
         return 0
@@ -109,7 +109,8 @@ def sqrt_mod(y, p):
 
 n = int(input())
 a = list(map(int, input().split()))
-# 先頭の 0 の個数 k。f = x^k * h なら、k が奇数のとき、平方根はない
+# Let k be the number of leading zeros. If f = x^k * h and k is odd, there is no
+# square root.
 k = 0
 while k < n and a[k] == 0:
     k += 1
@@ -125,7 +126,7 @@ else:
     if r0 == -1:
         print(-1)
     else:
-        # ニュートン法: g <- (g + h / g) / 2
+        # Newton method: g <- (g + h / g) / 2
         g = [r0]
         inv2 = (MOD + 1) // 2
         m = 1

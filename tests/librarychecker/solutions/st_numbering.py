@@ -12,11 +12,13 @@ for _ in range(t):
         u, v = map(int, input().split())
         adj[u].append((v, i))
         adj[v].append((u, i))
-    # 辺 (s, t) が、なくても、あるものとして扱う（番号 m の、仮想の辺）
+    # Treat edge (s, t) as present even if absent (a virtual edge numbered m)
     adj[s].append((tt, m))
     adj[tt].append((s, m))
 
-    # 深さ優先探索。s から始め、最初に t へ進む。pre は先行順の番号、low は、後退辺で届く、先行順の番号が最小の頂点
+    # Depth-first search. Start from s and go to t first. pre is the preorder
+    # number; low is the vertex with the smallest preorder number reachable by a
+    # back edge.
     pre = [-1] * n
     low = list(range(n))
     parent = [-1] * n
@@ -24,7 +26,7 @@ for _ in range(t):
     order = []
     pre[s] = 0
     order.append(s)
-    # s の隣接を、最初に t が来るように並べ替える
+    # Reorder the adjacency of s so that t comes first
     adj[s].sort(key=lambda e: 0 if e[0] == tt else 1)
     stack = [(s, 0)]
     while stack:
@@ -49,7 +51,8 @@ for _ in range(t):
     if len(order) != n:
         out.append("No")
         continue
-    # 連結リストに、先行順に頂点を挿入する。符号は、s が「-」、残りは、挿入のときに決まる
+    # Insert vertices into the linked list in preorder. The sign of s is -, and
+    # the others are decided at insertion time.
     prev = [-1] * n
     nxt = [-1] * n
     sign = [0] * n
@@ -61,7 +64,7 @@ for _ in range(t):
             continue
         p = parent[v]
         if sign[low[v]] == -1:
-            # p の直前に挿入する
+            # Insert immediately before p
             q = prev[p]
             prev[v] = q
             nxt[v] = p
@@ -70,7 +73,7 @@ for _ in range(t):
                 nxt[q] = v
             sign[p] = 1
         else:
-            # p の直後に挿入する
+            # Insert immediately after p
             r = nxt[p]
             nxt[v] = r
             prev[v] = p
@@ -78,7 +81,7 @@ for _ in range(t):
             if r != -1:
                 prev[r] = v
             sign[p] = -1
-    # 先頭から順に番号を付ける
+    # Number them in order from the head
     p_num = [-1] * n
     cur = s
     k = 0
@@ -86,7 +89,8 @@ for _ in range(t):
         p_num[cur] = k
         k += 1
         cur = nxt[cur]
-    # 検算: 実際の辺だけを、番号の小さい方から大きい方へ向けて、s から全頂点へ、全頂点から t へ、到達できるか
+    # Check: using only real edges directed from smaller to larger numbers,
+    # whether s reaches all vertices and all vertices reach t
     ok = k == n and p_num[s] == 0 and p_num[tt] == n - 1
     if ok:
         for forward in (True, False):

@@ -1,4 +1,5 @@
-# 可変長の tuple（permutations の結果）と、固定長の tuple の比較
+# Comparing a variable-length tuple (a permutations result) with a
+# fixed-length tuple
 from itertools import permutations
 
 perms = list(permutations([1, 2, 3], 2))

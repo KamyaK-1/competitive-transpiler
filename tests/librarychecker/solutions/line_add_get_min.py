@@ -22,7 +22,8 @@ for _ in range(q):
 xs = sorted(set(p for t, p, _ in queries if t == 1))
 m = len(xs)
 
-# Li Chao 木（座標は、クエリの x を圧縮したもの。区間は両端を含む）
+# Li Chao tree (coordinates are the compressed query x's; intervals are
+# inclusive)
 la = [0] * (4 * m + 4)
 lb = [INF] * (4 * m + 4)
 

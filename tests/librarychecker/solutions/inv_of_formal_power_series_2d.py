@@ -54,7 +54,7 @@ def convolve(a, b):
 
 
 def inverse_series(a, n):
-    # 1 変数の形式的冪級数の逆元（先頭 n 項）
+    # Inverse of a univariate formal power series (first n terms)
     b = [pow(a[0], MOD - 2, MOD)]
     k = 1
     while k < n:
@@ -75,7 +75,7 @@ def inverse_series(a, n):
 data = sys.stdin.buffer.read().split()
 n = int(data[0])
 m = int(data[1])
-# rows[j] は、y^j の係数（x の冪級数、長さ n）
+# rows[j] is the coefficient of y^j (a power series in x, length n)
 rows = [[0] * n for _ in range(m)]
 for i in range(n):
     for j in range(m):
@@ -85,7 +85,8 @@ stride = 2 * n - 1
 
 
 def mul_rows(a_rows, b_rows, out_rows):
-    # 2 変数の積。x は n 未満に切り、y は out_rows 未満に切る（クロネッカー置換 x^i y^j -> t^(i + stride * j)）
+    # Two-variable product; truncate x to < n and y to < out_rows (Kronecker
+    # substitution x^i y^j -> t^(i + stride * j))
     ka = min(len(a_rows), out_rows)
     kb = min(len(b_rows), out_rows)
     fa = [0] * (stride * ka)
@@ -119,7 +120,8 @@ while k < m:
     k2 = min(2 * k, m)
     h = mul_rows(rows[:k2], g, k2)
     h[0][0] = (h[0][0] - 1) % MOD
-    # h の最初の k 行は 0。g_new の k 行目以降は、-(g * h) の k 行目以降
+    # The first k rows of h are 0; from row k onward, g_new is -(g * h) from row
+    # k onward
     shifted = h[k:k2]
     t = mul_rows(g, shifted, k2 - k)
     for j in range(k2 - k):

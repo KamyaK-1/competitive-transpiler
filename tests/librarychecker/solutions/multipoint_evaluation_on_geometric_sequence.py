@@ -58,16 +58,16 @@ def convolve(a, b):
 n, m, a, r = map(int, input().split())
 c = list(map(int, input().split()))
 if r == 0:
-    # 点は a, 0, 0, ...
+    # Points are a, 0, 0, ...
     fa = 0
     for x in reversed(c):
         fa = (fa * a + x) % MOD
     print(*([fa] + [c[0]] * (m - 1)))
 else:
-    # Bluestein の方法: r^(i j) = r^(C(i + j, 2) - C(i, 2) - C(j, 2))
+    # Bluestein's method: r^(i j) = r^(C(i + j, 2) - C(i, 2) - C(j, 2))
     inv_r = pow(r, MOD - 2, MOD)
     total = n + m
-    # r^(C(k, 2)) と、inv_r^(C(k, 2))
+    # r^(C(k, 2)) and inv_r^(C(k, 2))
     pw = [1] * total
     ipw = [1] * total
     rk = 1

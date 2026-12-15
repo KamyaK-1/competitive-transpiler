@@ -1,4 +1,5 @@
-# 評価順序は左から右（C++ では未定義なので、変換側で順序を固定する）
+# Evaluation order is left to right (undefined in C++, so the transpiler
+# fixes the order)
 log: list[str] = []
 
 

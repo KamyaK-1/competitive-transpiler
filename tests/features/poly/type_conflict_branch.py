@@ -1,4 +1,5 @@
-# 分岐の合流点で、型の違う値が同じ使用に届く場合は、変数を分割できない
+# At a join point of branches, if values of different types reach
+# the same use, the variable cannot be split
 c = len(input()) % 2 == 0
 if c:
     x = 1

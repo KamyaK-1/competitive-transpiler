@@ -12,7 +12,8 @@ n, q = map(int, input().split())
 a = list(map(int, input().split()))
 total_nodes = n + q + 1
 
-# 暗黙のキーの Treap。節点 0 は空。反転と、アフィン変換（x -> mul * x + add）の遅延を持つ
+# Implicit treap; node 0 is empty; lazy reversal and affine transformations (x
+# -> mul * x + add)
 left = [0] * total_nodes
 right = [0] * total_nodes
 priority = [0] * total_nodes
@@ -82,7 +83,7 @@ def merge(x, y):
 
 
 def split(t, k):
-    # 先頭の k 個と、残り
+    # The first k elements and the rest
     if t == 0:
         return 0, 0
     push(t)

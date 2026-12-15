@@ -8,7 +8,8 @@ MOD = 998244353
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# 各頂点が、アフィン変換 x -> mul * x + add を、遅延として持つ。点の値は、葉まで押し下げながら求める
+# Each vertex holds an affine map x -> mul * x + add as a delay. Point values
+# are found by pushing delays down to the leaves.
 size = 1
 while size < n:
     size *= 2

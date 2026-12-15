@@ -6,7 +6,7 @@ input = sys.stdin.readline
 import heapq
 
 n, m = map(int, input().split())
-best_edge = {}  # (小さい頂点, 大きい頂点) -> (重み, 辺の番号)
+best_edge = {}  # (smaller vertex, larger vertex) -> (weight, edge index)
 for i in range(m):
     a, b, c = map(int, input().split())
     if a == b:
@@ -49,7 +49,8 @@ else:
         pred_vertex.append(pv)
         pred_edge.append(pe)
 
-    # 辺 (u, v, w) の上の位置 x（座標は、2 倍にして X = 2x）に中心を置いたときの、最も遠い頂点までの距離の 2 倍 f2 を、最小にする
+    # Minimize f2, twice the distance to the farthest vertex, when the center is
+    # at position x on edge (u, v, w) (with doubled coordinate X = 2x)
     NEG = -(10**15)
     best = None
     for (u, v), (w, idx) in best_edge.items():
@@ -84,7 +85,8 @@ else:
                 best = (f2, u, v, w, idx, x)
 
     f2, u, v, w, idx, x = best
-    # t2 が x 以上の頂点は u 側（u からの最短路木）、そうでなければ v 側（v からの最短路木）
+    # Vertices with t2 >= x are on u's side (shortest-path tree from u),
+    # otherwise on v's side (shortest-path tree from v)
     edges = []
     count_u = 0
     count_v = 0
@@ -99,7 +101,7 @@ else:
                 edges.append(pred_edge[v][k])
     if count_u > 0 and count_v > 0:
         edges.append(idx)
-    # できた木の直径を求める（重みつきの木で、2 回の探索）
+    # Find the diameter of the resulting tree (two searches on a weighted tree)
     tree = [[] for _ in range(n)]
     edge_info = {}
     for (a2, b2), (c2, i2) in best_edge.items():

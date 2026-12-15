@@ -8,7 +8,7 @@ MOD = 998244353
 n = int(input())
 a = [list(map(int, input().split())) for _ in range(n)]
 
-# ヘッセンベルグ形への相似変換
+# Similarity transformation to Hessenberg form
 for j in range(n - 2):
     p = -1
     for i in range(j + 1, n):

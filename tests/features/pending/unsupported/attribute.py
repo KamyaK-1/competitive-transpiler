@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: 属性アクセスは未対応
+# Expected failure: conversion error
+# Current transpiler error: attribute access is not supported
 x = 5
 print(x.real)

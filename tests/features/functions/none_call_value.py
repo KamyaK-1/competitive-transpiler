@@ -1,4 +1,5 @@
-# None を返す関数の呼び出しの値（None）を、変数に入れたり、比べたり、表示したりする
+# Storing, comparing, and printing the value (None) of a call to a
+# function that returns None
 def greet(name):
     print("hello", name)
 

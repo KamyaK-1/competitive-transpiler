@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: int は反復できません
+# Expected failure: conversion error
+# Current transpiler error: int is not iterable
 for i in 5:
     print(i)

@@ -1,4 +1,5 @@
-# 可変長引数、既定値、キーワード専用引数を持つ lambda の代入（def と同じ意味）
+# Assigning a lambda with variadic arguments, a default value, and
+# keyword-only arguments (equivalent to def)
 P = lambda *p: print(*p, sep="|")
 Q = lambda a, b=2, *rest, k=5: (a, b, rest, k)
 

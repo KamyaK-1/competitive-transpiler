@@ -13,7 +13,8 @@ points.sort()
 ys = sorted(set(y for _, y, _ in points))
 k = len(ys)
 
-# 各クエリを、「x < X かつ y < Y の重みの和」の 4 回の問い合わせに分ける
+# Split each query into four queries of the form: sum of weights with x < X and
+# y < Y
 events = []
 for i in range(q):
     l, d, r, u = map(int, input().split())

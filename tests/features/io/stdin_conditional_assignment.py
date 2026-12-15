@@ -1,4 +1,5 @@
-# sys.stdin = 新しい入力 if 条件 else sys.stdin: 条件が偽なら、何も変わらない
+# sys.stdin = new input if condition else sys.stdin: if condition is false,
+# nothing changes
 import os
 import sys
 

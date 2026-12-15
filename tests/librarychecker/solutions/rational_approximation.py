@@ -16,12 +16,14 @@ for _ in range(t):
     if x <= n and y <= n:
         out.append(f"{x} {y} {x} {y}")
         continue
-    # Stern-Brocot 木を、分子と分母が n 以下の範囲で、まとめて下る。lo <= x / y <= hi
+    # Descend the Stern-Brocot tree in bulk while numerator and denominator stay
+    # at most n. lo <= x / y <= hi
     a, b = 0, 1
     c, d = 1, 0
     while True:
         moved = False
-        # lo を、hi の方向へ、できるだけ進める: lo + t * hi <= x / y を満たす最大の t
+        # Advance lo as far as possible toward hi: the largest t with lo + t *
+        # hi <= x / y
         den = c * y - x * d
         if den > 0:
             t1 = (x * b - a * y) // den
@@ -33,7 +35,8 @@ for _ in range(t):
                 a += t1 * c
                 b += t1 * d
                 moved = True
-        # hi を、lo の方向へ、できるだけ進める: hi + t * lo >= x / y を満たす最大の t
+        # Advance hi as far as possible toward lo: the largest t with hi + t *
+        # lo >= x / y
         den = x * b - a * y
         if den > 0:
             t2 = (c * y - x * d) // den

@@ -1,4 +1,4 @@
-# 組み込み関数
+# Built-in functions
 print(min(3, 1, 2), max(3, 1, 2), min([4, 2, 8]), max([4, 2, 8]), max("a", "b"))
 print(sum([1, 2, 3]), sum([0.5, 1.5]))
 print(abs(-3), abs(-3.5), abs(True))

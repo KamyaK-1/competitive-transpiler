@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
+# Expected failure: conversion error
 # Calling __len__ directly returns the raw value. Only len() requires an integer index.
 class Shelf:
     def __init__(self):

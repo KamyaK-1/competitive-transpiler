@@ -56,7 +56,7 @@ if n <= 2:
     sys.exit()
 
 mask = size - 1
-# 奇数 u（2^n 未満）の、(-1)^s * 5^t への分解
+# Decomposition of odd u (< 2^n) as (-1)^s * 5^t
 sgn = [0] * size
 lg = [0] * size
 pw5 = [1] * (size // 4)
@@ -70,7 +70,7 @@ for t in range(size // 4):
     lg[nv] = t
     v = v * 5 & mask
 
-# 2 の冪 e ごとに、要素（奇数部分 u を持つもの）の、値・符号・指数
+# Per power of two e: values, signs, and exponents of elements with odd part u
 class_val_a = []
 class_val_b = []
 class_sg = []
@@ -92,7 +92,7 @@ for e in range(n):
     class_lg.append(lgs)
 
 for s_total in range(n):
-    level = n - s_total  # 単数群は、2^level を法とする
+    level = n - s_total  # the unit group is modulo 2^level
     t_len = 1
     if level > 2:
         t_len = 1 << (level - 2)

@@ -1,4 +1,5 @@
-# % 書式の *: 幅と精度を、引数で指定する（引数の並びの中で、値より前に置く）
+# The * in %-formatting: width and precision are given by arguments
+# (placed before the value in the argument list)
 w = 6
 p = 2
 print("%*d|" % (w, 42), "%-*d|" % (w, 42), "%0*d" % (w, 42))

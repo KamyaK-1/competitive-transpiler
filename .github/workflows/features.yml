@@ -1,17 +1,18 @@
 name: Features
 
-# 手動で実行する。tests/features を、領域（ディレクトリ）ごとのジョブに分けて、実行する。
+# Run manually. Split tests/features into one job per area
+# (directory) and run them.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "--int-overflow の値（check、promote、both は両方）"
+        description: "Value for --int-overflow (check, promote, or both for both)"
         required: false
         default: "both"
         type: choice
         options: [both, check, promote]
       areas:
-        description: "実行する領域（空白区切り。例: arith lists。空なら全領域）"
+        description: "Areas to run (space-separated, e.g. arith lists; empty means all areas)"
         required: false
         default: ""
       compact_size:
@@ -50,12 +51,14 @@ jobs:
               areas = all_areas
           unknown = [a for a in areas if a not in all_areas]
           if unknown:
-              raise SystemExit(f"tests/features にない領域: {unknown}")
+              raise SystemExit(f"Unknown area(s) not under tests/features: {unknown}")
           include = []
           for m in modes:
               for a in areas:
                   if a == "pending" and m != "check":
-                      continue  # pending/ は、check での期待する失敗を持つ（promote では、通るので、実行しない）
+                      # pending/ expects failure under check; it
+                      # passes under promote, so skip it here.
+                      continue
                   include.append({"area": a, "mode": m, "id": f"{m}-{a}"})
           if "check" in modes:
               for a in areas:
@@ -77,13 +80,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v10.4.0
-      - name: テストを実行する
+      - name: Run tests
         env:
           AREA: ${{ matrix.area }}
           MODE: ${{ matrix.mode }}
           COMPACT: ${{ matrix.compact }}
         run: |
-          # pending/ は、領域の名前にも一致するので、promote のときは、除く
+          # pending/ also matches an area name, so exclude it
+          # when not running under check.
           extra=""
           if [ "$MODE" != "check" ]; then extra="--no-pending"; fi
           if [ "$COMPACT" = "true" ]; then extra="$extra --compact"; fi
@@ -101,7 +105,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends clang-20 libclang-20-dev
           uv run --with clang==20.1.5 python tools/build_runtime_index.py --check
-      - name: ランタイムヘッダーの単体構文チェック
+      - name: Syntax-check runtime headers individually
         run: |
           fail=0
           for f in competitive_transpiler/runtime/*.h; do

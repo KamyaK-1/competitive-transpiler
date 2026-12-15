@@ -6,9 +6,9 @@ n = int(data[0])
 m = int(data[1])
 eu = [0] * m
 ev = [0] * m
-pair_id = {}  # 重複を除いた頂点の対 -> 番号
+pair_id = {}  # deduplicated vertex pair -> index
 mult = []
-edge_pair = [-1] * m  # 各辺が属する対の番号（自己ループは -1）
+edge_pair = [-1] * m  # pair index per edge (-1 for a self-loop)
 for i in range(m):
     u = int(data[2 + 2 * i])
     v = int(data[3 + 2 * i])
@@ -37,12 +37,13 @@ for key in pair_id:
     deg[a] += 1
     deg[b] += 1
 
-# 次数（重複のない隣接の数）の小さい順に順位を付ける
+# Rank vertices by degree (number of distinct neighbors), ascending
 order = sorted(range(n), key=lambda v: (deg[v], v))
 rank = [0] * n
 for i in range(n):
     rank[order[i]] = i
-# 隣接リストを、隣の頂点の順位の昇順にする（順位が大きくなったら、打ち切れる）
+# Sort adjacency lists by neighbor rank ascending (can stop when the rank gets
+# large)
 adj_to = [[] for _ in range(n)]
 adj_pid = [[] for _ in range(n)]
 by_vertex = [[] for _ in range(n)]
@@ -55,14 +56,15 @@ for v in order:
         adj_to[w].append(v)
         adj_pid[w].append(pid)
 
-# 4 サイクルを、順位が最大の頂点 u と、その向かいの頂点 w で数える。
-# u -> x -> w の経路の重みは mult(u, x) * mult(x, w)。2 本の経路（中間の頂点 x, y が異なる）で、サイクルができる
+# Count 4-cycles by their highest-ranked vertex u and the opposite vertex w
+# The weight of path u -> x -> w is mult(u, x) * mult(x, w); two such paths
+# (with distinct intermediate vertices x, y) form a cycle
 contribution = [0] * num_pairs
 cnt = [0] * n
 for u in range(n):
     ru = rank[u]
     touched = []
-    # 1 回目: w ごとの経路の重みの合計
+    # First pass: sum of path weights per w
     xs = adj_to[u]
     xp = adj_pid[u]
     for k in range(len(xs)):
@@ -83,7 +85,7 @@ for u in range(n):
             cnt[w] += mux * mult[wp[t]]
     if len(touched) == 0:
         continue
-    # 2 回目: 他の経路の重みを足す
+    # Second pass: add the weights of the other paths
     for k in range(len(xs)):
         x = xs[k]
         if rank[x] >= ru:

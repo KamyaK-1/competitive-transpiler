@@ -10,7 +10,8 @@ for i in range(1, 1 << 20):
 
 
 def ranked_zeta(a, m):
-    # 階数ごとの、部分集合に対する和（ゼータ変換）。結果は、(m + 1) * 2^m の平らな配列
+    # Zeta transform over subsets by rank. The result is a flat array of length
+    # (m + 1) * 2^m.
     size = 1 << m
     f = [0] * ((m + 1) * size)
     for s in range(size):
@@ -30,7 +31,8 @@ def ranked_zeta(a, m):
 
 
 def subset_convolve_hat(fa, b, m):
-    # fa は、ranked_zeta(a, m)。a と b の、素な和集合による畳み込み（C[S] = Σ_{U ⊔ V = S} a[U] b[V]）
+    # fa is ranked_zeta(a, m). Disjoint-union convolution of a and b (C[S] =
+    # Σ_{U ⊔ V = S} a[U] b[V])
     size = 1 << m
     fb = ranked_zeta(b, m)
     g = [0] * ((m + 1) * size)
@@ -70,7 +72,7 @@ b = [int(data[2 + m_len + i]) for i in range(1 << n)]
 b0 = b[0]
 t = b[:]
 t[0] = 0
-# f(x + b0) の先頭 n + 1 項 h_k = Σ_i a_i C(i, k) b0^(i - k)
+# First n + 1 terms of f(x + b0): h_k = Σ_i a_i C(i, k) b0^(i - k)
 top = m_len + 1
 fact = [1] * (top + 1)
 for i in range(1, top + 1):
@@ -82,7 +84,8 @@ for i in range(top, 0, -1):
 bp = [1] * (m_len + 1)
 for i in range(1, m_len + 1):
     bp[i] = bp[i - 1] * b0 % MOD
-# D[j] = f^(j)(t の先頭の変数だけ) 。最初は、定数項 j! h_j = f^(j)(b0)
+# D[j] = f^(j) (in the first variable of t only). Initially the constant term j!
+# h_j = f^(j)(b0)
 d_list = []
 for j in range(n + 1):
     # f^(j)(b0) = Σ_{i >= j} a_i i! / (i - j)! b0^(i - j)

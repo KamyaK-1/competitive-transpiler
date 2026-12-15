@@ -23,7 +23,8 @@ for t in strings:
         v = nxt[v * 26 + c]
     ends.append(v)
 
-# 幅優先で、suffix link を求める。存在しない遷移は、suffix link をたどった先の遷移で埋める
+# Breadth-first search to compute suffix links; fill missing transitions with
+# the transition reached by following suffix links
 link = [0] * count
 queue = [0]
 head = 0

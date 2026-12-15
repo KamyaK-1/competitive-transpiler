@@ -12,7 +12,8 @@ for i in range(q):
 queries.sort()
 order = sorted(range(n), key=lambda i: a[i])
 
-# 値の小さい要素から Fenwick 木に入れ、x 以下の要素の個数と和を、区間で求める
+# Insert elements into a Fenwick tree in increasing value order, and query
+# counts and sums of elements at most x over an interval.
 cnt = [0] * (n + 1)
 total = [0] * (n + 1)
 

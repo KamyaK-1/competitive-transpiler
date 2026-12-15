@@ -1,10 +1,13 @@
-// 変換を行う Web Worker。Pyodide（ブラウザの中で動く CPython）の中で、competitive_transpiler を動かす。
-// 画面（index.html）とは、メッセージで話す:
-//   画面 -> Worker: { type: "convert", id, src, intOverflow, boundsCheck, compact }
-//   Worker -> 画面: { type: "status", text } / { type: "ready" } / { type: "result", id, ms, cpp, error, warnings }
+// Web Worker that performs conversion. Runs competitive_transpiler
+// inside Pyodide (CPython in the browser).
+// Communicates with the page (index.html) by messages:
+//   Page -> Worker: { type: "convert", id, src, intOverflow,
+//                     boundsCheck, compact }
+//   Worker -> Page: { type: "status", text } / { type: "ready" } /
+//                     { type: "result", id, ms, cpp, error, warnings }
 "use strict";
 
-const PYODIDE_VERSION = "0.27.7"; // Python 3.12 系（competitive_transpiler は、3.12 以上）
+const PYODIDE_VERSION = "0.27.7"; // Python 3.12 (needs 3.12+)
 const CDN = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
 const CONVERT_PY = `

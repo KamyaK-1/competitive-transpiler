@@ -57,7 +57,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g such that f * g ≡ 1 (mod x^n) (Newton method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -90,7 +90,8 @@ def trim(a):
 
 
 def poly_divmod(f, g):
-    # f = q * g + r（g の最高次の係数は 0 でない）。(q, r) を返す。r は、m - 1 個以下の係数
+    # f = q * g + r (the leading coefficient of g is nonzero). Return (q, r); r
+    # has at most m - 1 coefficients.
     f = trim(f)
     g = trim(g)
     n = len(f)
@@ -158,7 +159,7 @@ def sub_one(a):
 
 
 def find_roots(g, roots):
-    # g は、相異なる 1 次式の積（モニック）
+    # g is a product of distinct linear factors (monic)
     g = trim(g)
     deg = len(g) - 1
     if deg == 0:
@@ -168,7 +169,7 @@ def find_roots(g, roots):
         return
     while True:
         a = random.randint(0, MOD - 1)
-        # (x + a)^((MOD - 1) / 2) - 1 と g の最大公約式で、2 つに分ける
+        # Split into two by the gcd of g with (x + a)^((MOD - 1) / 2) - 1
         h = pow_mod([a, 1], (MOD - 1) // 2, g)
         t = poly_gcd(sub_one(h), g)
         if 1 <= len(t) - 1 < deg:
@@ -182,7 +183,8 @@ n = int(input())
 f = list(map(int, input().split()))
 roots = []
 if n >= 1:
-    # x^MOD mod f から x を引き、f との最大公約式を取ると、f の、相異なる根を持つ 1 次因子の積になる
+    # Subtracting x from x^MOD mod f and taking gcd with f gives the product of
+    # the distinct-root linear factors of f
     xp = pow_mod([0, 1], MOD, f)
     h = xp + [0] * max(0, 2 - len(xp))
     h[1] = (h[1] - 1) % MOD

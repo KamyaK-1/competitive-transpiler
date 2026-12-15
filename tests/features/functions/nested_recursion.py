@@ -1,4 +1,4 @@
-# 入れ子の関数の再帰（外側の変数を使う）と、相互再帰
+# Nested-function recursion (using outer variables) and mutual recursion
 import sys
 
 sys.setrecursionlimit(10000)

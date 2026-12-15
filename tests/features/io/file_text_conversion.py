@@ -1,4 +1,4 @@
-# 改行の変換（読み込みでは \r\n と \r が \n になる）と、read(n)
+# Newline conversion (on reading, \r\n and \r become \n) and read(n)
 import os
 
 path = "/tmp/competitive_transpiler_test_file_text_conversion.txt"

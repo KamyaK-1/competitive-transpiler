@@ -16,7 +16,7 @@ terms.sort()
 inv = [0, 1] + [0] * max(0, n - 1)
 for i in range(2, n + 1):
     inv[i] = (MOD - MOD // i) * inv[MOD % i] % MOD
-# g = exp f のとき g' = f' g。b_i = (1 / i) sum_{j >= 1} j a_j b_(i-j)
+# When g = exp f, g' = f' g; b_i = (1 / i) sum_{j >= 1} j a_j b_(i-j)
 b = [0] * n
 b[0] = 1
 rest = [(i, a) for i, a in terms if i > 0]

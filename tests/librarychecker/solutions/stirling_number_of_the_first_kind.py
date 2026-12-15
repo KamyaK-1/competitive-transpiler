@@ -67,7 +67,8 @@ def multiply(a, b):
 
 
 n = int(input())
-# 符号つきの第 1 種スターリング数は、x (x - 1) ... (x - n + 1) の係数
+# Signed Stirling numbers of the first kind are the coefficients of x (x - 1)
+# ... (x - n + 1)
 polys = [[(-i) % MOD, 1] for i in range(n)]
 if not polys:
     polys = [[1]]

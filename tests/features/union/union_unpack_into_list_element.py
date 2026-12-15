@@ -1,4 +1,5 @@
-# タプルの展開で、要素の型が食い違うリストの要素へ代入する（あとで同じ要素へ、別の型の値を代入する）
+# Tuple unpacking into a list element whose type differs
+# (a value of another type is later assigned to the same element).
 n = 3
 tags = [None] * n
 vals = [None] * n

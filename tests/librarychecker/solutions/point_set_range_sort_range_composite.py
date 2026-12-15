@@ -16,7 +16,7 @@ for i in range(n):
     init_a[i] = int(data[pos + 1])
     init_b[i] = int(data[pos + 2])
     pos += 3
-# クエリを先に読み、キー（p）を座標圧縮する
+# Read the queries first and coordinate-compress the keys (p)
 qt = [0] * q
 q1 = [0] * q
 q2 = [0] * q
@@ -50,7 +50,7 @@ depth = 1
 while (1 << depth) < len(sorted_p):
     depth += 1
 
-# 動的セグメント木（キーは、圧縮した p）。節点 0 は、空
+# Dynamic segment tree (keys are compressed p). Node 0 is empty.
 ch0 = [0]
 ch1 = [0]
 cnt = [0]
@@ -93,10 +93,10 @@ def pull(x):
         desc_a[x] = desc_a[l]
         desc_b[x] = desc_b[l]
     else:
-        # 昇順: 小さいキー（左）を先に適用する
+        # Ascending: apply the smaller key (left) first
         asc_a[x] = asc_a[r] * asc_a[l] % MOD
         asc_b[x] = (asc_a[r] * asc_b[l] + asc_b[r]) % MOD
-        # 降順: 大きいキー（右）を先に適用する
+        # Descending: apply the larger key (right) first
         desc_a[x] = desc_a[l] * desc_a[r] % MOD
         desc_b[x] = (desc_a[l] * desc_b[r] + desc_b[l]) % MOD
 
@@ -116,7 +116,7 @@ def make_leaf_tree(key, a, b):
     asc_b[x] = b
     desc_a[x] = a
     desc_b[x] = b
-    # 下から集計し直す
+    # Re-aggregate from the bottom up
     path = []
     x = root
     for d in range(depth - 1, -1, -1):
@@ -131,7 +131,7 @@ def make_leaf_tree(key, a, b):
 
 
 def split(x, k):
-    # 小さいキーのほうから k 個を、左の木にする。(左, 右)
+    # Take the k smallest keys as the left tree. (left, right)
     if x == 0 or k <= 0:
         return (0, x)
     if k >= cnt[x]:
@@ -164,7 +164,8 @@ def merge(a, b):
     return a
 
 
-# 位置のセグメント木（各連の先頭の位置に、その連の関数を置く）
+# Segment tree over positions (store each run function at the position of its
+# head)
 size = 1
 while size < n:
     size <<= 1
@@ -186,7 +187,7 @@ def seg_set(i, a, b):
 
 
 def seg_query(l, r):
-    # [l, r) の関数を、左から右へ順に適用した合成
+    # Composite of the functions on [l, r) applied from left to right
     la = 1
     lb = 0
     ra = 1
@@ -195,7 +196,7 @@ def seg_query(l, r):
     r += size
     while l < r:
         if l & 1:
-            # (la, lb) の後に、節点 l を適用する
+            # Apply node l after (la, lb)
             na = seg_a[l] * la % MOD
             nb = (seg_a[l] * lb + seg_b[l]) % MOD
             la = na
@@ -203,7 +204,7 @@ def seg_query(l, r):
             l += 1
         if r & 1:
             r -= 1
-            # 節点 r の後に、(ra, rb) を適用する
+            # Apply (ra, rb) after node r
             na = ra * seg_a[r] % MOD
             nb = (ra * seg_b[r] + rb) % MOD
             ra = na
@@ -213,7 +214,7 @@ def seg_query(l, r):
     return ((ra * la) % MOD, (ra * lb + rb) % MOD)
 
 
-# 連の先頭を表す Fenwick 木（直前の先頭を探すため）
+# Fenwick tree representing run heads (to find the previous head)
 fen = [0] * (n + 2)
 LOG = 1
 while (1 << LOG) <= n + 1:
@@ -228,7 +229,7 @@ def fen_add(i, d):
 
 
 def fen_count(i):
-    # 位置 0..i の先頭の数
+    # Number of run heads in positions 0..i
     i += 1
     s = 0
     while i > 0:
@@ -238,7 +239,7 @@ def fen_count(i):
 
 
 def fen_kth(k):
-    # k 番目（1 始まり）の先頭の位置
+    # Position of the k-th run head (1-based)
     p = 0
     for d in range(LOG, -1, -1):
         np_ = p + (1 << d)
@@ -250,7 +251,7 @@ def fen_kth(k):
 
 run_end = [0] * (n + 1)
 run_tree = [0] * (n + 1)
-run_dir = [0] * (n + 1)  # 0 は昇順、1 は降順
+run_dir = [0] * (n + 1)  # 0 means ascending, 1 means descending
 
 
 def set_run_function(s):

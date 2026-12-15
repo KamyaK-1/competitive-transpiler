@@ -11,7 +11,7 @@ for _ in range(m):
     adj[u].append(v)
     adj[v].append(u)
 
-# Edmonds の花の縮約（O(V^3)）。配列は、モジュール直下に置く
+# Edmonds' blossom contraction (O(V^3)); arrays live at module level
 match = [-1] * n
 parent = [-1] * n
 base = list(range(n))
@@ -78,7 +78,7 @@ def find_path(root):
     return -1
 
 
-# 貪欲に、初期の対応を作る
+# Greedily build an initial matching
 for v in range(n):
     if match[v] == -1:
         for to in adj[v]:

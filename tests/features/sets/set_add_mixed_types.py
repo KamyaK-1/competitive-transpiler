@@ -1,4 +1,6 @@
-# 要素の型が食い違う set: add、discard、remove に渡す値を、要素のユニオン型にする（False と 0、True と 1 は、同じ要素）
+# A set whose element types do not match: values passed to add,
+# discard, and remove become the element union type (False and 0,
+# True and 1 are the same element)
 s = set()
 s.add(0)
 s.add(False)

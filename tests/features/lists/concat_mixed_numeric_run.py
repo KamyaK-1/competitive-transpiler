@@ -1,4 +1,5 @@
-# int と float が混在する list の連結は、float にそろえて実行できる（int の要素の表示は float になるため、float の要素だけ表示する）
+# Concatenating lists mixing int and float runs by aligning to float (int
+# elements display as float, so only float elements are printed)
 NEG = float("-inf")
 K = 3
 a = [0] + [NEG] * K

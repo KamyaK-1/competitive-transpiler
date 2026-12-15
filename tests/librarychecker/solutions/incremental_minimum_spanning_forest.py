@@ -8,12 +8,12 @@ import sys
 input = sys.stdin.readline
 n, m = map(int, input().split())
 total = n + m
-ch0 = [0] * (total + 1)  # 左の子（番号は 1 始まり。0 は空）
+ch0 = [0] * (total + 1)  # left child (1-based; 0 is empty)
 ch1 = [0] * (total + 1)
 par = [0] * (total + 1)
 rev = [False] * (total + 1)
-wt = [-1] * (total + 1)  # 頂点は -1、辺の節点は重み
-best = list(range(total + 1))  # 部分木の中で、wt が最大の節点
+wt = [-1] * (total + 1)  # vertices are -1; edge nodes hold the weight
+best = list(range(total + 1))  # node with maximum wt in the subtree
 wt[0] = -2
 best[0] = 0
 
@@ -144,7 +144,7 @@ for i in range(m):
     ru = find_set(u)
     rv = find_set(v)
     if ru != rv:
-        # 辺の節点 e は孤立しているので、u の子として直接つなぐ
+        # Edge node e is isolated, so attach it directly as a child of u
         dsu[ru] = rv
         par[e] = u
         make_root(v)
@@ -155,7 +155,8 @@ for i in range(m):
     access(v)
     f = best[v]
     if wt[f] > w:
-        # 道の上で最大の辺 f を外して、辺 e を加える。f の左右の部分が、別の木になる
+        # Remove the maximum edge f on the path and add edge e; the parts left
+        # and right of f become separate trees
         splay(f)
         l = ch0[f]
         r = ch1[f]

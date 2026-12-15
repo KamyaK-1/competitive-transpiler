@@ -1,12 +1,15 @@
-# 期待する失敗: 変換エラー
-# 変換のオプション: --int-overflow=promote
-# 多倍長整数の変換と比較（str、int(str)、hex、bin、oct、float、hash、比較）
+# Expected failure: conversion error
+# Transpiler option: --int-overflow=promote
+# Arbitrary-precision integer conversion and comparison (str,
+# int(str), hex, bin, oct, float, hash, comparisons)
 _M = (1 << 61) - 1
 _s = 88172645463325252
 
 
 def rnd64():
-    """決定的な乱数（xorshift64）。random モジュールに依らない。"""
+    """Deterministic random generator (xorshift64).
+    Independent of the random module.
+    """
     global _s
     x = _s
     x ^= (x << 13) & 0xFFFFFFFFFFFFFFFF
@@ -17,7 +20,9 @@ def rnd64():
 
 
 def big(limbs):
-    """limbs 個の 64 ビットの値をつなげた、巨大な整数（符号は、乱数）。0 のこともある。"""
+    """A huge integer formed by joining `limbs` 64-bit values
+    (sign chosen at random). May be zero.
+    """
     n = 0
     for _ in range(limbs):
         n = (n << 64) | rnd64()
@@ -25,7 +30,9 @@ def big(limbs):
 
 
 def pick():
-    """大きさを、片寄らせて選ぶ（0、1、2 limb、境界の前後、数十 limb）。"""
+    """Choose the size with a bias (0, 1, or 2 limbs, around limb
+    boundaries, or tens of limbs).
+    """
     r = rnd64() % 12
     if r == 0:
         return 0

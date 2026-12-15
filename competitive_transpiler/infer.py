@@ -7269,7 +7269,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return BOOL
         if name == "qsize":
             return INT
-        return NONE  # task_done、join
+        return NONE  # task_done, join
 
     def deque_method(
         self, e: ast.Call, scope: Scope, rt: TDeque, name: str

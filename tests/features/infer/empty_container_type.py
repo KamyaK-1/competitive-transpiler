@@ -1,4 +1,6 @@
-# 変換時の警告: 空のコンテナの要素の型が決まらないため int と仮定します
-# 要素が一度も観測されない空のコンテナは、要素の型が何であっても結果が変わらないので、int と仮定する。
+# Transpilation warning: the element type of an empty container
+# cannot be determined, so int is assumed
+# An empty container whose elements are never observed gives the same
+# result regardless of element type, so int is assumed.
 x = []
 print(len(x), x, bool(x), x == [])

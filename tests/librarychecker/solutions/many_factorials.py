@@ -53,7 +53,7 @@ def convolve(a, b):
     return fa[:need]
 
 
-B = 1 << 15  # B * B が、MOD より大きい
+B = 1 << 15  # B * B exceeds MOD
 LIM = B + 5
 fact = [1] * (LIM + 1)
 for i in range(1, LIM + 1):
@@ -65,7 +65,8 @@ for i in range(LIM, 0, -1):
 
 
 def shift(f, a):
-    # d 次多項式 f の、x = 0..d での値 f から、x = a..a+d での値を求める
+    # Given values of a degree-d polynomial f at x = 0..d, compute its values at
+    # x = a..a+d
     d = len(f) - 1
     h = [0] * (d + 1)
     for j in range(d + 1):
@@ -73,7 +74,8 @@ def shift(f, a):
         if (d - j) % 2 == 1:
             v = (MOD - v) % MOD
         h[j] = v
-    # u[t] = a - d + t（t = 0..2d）。その逆数と、連続する d+1 個の積を求める
+    # u[t] = a - d + t (t = 0..2d); compute their inverses and products of d+1
+    # consecutive terms
     cnt = 2 * d + 1
     u = [(a - d + t) % MOD for t in range(cnt)]
     pref = [1] * (cnt + 1)
@@ -94,7 +96,8 @@ def shift(f, a):
     return res
 
 
-# g(k) = Π_{i=1..B} (B k + i) を、k = 0..B で求める（点の数を倍にしていく）
+# Compute g(k) = Π_{i=1..B} (B k + i) for k = 0..B (doubling the number of
+# points)
 inv_b = pow(B, MOD - 2, MOD)
 f = [1, B + 1]
 d = 1
@@ -111,7 +114,7 @@ while d < B:
     f = nf
     d *= 2
 
-# 先頭からの積: block[k] = g(0) g(1) ... g(k-1)
+# Prefix products: block[k] = g(0) g(1) ... g(k-1)
 block = [1] * (B + 1)
 for k in range(B):
     block[k + 1] = block[k] * f[k] % MOD
@@ -122,7 +125,7 @@ queries = [int(data[1 + qi]) for qi in range(t)]
 order = sorted(range(t), key=lambda qi: queries[qi])
 answers = [0] * t
 cur_block = -1
-cur_pos = 0  # 現在の積は、cur_pos! に等しい（cur_block のブロックの中）
+cur_pos = 0  # the current product is cur_pos! (inside cur_block's block)
 cur_prod = 1
 for qi in order:
     n = queries[qi]

@@ -1,4 +1,4 @@
-# 入れ子の関数が、外側の変数（引数、ローカル変数、list）を読む
+# A nested function reads outer variables (parameters, locals, lists)
 def main():
     n = 5
     base = [10, 20, 30]

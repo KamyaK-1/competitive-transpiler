@@ -22,7 +22,8 @@ for _ in range(t):
         x, y = map(int, input().split())
         pts.append((x, y, i))
     pts.sort()
-    # 同じ座標の点は、最初の 1 つだけを凸包に使う。全部が同じ座標なら、先頭の 2 点を答える
+    # For points at the same coordinates, use only the first one in the convex
+    # hull; if all points coincide, answer the first two points
     uniq = []
     for p in pts:
         if not uniq or (uniq[-1][0], uniq[-1][1]) != (p[0], p[1]):
@@ -48,7 +49,7 @@ for _ in range(t):
     if h == 2:
         out.append(f"{hull[0][2]} {hull[1][2]}")
         continue
-    # 回転するキャリパー法
+    # Rotating calipers method
     best = -1
     bi = bj = 0
     j = 1

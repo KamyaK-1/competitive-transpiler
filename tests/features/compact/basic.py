@@ -1,4 +1,4 @@
-# 変換のオプション: --compact
+# Transpiler option: --compact
 
 def gen():
     x = yield "template typename RequireOpenTextStream std::"

@@ -39,7 +39,7 @@ def poly_mul(a, b):
 
 
 def poly_divmod(a, b):
-    # b は零でない。(商, 余り)
+    # b is nonzero; (quotient, remainder)
     a = a[:]
     db = len(b) - 1
     inv_lead = pow(b[-1], P - 2, P)
@@ -91,7 +91,7 @@ def derivative(a):
     return trim(r)
 
 
-factors = {}  # 多項式（タプル）-> 重複度
+factors = {}  # polynomial (tuple) -> multiplicity
 
 
 def add_factor(g, mult):
@@ -100,7 +100,7 @@ def add_factor(g, mult):
 
 
 def equal_degree(g, d, mult):
-    # g は、次数 d の既約多項式の積（monic、平方因子なし）
+    # g is a product of irreducible polynomials of degree d (monic, squarefree)
     deg = len(g) - 1
     if deg == d:
         add_factor(g, mult)
@@ -111,7 +111,7 @@ def equal_degree(g, d, mult):
         if len(a) < 2:
             continue
         if P == 2:
-            # トレース a + a^2 + ... + a^(2^(d-1))
+            # Trace: a + a^2 + ... + a^(2^(d-1))
             t = poly_mod(a, g)
             cur = t
             for _ in range(d - 1):
@@ -135,7 +135,7 @@ def equal_degree(g, d, mult):
 
 
 def distinct_degree(f, mult):
-    # f は、monic で平方因子なし
+    # f is monic and squarefree
     h = [0, 1]
     d = 1
     while len(f) - 1 >= 2 * d:
@@ -151,7 +151,7 @@ def distinct_degree(f, mult):
 
 
 def squarefree(f, mult):
-    # f は monic
+    # f is monic
     if len(f) <= 1:
         return
     df = derivative(f)

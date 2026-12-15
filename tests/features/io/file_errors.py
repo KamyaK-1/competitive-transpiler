@@ -1,4 +1,4 @@
-# ファイルを開く、読み書きするときの例外（メッセージは CPython と同じ）
+# Exceptions when opening files and reading/writing (messages match CPython)
 import os
 
 try:

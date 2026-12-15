@@ -1,4 +1,5 @@
-# time モジュール（値は毎回変わるので、決まっている性質だけを確かめる）
+# The time module (values change each time, so only fixed properties are
+# checked)
 import time
 
 start = time.time()

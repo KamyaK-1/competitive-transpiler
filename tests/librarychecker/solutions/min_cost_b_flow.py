@@ -1,10 +1,13 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/min_cost_b_flow
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import heapq
 import sys
 
-# 最小費用 b-フロー。容量スケーリング（delta を 2 倍ずつ小さくする）と、主双対法（最短路で、ポテンシャルを更新して、増加路に流す）。
-# 辺 e と、その逆辺 e ^ 1 を、組にして持つ。逆辺の容量は、-(下限)、費用は、-(費用)。
+# Minimum-cost b-flow: capacity scaling (halving delta each time) and the
+# primal-dual method (update potentials by shortest paths and send flow along
+# augmenting paths).
+# Each edge e is paired with its reverse e ^ 1; the reverse edge has capacity
+# -(lower bound) and cost -(cost).
 
 data = sys.stdin.buffer.read().split()
 n = int(data[0])
@@ -18,7 +21,7 @@ edge_flow = []
 edge_cap = []
 edge_cost = []
 adjacency = [[] for _ in range(n)]
-original_edges = []  # 入力の辺の番号（順方向の辺）
+original_edges = []  # input edge indices (forward edges)
 for i in range(m):
     s = int(data[pos])
     t = int(data[pos + 1])
@@ -60,7 +63,7 @@ def push(e, amount):
 
 
 def truncate_toward_zero(x, delta):
-    # x を、delta の倍数に（0 に向かって）丸める。C++ の剰余と同じ向き
+    # Round x to a multiple of delta (toward zero), as with C++ remainder
     if x >= 0:
         return x - x % delta
     return x + (-x) % delta
@@ -86,7 +89,8 @@ def saturate_negative(delta):
 
 
 def dual(delta):
-    # 余りのある頂点から、足りない頂点への、最短路を求めて、ポテンシャルを更新する
+    # Find shortest paths from excess vertices to deficit vertices and update
+    # potentials
     global excess_vertices, deficit_vertices, farthest, dist, parent
     dist = [INF] * n
     parent = [-1] * n
@@ -174,7 +178,8 @@ while delta > 0:
 if len(excess_vertices) > 0 or len(deficit_vertices) > 0:
     print("infeasible")
 else:
-    # 残余グラフでの最短距離で、ポテンシャルを作り直す（大きさを抑える）
+    # Rebuild potentials from residual-graph shortest distances (to keep
+    # magnitudes small)
     for v in range(n):
         potential[v] = 0
     for _ in range(n):

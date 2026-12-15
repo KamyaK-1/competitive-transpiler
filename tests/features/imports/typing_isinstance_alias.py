@@ -1,4 +1,5 @@
-# isinstance の第 2 引数に、typing の List、Tuple、Dict、Set を使える（list、tuple、dict、set と同じ）
+# typing's List, Tuple, Dict, and Set can be used as isinstance's second
+# argument (same as list, tuple, dict, and set)
 import typing
 from typing import Dict, List, Set, Tuple
 

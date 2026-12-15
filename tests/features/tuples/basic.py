@@ -1,4 +1,5 @@
-# tuple。型の混在した固定長で、展開代入ができる
+# tuple. Fixed-length with mixed types; unpacking assignment
+# is supported
 t = (1, "a", 2.5)
 print(t, t[0], t[1], t[-1], len(t))
 a, b = 1, 2

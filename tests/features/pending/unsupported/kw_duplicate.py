@@ -1,5 +1,5 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: 二重に渡されています
+# Expected failure: conversion error
+# Current transpiler error: passed twice
 def f(a, b):
     return a + b
 print(f(1, a=2))

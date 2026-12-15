@@ -4,7 +4,8 @@ import sys
 input = sys.stdin.readline
 
 n, q = map(int, input().split())
-# 版 G_i を、頂点 i + 1 とし、G_-1 を頂点 0 とする。辺を追加する操作は、版の木の辺になる
+# Let version G_i be vertex i + 1 and G_-1 be vertex 0. Adding an edge becomes
+# an edge of the version tree.
 children = [[] for _ in range(q + 1)]
 queries_at = [[] for _ in range(q + 1)]
 edge_u = [0] * (q + 1)
@@ -31,7 +32,8 @@ def find(x):
     return x
 
 
-# 版の木を深さ優先で巡り、辺を追加しながら、元に戻せる併合を行う（経路圧縮はしない）
+# Traverse the version tree depth-first, adding edges and performing rollback
+# union-find (without path compression)
 history = []
 stack = [(0, 0)]
 while stack:

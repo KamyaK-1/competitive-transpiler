@@ -1,4 +1,5 @@
-# インポートしても使われない標準ライブラリは、取り除いても、動作が変わらない
+# An unused imported standard library module does not affect behavior even
+# if removed
 import gc
 import inspect
 import threading as th

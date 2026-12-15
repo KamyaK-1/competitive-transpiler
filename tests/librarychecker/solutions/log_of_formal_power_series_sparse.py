@@ -19,7 +19,8 @@ for i, a in terms:
 inv = [0, 1] + [0] * max(0, n - 1)
 for i in range(2, n + 1):
     inv[i] = (MOD - MOD // i) * inv[MOD % i] % MOD
-# log f = g のとき f g' = f'。a_0 = 1 なので、b_i = a_i - (1 / i) sum_{j >= 1} a_j (i - j) b_(i-j)
+# When log f = g, f g' = f'; since a_0 = 1, b_i = a_i - (1 / i) sum_{j >= 1} a_j
+# (i - j) b_(i-j)
 b = [0] * n
 rest = [(i, a) for i, a in terms if i > 0]
 for i in range(1, n):

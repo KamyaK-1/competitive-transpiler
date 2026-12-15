@@ -66,7 +66,7 @@ def ntt(a, invert):
 
 
 def convolve(a, b):
-    # a * b（長さ len(a) + len(b) - 1）
+    # a * b (length len(a) + len(b) - 1)
     need = len(a) + len(b) - 1
     size = 1
     while size < need:
@@ -82,7 +82,7 @@ def convolve(a, b):
 
 
 def middle_product(a, b):
-    # c[i] = Σ_j b[j] a[i + j]（i = 0 .. len(a) - len(b)）
+    # c[i] = Σ_j b[j] a[i + j](i = 0 .. len(a) - len(b))
     size = 1
     while size < len(a):
         size *= 2
@@ -93,12 +93,14 @@ def middle_product(a, b):
     for i in range(size):
         fa[i] = fa[i] * fb[i] % MOD
     ntt(fa, True)
-    # 巡回畳み込みだが、必要な範囲（len(b) - 1 以上、len(a) 未満）は、折り返しの影響を受けない
+    # Cyclic convolution, but the needed range (>= len(b) - 1 and < len(a)) is
+    # unaffected by wrap-around
     return fa[len(b) - 1:len(a)]
 
 
 def convolve_2d(f, g):
-    # 2 変数の多項式の積（f[x][y]）。y の方向の幅を、積の幅にそろえて、1 列にして、畳み込む
+    # Product of two-variable polynomials (f[x][y]); align the y-width with the
+    # product width, flatten to one column, and convolve
     h1 = len(f)
     w1 = len(f[0])
     h2 = len(g)
@@ -143,9 +145,12 @@ def taylor_shift(f, c):
 
 
 def composition(f, g):
-    # f(g(x)) の先頭 len(f) 項（len(f) == len(g)）。べき級数の合成の、転置を用いた方法（Kinoshita, Li）。
-    # [x^0] g = 0 に直してから、f(g) = Σ f_i g^i の転置である、[x^n] rev_h(x) g(x)^i の列挙を、
-    # 分母 1 - y g(x) に対する Bostan-Mori 法（x の次数を半分、y の次数を 2 倍にしていく）で行う。
+    # First len(f) terms of f(g(x)) (len(f) == len(g)); transposed method for
+    # power series composition (Kinoshita, Li)
+    # After making [x^0] g = 0, enumerate [x^n] rev_h(x) g(x)^i, the transpose
+    # of f(g) = Σ f_i g^i,
+    # using the Bostan-Mori method for denominator 1 - y g(x) (halving the
+    # x-degree and doubling the y-degree)
     n_deg = len(f) - 1
     f = f[:]
     g = g[:]
@@ -157,7 +162,8 @@ def composition(f, g):
         n = len(G) - 1
         m = len(G[0]) - 1
         if n == 0:
-            # g[0] = 0 としたので、G = 1。転置の問題では、入力をそのまま返す
+            # Since g[0] was set to 0, G = 1; for the transposed problem, return
+            # the input unchanged
             row = [0] * (m + 1)
             for j in range(len(f)):
                 row[j] = f[j]
@@ -169,7 +175,8 @@ def composition(f, g):
         n2 = n // 2
         G2 = [G2[2 * i] for i in range(n2 + 1)]
         F = solve(G2)
-        # F を、取り出す前の位置に入れて、畳み込みの転置（middle product）をとる
+        # Place F at its pre-extraction position and take the transposed
+        # convolution (middle product)
         a = [0] * (2 * (n + 1) * (2 * m + 1) - 1)
         for i in range(len(F)):
             i1 = 2 * i + (n % 2)

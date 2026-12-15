@@ -1,4 +1,6 @@
-# poly の要素になったリストは、別名、引数、戻り値、属性、行を共有する（共有する変数は、すべて同じ型になる）
+# A list that becomes a poly element is shared via aliases,
+# arguments, return values, attributes, and rows (all variables
+# sharing it have the same type)
 a = [0] * 3
 c = a
 c[0] = "x"

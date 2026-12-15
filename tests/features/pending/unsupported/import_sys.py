@@ -1,4 +1,6 @@
-# 期待する失敗: 出力の差
-# 変換器の現在の動作: sys.argv は使えるが、argv[0] が違う（CPython ではスクリプトのパス、C++ では実行ファイルのパス）ので、表示すると出力が一致しない
+# Expected failure: output mismatch
+# Current transpiler behavior: sys.argv works, but argv[0] differs
+# (script path in CPython, executable path in C++), so printing it
+# produces mismatching output
 import sys
 print(sys.argv)

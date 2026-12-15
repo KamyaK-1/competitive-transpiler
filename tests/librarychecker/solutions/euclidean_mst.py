@@ -11,7 +11,7 @@ if n == 1:
 LEAF = 6
 INF = 1 << 62
 order = list(range(n))
-# k-d 木の節点（番号は、作った順）
+# k-d tree nodes (numbered in creation order)
 n_lo = []
 n_hi = []
 n_left = []
@@ -20,8 +20,8 @@ n_x0 = []
 n_x1 = []
 n_y0 = []
 n_y1 = []
-n_axis = []  # 分割した軸（0 が x、1 が y）
-n_split = []  # 分割の境目の座標
+n_axis = []  # split axis (0 for x, 1 for y)
+n_split = []  # coordinate of the split boundary
 stack = [(0, n, -1, 0)]
 while stack:
     lo, hi, parent, side = stack.pop()
@@ -83,7 +83,7 @@ def find(v):
 
 comp = list(range(n))
 node_comp = [0] * num_nodes
-cd = [INF] * n  # 成分ごとの、最も短い辺の長さの 2 乗と、端点
+cd = [INF] * n  # per component: shortest edge squared length + endpoints
 cu = [-1] * n
 cv = [-1] * n
 answer = []
@@ -144,7 +144,7 @@ while components > 1:
             else:
                 l = n_left[nid]
                 r = n_right[nid]
-                # 近いほうを、あとに積む（先に取り出す）
+                # Push the nearer one later (so it is popped first)
                 pv = px
                 if n_axis[nid] == 1:
                     pv = py

@@ -8,11 +8,13 @@ MOD = 998244353
 n, q = map(int, input().split())
 x = list(map(int, input().split()))
 
-# 倍々の層を持つ併合・検索。層 t の併合 (u, v) は、[u, u + 2^t) と [v, v + 2^t) を、位置ごとに併合することを表す
+# Union-find with doubling layers. A union (u, v) at layer t merges [u, u + 2^t)
+# and [v, v + 2^t) position by position.
 LOG = max(1, n.bit_length())
 parent = [list(range(n)) for _ in range(LOG)]
 size = [[1] * n for _ in range(LOG)]
-# 層 0 の成分ごとの和（x の和）。X = sum_{i<j, 同じ成分} x_i x_j
+# Per-component sums at layer 0 (sums of x). X = sum_{i<j, in the same
+# component} x_i x_j
 comp_sum = x[:]
 total = 0
 

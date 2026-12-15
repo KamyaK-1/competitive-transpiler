@@ -1,5 +1,5 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/pow_of_formal_power_series
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 input = sys.stdin.readline
@@ -7,7 +7,7 @@ input = sys.stdin.readline
 MOD = 998244353
 
 
-# NTT の回転因子の表（段ごとに、一度だけ作る）
+# Table of NTT twiddle factors (built once per stage)
 roots_forward = [[] for _ in range(26)]
 roots_inverse = [[] for _ in range(26)]
 
@@ -82,13 +82,14 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g
+    # g such that f * g ≡ 1 (mod x^n)
     return inv_extend(f, [pow(f[0], MOD - 2, MOD)], n)
 
 
 def inv_extend(f, g, n):
-    # g が f の逆元の (mod x^len(g)) の値（len(g) は 2 のべき）のとき、続きをニュートン法で (mod x^n) まで求める。
-    # 長さ m の巡回畳み込みだけを使う
+    # When g is the inverse of f modulo x^len(g) (len(g) is a power of two),
+    # continue with Newton method up to modulo x^n.
+    # Use only cyclic convolution of length m
     g = g[:]
     while len(g) < n:
         half = len(g)
@@ -99,7 +100,8 @@ def inv_extend(f, g, n):
         ntt(gm, False)
         e = [fm[i] * gm[i] % MOD for i in range(m)]
         ntt(e, True)
-        # f * g の下半分は 1, 0, 0, ... と分かっているので、巡回で混ざる部分ごと 0 にする
+        # The lower half of f * g is known to be 1, 0, 0, ..., so zero out the
+        # cyclically mixed part as a whole
         for i in range(half):
             e[i] = 0
         ntt(e, False)
@@ -111,7 +113,7 @@ def inv_extend(f, g, n):
 
 
 def poly_log(f, n):
-    # f[0] = 1 のとき、log f の先頭 n 項。log f = ∫ f' / f
+    # When f[0] = 1, the first n terms of log f. log f = ∫ f' / f
     f = f[:n] + [0] * (n - len(f[:n]))
     df = [f[i] * i % MOD for i in range(1, n)] + [0]
     q = convolve(df, poly_inv(f, n))[:n]
@@ -125,8 +127,9 @@ def poly_log(f, n):
 
 
 def poly_exp(f, n):
-    # f[0] = 0 のとき、exp f の先頭 n 項。
-    # g <- g * (1 + f - log g)。log g = ∫ g' / g の下半分は f と一致すると分かっているので、巡回畳み込みで足りる
+    # When f[0] = 0, the first n terms of exp f.
+    # g <- g * (1 + f - log g). The lower half of log g = ∫ g' / g is known to
+    # equal f, so cyclic convolution suffices.
     size = 1
     while size < n:
         size *= 2
@@ -139,7 +142,8 @@ def poly_exp(f, n):
     m = 1
     while m < size:
         big = m * 2
-        # w は g の逆元の (mod x^m) の値。まず m 項まで、さらに g' / g のために big 項まで広げる
+        # w is the inverse of g modulo x^m. Extend it first to m terms, then to
+        # big terms for g' / g.
         w = inv_extend(g, w, m)
         w2 = inv_extend(g, w, big)
         dg = [g[i] * i % MOD for i in range(1, m)] + [0] * (big - m + 1)
@@ -148,7 +152,8 @@ def poly_exp(f, n):
         for i in range(big):
             dg[i] = dg[i] * w2[i] % MOD
         ntt(dg, True)
-        # dg[k]（m - 1 <= k < big - 1）が g' / g の k 次の係数。log g の i 次は、その i - 1 次を i で割る
+        # dg[k] (m - 1 <= k < big - 1) is the k-th coefficient of g' / g. The
+        # i-th term of log g is its (i-1)-th term divided by i.
         u = [0] * m + [(f[i] - dg[i - 1] * inv_int[i]) % MOD for i in range(m, big)]
         ntt(u, False)
         gg = g + [0] * (big - m)
@@ -166,7 +171,8 @@ a = list(map(int, input().split()))
 if m == 0:
     print(*([1] + [0] * (n - 1)))
 else:
-    # 先頭の 0 の個数 k。f = x^k * g（g の定数項は 0 でない）なら、f^m = x^(k*m) * g^m
+    # Let k be the number of leading zeros. If f = x^k * g (g has nonzero
+    # constant term), then f^m = x^(k*m) * g^m.
     k = 0
     while k < n and a[k] == 0:
         k += 1
@@ -178,7 +184,8 @@ else:
         g0 = g[0]
         inv_g0 = pow(g0, MOD - 2, MOD)
         h = [x * inv_g0 % MOD for x in g]
-        # g^m = g0^m * exp(m * log(h))。m は、指数としては MOD - 1 で、係数としては MOD で、それぞれ割った余りにする
+        # g^m = g0^m * exp(m * log(h)). Reduce m modulo MOD - 1 as an exponent
+        # and modulo MOD as a coefficient.
         lg = poly_log(h, length)
         scaled = [x * (m % MOD) % MOD for x in lg]
         e = poly_exp(scaled, length)

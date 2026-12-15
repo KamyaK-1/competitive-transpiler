@@ -1,11 +1,12 @@
 """Build competitive-verifier's verify_files.json from solutions/*.py.
 
-解答の先頭付近の `# competitive-verifier: PROBLEM <URL>` から、問題の URL を読む。
-コンパイル（変換と g++）は、解答ごとに 1 回だけ行われ、テストケースごとに、できた実行ファイルが呼ばれる。
-生成物は、リポジトリの管理外（build/lc/）に置く。
+Read the problem URL from the `# competitive-verifier: PROBLEM <URL>`
+near the top of each solution. Compilation (transpile and g++) runs
+once per solution; the built executable is called once per test case.
+Artifacts are placed outside the repository (build/lc/).
 
-使い方（このディレクトリで）:
-  uv run python make_verify_json.py [解答の名前...]
+Usage (in this directory):
+  uv run python make_verify_json.py [solution name...]
 """
 
 from __future__ import annotations
@@ -22,10 +23,12 @@ ROOT = HERE.parent.parent
 WORK = ROOT / "build" / "lc"
 VERIFIER_CONFIG = ROOT / ".cache" / "lc" / "competitive-verifier"
 CACHE = VERIFIER_CONFIG / "cache" / "library-checker-problems"
-# このマシンは、Library Checker のジャッジより遅いため、制限時間を 2 倍にする。info.toml も timelimits.json にもなければ、10 秒にする
+# This machine is slower than the Library Checker judge, so double
+# the time limit. If neither info.toml nor timelimits.json has one,
+# use 10 seconds.
 TLE_FACTOR = float(
     os.environ.get("LC_TLE_FACTOR", "2")
-)  # 環境変数 LC_TLE_FACTOR で変えられる
+)  # Override with the LC_TLE_FACTOR environment variable.
 DEFAULT_TLE = float(os.environ.get("LC_DEFAULT_TLE", "10"))
 ATTR = re.compile(r"#\s*competitive-verifier:\s*PROBLEM\s+(\S+)")
 
@@ -37,7 +40,8 @@ def time_limit(problem_url: str) -> float:
         limit = tomllib.loads(info.read_text(encoding="utf-8")).get("timelimit")
         if limit is not None:
             return limit * TLE_FACTOR
-    # GitHub Actions では、検証を始める前に、キャッシュがない。同じ内容の timelimits.json（問題名 → timelimit）を使う
+    # GitHub Actions has no cache before verification starts. Use the
+    # equivalent timelimits.json (problem name -> timelimit) instead.
     limits = json.loads((HERE / "timelimits.json").read_text(encoding="utf-8"))
     if name in limits:
         return limits[name] * TLE_FACTOR
@@ -58,8 +62,9 @@ def main(names: list[str]) -> int:
         build = WORK / "build" / src.stem
         rel = src.relative_to(HERE).as_posix()
         tle = time_limit(m.group(1))
-        # 実行ファイルを timeout で包むと、timeout が別のプロセスグループを作り、
-        # competitive-verifier の TLE 時の強制終了が実行ファイルに届かないため、包まない。
+        # Do not wrap the executable in `timeout`: timeout creates a
+        # separate process group, so competitive-verifier's forced
+        # termination on TLE would not reach the executable.
         verification = {
             "type": "problem",
             "name": src.stem,

@@ -6,7 +6,8 @@ input = sys.stdin.readline
 
 t, m = map(int, input().split())
 
-# m を素因数分解し、素数のべきごとに、組合せ数を求めて、中国剰余定理でまとめる
+# Factor m, compute the binomial coefficient modulo each prime power, then
+# combine them with the Chinese remainder theorem
 factors = []
 x = m
 p = 2
@@ -23,7 +24,7 @@ while p * p <= x:
 if x > 1:
     factors.append((x, 1, x))
 
-# pref[i] = 1 以上 i 以下の、p の倍数でない整数の積（p^e を法とする）
+# pref[i] = product of the integers from 1 to i not divisible by p (mod p^e)
 prefs = []
 for p, e, pe in factors:
     pref = [1] * (pe + 1)
@@ -33,7 +34,7 @@ for p, e, pe in factors:
 
 
 def inv_mod(a, mod):
-    # a と mod は互いに素
+    # a and mod are coprime
     t0, t1 = 0, 1
     r0, r1 = mod, a % mod
     while r1:
@@ -44,7 +45,7 @@ def inv_mod(a, mod):
 
 
 def fact_without_p(n, p, pe, pref):
-    # n! から p の因数を取り除いたものを、pe を法として
+    # n! with factors of p removed, modulo pe
     res = 1
     while n > 0:
         res = res * pow(pref[pe], n // pe, pe) % pe * pref[n % pe] % pe
@@ -74,7 +75,7 @@ def binom(n, k):
             num = fact_without_p(n, p, pe, pref)
             den = fact_without_p(k, p, pe, pref) * fact_without_p(n - k, p, pe, pref) % pe
             r = num * inv_mod(den, pe) % pe * pow(p, v, pe) % pe
-        # result ≡ r (mod pe)、result ≡ result (mod modulus) を合わせる
+        # Combine result ≡ r (mod pe) with the current result (mod modulus)
         diff = (r - result) % pe
         step = diff * inv_mod(modulus % pe, pe) % pe if pe > 1 else 0
         result = result + modulus * step

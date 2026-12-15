@@ -9,7 +9,8 @@ n, q = map(int, input().split())
 size = 1
 while size < n:
     size *= 2
-# 節点 (a, b) は、区間の関数を x -> a * x + b と表す（左の関数を先に適用する）
+# Node (a, b) represents the interval function as x -> a * x + b (apply the left
+# function first)
 ta = [1] * (2 * size)
 tb = [0] * (2 * size)
 for i in range(n):
@@ -45,12 +46,12 @@ for _ in range(q):
         ra, rb = 1, 0
         while l < r:
             if l & 1:
-                # 左の累積に、節点 l を後ろから合成する
+                # Compose node l from behind into the left accumulation
                 la, lb = ta[l] * la % MOD, (ta[l] * lb + tb[l]) % MOD
                 l += 1
             if r & 1:
                 r -= 1
-                # 右の累積に、節点 r を前から合成する
+                # Compose node r from the front into the right accumulation
                 ra, rb = ra * ta[r] % MOD, (ra * tb[r] + rb) % MOD
             l //= 2
             r //= 2

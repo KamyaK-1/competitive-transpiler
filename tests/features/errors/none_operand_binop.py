@@ -1,4 +1,5 @@
-# None を被演算子に持つ二項演算は、Python と同じ TypeError になる（両辺は、評価される）
+# A binary operation with None as an operand raises TypeError as in
+# Python (both sides are evaluated)
 for k in range(3):
     try:
         if k == 0:

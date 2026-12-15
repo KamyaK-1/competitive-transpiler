@@ -1,4 +1,5 @@
-# ユニオン型の値を、2 引数の max と min に渡す: arm ごとに比較して、型が合わない arm は TypeError
+# Passing a union value to two-argument max and min: compare
+# per arm; an arm with a mismatched type raises TypeError.
 import sys
 n = len(sys.argv)
 v = 5 if n < 3 else "x"

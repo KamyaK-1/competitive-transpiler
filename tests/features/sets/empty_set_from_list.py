@@ -1,4 +1,4 @@
-# set([]) は、空の集合（要素の型は、あとで決まる）
+# set([]) is an empty set (its element type is determined later)
 ans = set([])
 for w in "abca":
     ans.add(w)

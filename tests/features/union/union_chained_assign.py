@@ -1,5 +1,6 @@
-# 期待する失敗: ビルド失敗
-# ユニオン型の変数を含む、連続した代入（cnt = ans = 5）で、値を、ユニオン型に変換していない
+# Expected failure: build failure
+# Chained assignment involving a union-typed variable
+# (cnt = ans = 5) does not convert values to the union type.
 cnt = ans = 0
 if len("ab") > 1:
     ans = "Handicapped"

@@ -1,4 +1,4 @@
-# float の演算と表示（repr は最短の往復可能な表現）
+# float arithmetic and display (repr is the shortest round-trip form)
 x = 1.5
 y = 2
 print(x + y, x * y, x / y, y / 4, 7 / 2)

@@ -25,7 +25,7 @@ for _ in range(t):
             if deg[v] > 0:
                 start = v
                 break
-    # Hierholzer 法
+    # Hierholzer's method
     used = [False] * m
     ptr = [0] * n
     stack = [(start, -1)]

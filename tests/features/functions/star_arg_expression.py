@@ -1,4 +1,6 @@
-# f(*式): 式は、1 回だけ評価する（map、内包表記、関数の呼び出し）。関数、メソッド、クラスの生成、print の引数、if の条件
+# f(*expr): the expression is evaluated only once (map, comprehensions,
+# function calls); functions, methods, class creation, print arguments,
+# if conditions
 def fun(a, b, c):
     return a * 100 + b * 10 + c
 

@@ -15,7 +15,8 @@ for i, x in enumerate(a):
         positions[x] = []
     positions[x].append(i)
 
-# Boyer-Moore の多数派の候補を、セグメント木でまとめる。節点は (候補, 個数)
+# Combine Boyer-Moore majority candidates with a segment tree; nodes are
+# (candidate, count)
 size = 1
 while size < n:
     size *= 2

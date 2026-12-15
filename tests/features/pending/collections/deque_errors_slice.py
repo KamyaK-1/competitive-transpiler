@@ -1,5 +1,5 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: deque はスライスできません
+# Expected failure: conversion error
+# Current transpiler error: deque cannot be sliced
 from collections import deque
 
 q = deque([1, 2, 3])

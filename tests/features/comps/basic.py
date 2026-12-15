@@ -1,4 +1,5 @@
-# 内包表記。変数は内側のスコープに閉じ、外側の同名変数に影響しない
+# Comprehensions. Variables are confined to the inner scope and do not
+# affect outer variables with the same name
 sq = [i * i for i in range(6)]
 ev = [i for i in range(10) if i % 2 == 0]
 pairs = [(i, j) for i in range(3) for j in range(i)]

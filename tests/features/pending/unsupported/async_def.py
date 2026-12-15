@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: 未対応の文: AsyncFunctionDef
+# Expected failure: conversion error
+# Current transpiler error: unsupported statement: AsyncFunctionDef
 async def f():
     return 1

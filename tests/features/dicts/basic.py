@@ -1,4 +1,4 @@
-# dict の基本操作。挿入順を保つ
+# Basic dict operations; insertion order is preserved
 d = {"a": 1, "b": 2}
 d["c"] = 3
 d["a"] += 10

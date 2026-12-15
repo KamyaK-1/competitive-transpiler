@@ -1,5 +1,5 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: 型を決定できません
+# Expected failure: conversion error
+# Current transpiler error: cannot determine the type
 c = 0
 def f():
     c += 1

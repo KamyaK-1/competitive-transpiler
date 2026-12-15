@@ -713,7 +713,7 @@ def _join(
         raise JoinError(a, b)
     if type(a) is type(b) and isinstance(
         a, ELEM_TYPES
-    ):  # list、set、deque、tuple[T, ...]、iterator
+    ):  # list, set, deque, tuple[T, ...], iterator
         assert isinstance(b, ELEM_TYPES)
         if elem_union and not isinstance(a, (TQueue, TIter)):
             try:

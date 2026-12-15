@@ -1,5 +1,6 @@
-# 期待する失敗: ビルド失敗
-# str か list[int] を受ける引数で、isinstance の枝の中の list(map(ord, seq))（ユニオン型の要素を ord に渡す）
+# Expected failure: build failure
+# An argument accepting str or list[int], with list(map(ord, seq)) in
+# an isinstance branch (passing union-type elements to ord)
 class H:
     def __init__(self, seq):
         if isinstance(seq, str):

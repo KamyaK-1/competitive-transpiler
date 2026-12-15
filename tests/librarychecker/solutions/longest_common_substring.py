@@ -7,7 +7,7 @@ ls = len(s)
 u = s + "{" + t
 n = len(u)
 
-# 接尾辞配列（倍加法）と LCP 配列（Kasai 法）
+# Suffix array (doubling method) and LCP array (Kasai's method)
 sa = list(range(n))
 rank = [ord(c) for c in u]
 k = 1
@@ -22,7 +22,7 @@ while True:
         break
     k *= 2
 
-lcp = [0] * n  # lcp[r]: 接尾辞 sa[r - 1] と sa[r] の共通接頭辞の長さ
+lcp = [0] * n  # common prefix length of suffixes sa[r-1], sa[r]
 h = 0
 for i in range(n):
     if rank[i] == 0:

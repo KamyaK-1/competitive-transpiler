@@ -7,7 +7,8 @@ n = int(data[0])
 m = int(data[1])
 INF = 1 << 60
 size = 2 * n + 2
-# 辺 g[u][v] = (eu, ev, w)。w > 0 なら、辺がある。頂点は 1 始まり（1..n は元の頂点、n+1.. は花）
+# Edge g[u][v] = (eu, ev, w); an edge exists if w > 0; vertices are 1-based
+# (1..n are original, n+1.. are blossoms)
 gu = [[0] * size for _ in range(size)]
 gv = [[0] * size for _ in range(size)]
 gw = [[0] * size for _ in range(size)]
@@ -76,7 +77,7 @@ def set_st(x, b):
 def get_pr(b, xr):
     pr = flower[b].index(xr)
     if pr % 2 == 1:
-        # 花の並びを、先頭以外、逆にする
+        # Reverse the blossom list except for the first element
         tail = flower[b][1:]
         tail.reverse()
         flower[b] = [flower[b][0]] + tail

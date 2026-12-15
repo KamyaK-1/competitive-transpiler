@@ -18,7 +18,8 @@ for _ in range(t):
     for i in range(m):
         vectors.append(int(data[pos + i]) << 30)
     pos += m
-    # xor 基底を、最上位ビットごとに作る。上位 30 ビットが 0 になった基底が、共通部分の基底（下位 30 ビット）
+    # Build an xor basis per highest bit; a basis that becomes zero in the top
+    # 30 bits gives a basis of the intersection (lower 30 bits)
     basis = [0] * 60
     for x in vectors:
         while x != 0:

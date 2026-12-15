@@ -6,7 +6,7 @@ input = sys.stdin.readline
 n, q = map(int, input().split())
 a = list(map(int, input().split()))
 
-# スパーステーブル
+# Sparse table
 table = [a]
 j = 1
 while 2 * j <= n:

@@ -1,5 +1,7 @@
-# 変換のオプション: --int-overflow=promote
-# math.gcd と math.lcm: 0、負の数、2^62 付近、2^63 付近（最小値の絶対値）、2^64、巨大な整数、3 個以上の引数
+# Transpiler option: --int-overflow=promote
+# math.gcd and math.lcm: 0, negative numbers, values near 2^62,
+# near 2^63 (absolute value of the minimum), 2^64, huge integers,
+# and three or more arguments.
 import math
 
 _s = 2463534242
@@ -33,7 +35,7 @@ for a in vals:
     print(a % 1000, math.gcd(a, 12), math.gcd(a, 1 << 40), math.gcd(a, 3 ** 20), math.lcm(a, 6))
 print(acc)
 
-# 共通の因数を持つ組（大きい）
+# Large pairs with a common factor
 p = 2305843009213693951
 q = 1000000007
 for k in (1, 2, 5):

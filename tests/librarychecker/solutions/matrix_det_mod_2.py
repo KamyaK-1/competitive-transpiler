@@ -1,5 +1,5 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/matrix_det_mod_2
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import sys
 
 input = sys.stdin.readline
@@ -7,7 +7,7 @@ input = sys.stdin.readline
 n = int(input())
 rows = [int(input().strip(), 2) for _ in range(n)]
 
-# 各行を整数のビット列として掃き出す。階数が n なら 1、そうでなければ 0
+# Eliminate each row as an integer bit string; 1 if the rank is n, else 0
 ok = True
 for bit in range(n - 1, -1, -1):
     col = n - 1 - bit

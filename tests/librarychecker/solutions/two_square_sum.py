@@ -1,5 +1,5 @@
 # competitive-verifier: PROBLEM https://judge.yosupo.jp/problem/two_square_sum
-# 変換のオプション: --int-overflow=promote
+# Transpiler option: --int-overflow=promote
 import math
 import random
 random.seed(0)
@@ -58,7 +58,7 @@ def factor(n, out):
 
 
 def sqrt_minus_one(p):
-    # p は、4 で割って 1 余る素数。x^2 ≡ -1 (mod p) の x を返す
+    # p is a prime congruent to 1 modulo 4. Return x with x^2 ≡ -1 (mod p).
     x = 1
     while True:
         x += 1
@@ -68,7 +68,7 @@ def sqrt_minus_one(p):
 
 
 def round_div(a, n):
-    # a / n を、四捨五入した整数（n > 0）
+    # a / n rounded to the nearest integer (n > 0)
     return (2 * a + n) // (2 * n)
 
 
@@ -77,7 +77,7 @@ def gaussian_mul(a, b):
 
 
 def gaussian_mod(a, b):
-    # ガウス整数の剰余（商は、最も近いガウス整数）
+    # Gaussian integer remainder (quotient is the nearest Gaussian integer)
     n = b[0] * b[0] + b[1] * b[1]
     num = gaussian_mul(a, (b[0], -b[1]))
     q = (round_div(num[0], n), round_div(num[1], n))
@@ -92,7 +92,7 @@ def gaussian_gcd(a, b):
 
 
 def prime_norm(p):
-    # p = x^2 + y^2 となる (x, y)
+    # (x, y) with p = x^2 + y^2
     if p == 2:
         return (1, 1)
     g = gaussian_gcd((p, 0), (sqrt_minus_one(p), 1))
@@ -110,7 +110,8 @@ def solve(n):
     for p in exps:
         if p % 4 == 3 and exps[p] % 2 == 1:
             return []
-    # n のノルムを持つ、ガウス整数の一覧（偏角が、0 以上 90 度未満のもの。単数倍は、あとで作る）
+    # Gaussian integers of norm n (argument in [0, 90 degrees); unit multiples
+    # are made later)
     results = [(1, 0)]
     for p in sorted(exps):
         e = exps[p]
@@ -127,7 +128,7 @@ def solve(n):
         if p == 2:
             results = [gaussian_mul(g, pows[e]) for g in results]
             continue
-        # pi^j * conj(pi)^(e-j)（j = 0 .. e）
+        # pi^j * conj(pi)^(e-j) (j = 0 .. e)
         options = [gaussian_mul(pows[j], pows_conj[e - j]) for j in range(e + 1)]
         results = [gaussian_mul(g, a) for g in results for a in options]
     answers = []

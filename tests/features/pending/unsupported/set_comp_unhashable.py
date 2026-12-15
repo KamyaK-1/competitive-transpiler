@@ -1,4 +1,4 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: ハッシュできない型
+# Expected failure: conversion error
+# Current transpiler error: unhashable type
 s = {[1]}
 print(s)

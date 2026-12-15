@@ -1,5 +1,5 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: 第 1 引数は list です
+# Expected failure: conversion error
+# Current transpiler error: first argument must be a list
 import heapq
 
 heapq.heappush(3, 4)

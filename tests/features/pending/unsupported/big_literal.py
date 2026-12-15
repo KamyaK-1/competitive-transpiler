@@ -1,3 +1,3 @@
-# 期待する失敗: 変換エラー
-# 変換器の現在のエラー: 64 ビットを超える整数リテラル
+# Expected failure: conversion error
+# Current transpiler error: integer literal exceeding 64 bits
 print(10 ** 20 + 123456789012345678901234567890)

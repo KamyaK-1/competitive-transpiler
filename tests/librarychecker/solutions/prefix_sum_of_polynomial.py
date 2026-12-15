@@ -61,7 +61,7 @@ def convolve(a, b):
 
 
 def poly_inv(f, n):
-    # f * g ≡ 1 (mod x^n) となる g（ニュートン法）
+    # g such that f * g ≡ 1 (mod x^n) (Newton method)
     g = [pow(f[0], MOD - 2, MOD)]
     m = 1
     while m < n:
@@ -77,8 +77,10 @@ def poly_inv(f, n):
 
 n = int(input())
 a = list(map(int, input().split()))
-# g(n) = Σ_i a_i Σ_{k<n} k^i。Σ_{k<n} e^{kt} = (e^{nt} - 1)/t * H(t)（H(t) = t / (e^t - 1) はベルヌーイ数の母関数）を使う
-# g_j = (1/j!) Σ_{d >= 0} (a_{j-1+d} (j-1+d)!) * (H_d / ...)。c_i = a_i i!、h_d = [t^d] H(t) として、g_j = (1/j!) Σ_d c_{j-1+d} h_d
+# g(n) = Σ_i a_i Σ_{k<n} k^i. Use Σ_{k<n} e^{kt} = (e^{nt} - 1)/t * H(t), where
+# H(t) = t / (e^t - 1) is the generating function of Bernoulli numbers.
+# g_j = (1/j!) Σ_{d >= 0} (a_{j-1+d} (j-1+d)!) * (H_d / ...). With c_i = a_i i!
+# and h_d = [t^d] H(t), g_j = (1/j!) Σ_d c_{j-1+d} h_d
 fact = [1] * (n + 2)
 for i in range(1, n + 2):
     fact[i] = fact[i - 1] * i % MOD

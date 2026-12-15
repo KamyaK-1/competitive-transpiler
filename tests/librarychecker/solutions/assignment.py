@@ -6,11 +6,11 @@ input = sys.stdin.readline
 n = int(input())
 a = [list(map(int, input().split())) for _ in range(n)]
 
-# ハンガリー法（ポテンシャル付き。行と列は 1 始まり）
+# Hungarian method (with potentials; rows and columns are 1-based)
 INF = 10**18
 u = [0] * (n + 1)
 v = [0] * (n + 1)
-match = [0] * (n + 1)  # match[j]: 列 j に割り当てた行
+match = [0] * (n + 1)  # match[j]: row assigned to column j
 way = [0] * (n + 1)
 for i in range(1, n + 1):
     match[0] = i

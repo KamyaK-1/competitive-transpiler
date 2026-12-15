@@ -70,7 +70,8 @@ polys = []
 for _ in range(n):
     row = list(map(int, input().split()))
     polys.append(row[1:])
-# 2 つずつ掛けていく（積の次数が、全体の次数の和に収まるため、全体で O(D log^2 D)）
+# Multiply pairwise (the product degree fits within the sum of degrees, so O(D
+# log^2 D) overall)
 while len(polys) > 1:
     nxt = []
     for i in range(0, len(polys) - 1, 2):
@@ -78,5 +79,5 @@ while len(polys) > 1:
     if len(polys) % 2 == 1:
         nxt.append(polys[-1])
     polys = nxt
-# N = 0 のとき、積は 1
+# When N = 0, the product is 1
 print(*(polys[0] if polys else [1]))
