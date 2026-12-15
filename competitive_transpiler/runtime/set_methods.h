@@ -27,6 +27,21 @@ void SetRemove(const Set<T>& set, const typename Identity<T>::Type& value) {
   if (!set.Erase(value)) RaiseKeyError(value);
 }
 
+template <typename T, typename = std::enable_if_t<std::is_integral_v<T> ||
+                                                  std::is_same_v<T, Int>>>
+void Discard(const Set<T>& set, double value) {
+  T converted;
+  if (IntegralFloatKey(value, converted)) Discard(set, converted);
+}
+
+template <typename T, typename = std::enable_if_t<std::is_integral_v<T> ||
+                                                  std::is_same_v<T, Int>>>
+void SetRemove(const Set<T>& set, double value) {
+  T converted;
+  if (!IntegralFloatKey(value, converted)) RaiseKeyError(value);
+  SetRemove(set, converted);
+}
+
 template <typename T>
 T SetPop(const Set<T>& set) {
   if (set.size() == 0) Fatal("KeyError", "'pop from an empty set'");
@@ -180,6 +195,13 @@ int64_t Len(const FrozenSet<T>& value) {
 template <typename T>
 bool In(const typename Identity<T>::Type& value, const FrozenSet<T>& set) {
   return set.Contains(value);
+}
+
+template <typename T, typename = std::enable_if_t<std::is_integral_v<T> ||
+                                                  std::is_same_v<T, Int>>>
+bool In(double value, const FrozenSet<T>& set) {
+  T converted;
+  return IntegralFloatKey(value, converted) && set.Contains(converted);
 }
 
 template <typename T>

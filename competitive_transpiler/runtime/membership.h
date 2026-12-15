@@ -24,6 +24,19 @@ template <typename T>
 bool In(const typename Identity<T>::Type& value, const Set<T>& set) {
   return set.Contains(value);
 }
+template <typename K, typename V,
+          typename =
+              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+bool In(double key, const Dict<K, V>& dict) {
+  K converted;
+  return IntegralFloatKey(key, converted) && dict.Find(converted) != nullptr;
+}
+template <typename T, typename = std::enable_if_t<std::is_integral_v<T> ||
+                                                  std::is_same_v<T, Int>>>
+bool In(double value, const Set<T>& set) {
+  T converted;
+  return IntegralFloatKey(value, converted) && set.Contains(converted);
+}
 // `x in (a, b, c)`: the elements of a tuple used this way have the same type.
 template <typename U, typename... Ts>
 bool In(const U& x, const std::tuple<Ts...>& tuple) {

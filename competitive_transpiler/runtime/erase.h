@@ -77,6 +77,19 @@ void DelItem(const Dict<K, V>& dict, const typename Identity<K>::Type& key) {
   if (!dict.Erase(key) && dict.Mode() != 2) RaiseKeyError(key);
 }
 
+template <typename K, typename V,
+          typename =
+              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+void DelItem(const Dict<K, V>& dict, double key) {
+  K converted;
+  if (IntegralFloatKey(key, converted)) {
+    DelItem(dict, converted);
+    return;
+  }
+  if (dict.Mode() == 2) return;
+  RaiseKeyError(key);
+}
+
 template <typename T>
 void DelItem(const List<T>& list, Idx i) {
   const auto index = static_cast<size_t>(

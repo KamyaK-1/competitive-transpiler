@@ -24,10 +24,31 @@ V Get(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
   return entry == nullptr ? fallback : entry->second;
 }
 
+template <typename K, typename V,
+          typename =
+              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+V Get(const Dict<K, V>& dict, double key,
+      const typename Identity<V>::Type& fallback) {
+  K converted;
+  return IntegralFloatKey(key, converted) ? Get(dict, converted, fallback)
+                                          : fallback;
+}
+
 template <typename K, typename V>
 V SetDefault(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
              const typename Identity<V>::Type& value) {
   return dict.Upsert(key, value);
+}
+
+template <typename K, typename V,
+          typename =
+              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+V SetDefault(const Dict<K, V>& dict, double key,
+             const typename Identity<V>::Type& value) {
+  K converted;
+  if (!IntegralFloatKey(key, converted))
+    Fatal("TypeError", "float key for an integer-keyed dict");
+  return SetDefault(dict, converted, value);
 }
 
 template <typename K, typename V>
@@ -37,6 +58,15 @@ V DictPop(const Dict<K, V>& dict, const typename Identity<K>::Type& key) {
   V value = entry->second;
   dict.Erase(key);
   return value;
+}
+
+template <typename K, typename V,
+          typename =
+              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+V DictPop(const Dict<K, V>& dict, double key) {
+  K converted;
+  if (!IntegralFloatKey(key, converted)) RaiseKeyError(key);
+  return DictPop(dict, converted);
 }
 
 template <typename K, typename V>
@@ -49,6 +79,16 @@ V DictPop(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
   return value;
 }
 
+template <typename K, typename V,
+          typename =
+              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+V DictPop(const Dict<K, V>& dict, double key,
+          const typename Identity<V>::Type& fallback) {
+  K converted;
+  return IntegralFloatKey(key, converted) ? DictPop(dict, converted, fallback)
+                                          : fallback;
+}
+
 // dict.pop(key, None): the value as T (an optional of the value type), or None
 // when the key is missing.
 template <typename T, typename K, typename V>
@@ -58,6 +98,14 @@ T PopOpt(const Dict<K, V>& dict, const typename Identity<K>::Type& key) {
   T value(entry->second);
   dict.Erase(key);
   return value;
+}
+
+template <typename T, typename K, typename V,
+          typename =
+              std::enable_if_t<std::is_integral_v<K> || std::is_same_v<K, Int>>>
+T PopOpt(const Dict<K, V>& dict, double key) {
+  K converted;
+  return IntegralFloatKey(key, converted) ? PopOpt<T>(dict, converted) : T();
 }
 
 template <typename K, typename V>
