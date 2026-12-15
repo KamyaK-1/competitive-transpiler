@@ -1,14 +1,17 @@
-"""ブラウザで変換するページ（site/）の、生成物を作る。
+"""Build the browser converter site into build/site/.
 
-作るもの:
-  site/competitive_transpiler.zip   変換器（competitive_transpiler/ の Python ファイル、ランタイムの .h、runtime/ORDER）。ページが、Pyodide の中で展開する
-  site/pyodide/     Pyodide 本体（--pyodide を指定したときだけ。ない場合、ページは、CDN（jsDelivr）から読む）
-  site/vendor/      Browser editor bundle and third-party licenses (requires Node.js)
+The source page lives in site/ (index.html, worker.js, assets). This script
+assembles a self-contained deployment directory in build/site/:
 
-使い方:
+  build/site/competitive_transpiler.zip   transpiler package (Python files, runtime headers and ORDER)
+                                          unpacked by the page inside Pyodide
+  build/site/pyodide/                     Pyodide distribution (only with --pyodide; otherwise loaded from a CDN)
+  build/site/vendor/                      editor bundle and third-party licenses (requires Node.js)
+
+Usage:
   uv run python tools/build_site.py
-  uv run python tools/build_site.py --pyodide PATH/node_modules/pyodide   # Pyodide も、site/pyodide/ にコピー
-ローカルで試す: uv run python -m http.server 8000 --directory site  （ブラウザで http://localhost:8000）
+  uv run python tools/build_site.py --pyodide PATH/node_modules/pyodide
+Local preview: uv run python -m http.server 8000 --directory build/site
 """
 from __future__ import annotations
 
@@ -20,14 +23,26 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SITE = ROOT / "site"
+SOURCE = ROOT / "site"
+OUTPUT = ROOT / "build" / "site"
 PYODIDE_FILES = ("pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
 SHORT_COMMIT = re.compile(r"[0-9a-f]{7,40}")
+# Entries in site/ that are build inputs or stale outputs, not page files.
+NOT_PAGE = {"editor", "vendor", "pyodide", "competitive_transpiler.zip"}
 
 
 def _commit() -> str:
-    """Return the 7-character commit hash to embed, or "unknown" outside a git checkout."""
+    """Return the 7-character commit hash of this checkout, or "unknown".
+
+    A checkout is only recognized when ROOT itself is the repository top
+    level; exported trees without .git must not pick up an enclosing
+    repository's HEAD.
+    """
     try:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=ROOT,
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True)
+        if Path(top.stdout.strip()).resolve() != ROOT.resolve():
+            return "unknown"
         result = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT,
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True)
     except (OSError, subprocess.CalledProcessError):
@@ -58,32 +73,47 @@ def build_zip(dest: Path) -> int:
     return dest.stat().st_size
 
 
+def assemble_site() -> None:
+    """Copy the page source files from site/ into build/site/."""
+    if OUTPUT.exists():
+        shutil.rmtree(OUTPUT)
+    OUTPUT.mkdir(parents=True)
+    for entry in SOURCE.iterdir():
+        if entry.name in NOT_PAGE:
+            continue
+        dest = OUTPUT / entry.name
+        if entry.is_dir():
+            shutil.copytree(entry, dest, ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            shutil.copy2(entry, dest)
+
+
 def build_editor_bundle() -> None:
-    """Bundle the browser editor (CodeMirror) from site-src/ into site/vendor/codemirror.js."""
-    src = ROOT / "site-src"
+    """Bundle the browser editor (CodeMirror) from site/editor/ into build/site/vendor/."""
+    src = SOURCE / "editor"
     npm = shutil.which("npm")
     if npm is None:
         raise SystemExit("npm が見つかりません: エディタのバンドルには Node.js が必要です")
     subprocess.run([npm, "ci", "--ignore-scripts", "--no-fund", "--no-audit"], cwd=src, check=True)
-    dest = SITE / "vendor" / "codemirror.js"
+    dest = OUTPUT / "vendor" / "codemirror.js"
     subprocess.run(["node", "build.js"], cwd=src, check=True)
-    print(f"site/vendor/codemirror.js: {dest.stat().st_size} バイト")
+    print(f"build/site/vendor/codemirror.js: {dest.stat().st_size} バイト")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pyodide", type=Path, help="Pyodide のディレクトリ（npm の node_modules/pyodide など）。site/pyodide/ にコピーする")
+    ap.add_argument("--pyodide", type=Path, help="Pyodide distribution directory (e.g. npm node_modules/pyodide); copied to build/site/pyodide/")
     args = ap.parse_args()
-    SITE.mkdir(exist_ok=True)
-    size = build_zip(SITE / "competitive_transpiler.zip")
-    print(f"site/competitive_transpiler.zip: {size} バイト")
+    assemble_site()
+    size = build_zip(OUTPUT / "competitive_transpiler.zip")
+    print(f"build/site/competitive_transpiler.zip: {size} バイト")
     build_editor_bundle()
     if args.pyodide:
-        dest = SITE / "pyodide"
+        dest = OUTPUT / "pyodide"
         dest.mkdir(exist_ok=True)
         for name in PYODIDE_FILES:
             shutil.copy2(args.pyodide / name, dest / name)
-        print(f"site/pyodide/: {sum(f.stat().st_size for f in dest.iterdir()) // 1024} KB")
+        print(f"build/site/pyodide/: {sum(f.stat().st_size for f in dest.iterdir()) // 1024} KB")
     return 0
 
 

@@ -1,4 +1,4 @@
-// Entry point for the browser editor bundle (built into site/vendor/codemirror.js).
+// Entry point for the browser editor bundle (built into build/site/vendor/codemirror.js).
 export { Compartment, EditorState } from "@codemirror/state";
 export { drawSelection, EditorView, keymap, lineNumbers } from "@codemirror/view";
 export {

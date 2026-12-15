@@ -9,7 +9,6 @@ on:
       - 'tools/build_site.py'
       - 'competitive_transpiler/**'
       - 'site/**'
-      - 'site-src/**'
   workflow_dispatch:
 
 concurrency:
@@ -27,20 +26,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: site-src/package-lock.json
+          cache-dependency-path: site/editor/package-lock.json
       - uses: actions/configure-pages@v6
       - name: Build site
-        run: |
-          mkdir public
-          git archive HEAD site | tar -x --strip-components=1 -C public
-          # Embed the commit in the bundle so generated code carries provenance.
-          python3 tools/build_site.py
-          cp site/competitive_transpiler.zip public/competitive_transpiler.zip
-          mkdir -p public/vendor
-          cp site/vendor/codemirror.js site/vendor/third-party-licenses.txt public/vendor/
+        run: python3 tools/build_site.py
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: public
+          path: build/site
 
   deploy:
     needs: build

@@ -3,7 +3,7 @@ import { build } from "esbuild";
 
 const { metafile } = await build({
   entryPoints: ["editor.js"],
-  outfile: "../site/vendor/codemirror.js",
+  outfile: "../../build/site/vendor/codemirror.js",
   bundle: true,
   minify: true,
   format: "esm",
@@ -29,4 +29,4 @@ for (const root of [...packages].sort()) {
   if (!text) throw new Error(`Empty license for ${name}`);
   notices.push(`${name} ${version}\n\n${text}\n`);
 }
-await writeFile("../site/vendor/third-party-licenses.txt", notices.join("\n"));
+await writeFile("../../build/site/vendor/third-party-licenses.txt", notices.join("\n"));

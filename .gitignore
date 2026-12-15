@@ -4,8 +4,5 @@
 __pycache__/
 *.pyc
 
-# ブラウザで変換するページの、生成物（tools/build_site.py）
-/site/competitive_transpiler.zip
-/site/pyodide/
-/site/vendor/
-/site-src/node_modules/
+# Tool dependencies
+/site/editor/node_modules/
