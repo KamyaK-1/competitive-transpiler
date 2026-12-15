@@ -75,11 +75,14 @@ def rewrite_with_open(tree: ast.Module, names: NameGen) -> ast.Module:
 def lower(s: ast.With, names: NameGen) -> list[ast.stmt]:
     """Rewrite the first item as `name = open(...)` and put the remaining items and body inside try/finally."""
     item, rest = s.items[0], s.items[1:]
+    assert item.optional_vars is None or isinstance(
+        item.optional_vars, ast.Name
+    )
     name = (
         item.optional_vars.id
         if item.optional_vars is not None
         else names.fresh("__with_file")
-    )  # type: ignore[union-attr]
+    )
     body: list[ast.stmt] = (
         [ast.copy_location(ast.With(items=rest, body=s.body), s)]
         if rest

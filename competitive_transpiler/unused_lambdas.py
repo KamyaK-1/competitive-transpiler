@@ -42,9 +42,10 @@ def split_lambda_tuples(tree: ast.Module) -> None:
                 and isinstance(s.targets[0], ast.Tuple)
                 and isinstance(s.value, ast.Tuple)
                 and len(s.targets[0].elts) == len(s.value.elts)
-                and all(isinstance(x, ast.Name) for x in s.targets[0].elts)
-                and len({x.id for x in s.targets[0].elts})
-                == len(s.targets[0].elts)  # type: ignore[attr-defined]
+                and len(
+                    {x.id for x in s.targets[0].elts if isinstance(x, ast.Name)}
+                )
+                == len(s.targets[0].elts)
                 and all(
                     isinstance(x, ast.Lambda)
                     and removable(

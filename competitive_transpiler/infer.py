@@ -1543,16 +1543,17 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
     def stmt(self, s: ast.stmt, scope: Scope) -> None:
         if (
             isinstance(s, ast.Assign)
-            and getattr(s, "narrow_class_else", None) is not None
+            and (class_name := getattr(s, "narrow_class_else", None))
+            is not None
         ):
             raw = self.ty(s.value, scope)
-            narrow = self.nullable_class_else_type(raw, s.narrow_class_else)  # type: ignore[attr-defined]
+            narrow = self.nullable_class_else_type(raw, class_name)
             if narrow is not None:
                 self.union_narrow[id(s.value)] = (
                     raw,
                     narrow,
-                    f"class_else:{s.narrow_class_else}",
-                )  # type: ignore[attr-defined]
+                    f"class_else:{class_name}",
+                )
         if self.union_seen and isinstance(s, (ast.Assign, ast.AugAssign)):
             if (
                 self.union_store_dispatch(s, scope) is not None
@@ -1589,14 +1590,15 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             t = NONE if y.value is None else self.ty(y.value, scope)
         if self.final:
             return
+        assert isinstance(fi.ret, TIter)
         new = self.widen(
             fi.ret.elem,
             t,
             y,
             f"yield of {fi.name}",
             f"yielded value type conflict for {fi.name}",
-        )  # type: ignore[union-attr]
-        if new != fi.ret.elem:  # type: ignore[union-attr]
+        )
+        if new != fi.ret.elem:
             fi.ret = TIter(new)
 
     def ty_Yield(self, e: ast.Yield, scope: Scope) -> Type:
@@ -4243,7 +4245,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         ft: Type,
         arg_types: list[Type],
         scope: Scope,
-        node: ast.AST,
+        node: ast.Call,
     ) -> Type:
         if ft == BOTTOM:  # the function value is not decided yet
             self.refine(func, TFunc(frozenset(), tuple(arg_types)), scope)
@@ -4604,7 +4606,9 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 cs.vars[arg.arg] = v
         return cs
 
-    def is_cmp_key(self, f: ast.expr, scope: Scope | None) -> bool:
+    def is_cmp_key(
+        self, f: ast.expr, scope: Scope | None
+    ) -> TypeGuard[ast.Call]:
         """Whether this is a `cmp_to_key(comparison_function)` key."""
         return (
             isinstance(f, ast.Call)
@@ -4614,7 +4618,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         )
 
     def fn_ret(
-        self, f: ast.expr, arg_types: list[Type], scope: Scope, node: ast.AST
+        self, f: ast.expr, arg_types: list[Type], scope: Scope, node: ast.Call
     ) -> Type:
         """The return type when calling f (lambda, builtin, or def) with arg_types."""
         if isinstance(f, ast.Lambda):
@@ -4628,7 +4632,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if not 1 <= len(arg_types) <= 3:
                 raise CompileError(
                     f"str.{f.attr} takes 1 to 3 arguments", node.lineno
-                )  # type: ignore[attr-defined]
+                )
             return INT
         if isinstance(f, ast.Name) and self.var_of(f, scope) is not None:
             return self.callable_value_ret(
@@ -4644,8 +4648,8 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 raise CompileError(
                     "cmp_to_key must be used as a key on one element",
                     node.lineno,
-                )  # type: ignore[attr-defined]
-            self.fn_ret(f.args[0], [arg_types[0], arg_types[0]], scope, node)  # type: ignore[attr-defined]
+                )
+            self.fn_ret(f.args[0], [arg_types[0], arg_types[0]], scope, node)
             return INT  # the key value itself is unused (ordering uses the comparison function)
         if (
             isinstance(f, ast.Name)
@@ -4657,7 +4661,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 raise CompileError(
                     "this function must be passed as a function of 1 argument",
                     node.lineno,
-                )  # type: ignore[attr-defined]
+                )
             self.used_libs.add(
                 LIBS.value_func_lib[path]
             )  # using it as a value still uses the library
@@ -4701,7 +4705,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     raise CompileError(
                         f"function {fi.name} cannot be passed as a function of {len(arg_types)} arguments",
                         node.lineno,
-                    )  # type: ignore[attr-defined]
+                    )
                 if not self.final:
                     for p, at in zip(fi.params, arg_types):
                         p.raw = self.widen(
@@ -4726,7 +4730,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     raise CompileError(
                         f"{f.id} must be passed as a function of 1 argument",
                         node.lineno,
-                    )  # type: ignore[attr-defined]
+                    )
                 t = arg_types[0]
                 if (
                     f.id in ("int", "float")
@@ -4735,7 +4739,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 ):
                     raise CompileError(
                         f"{f.id}({t}) is not supported", node.lineno
-                    )  # type: ignore[attr-defined]
+                    )
                 return self.BUILTIN_FN_RET[f.id]
             if f.id == "list" and len(arg_types) == 1:  # e.g. map(list, rows)
                 t = arg_types[0]
@@ -4743,7 +4747,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 if t != BOTTOM and lv is None:
                     raise CompileError(
                         f"list({t}) is not supported", node.lineno
-                    )  # type: ignore[attr-defined]
+                    )
                 return TList(BOTTOM if lv is None else lv.elem)
             if f.id == "tuple" and len(arg_types) == 1:  # e.g. map(tuple, rows)
                 t = arg_types[0]
@@ -4755,7 +4759,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 if lv is None:
                     raise CompileError(
                         f"tuple({t}) is not supported", node.lineno
-                    )  # type: ignore[attr-defined]
+                    )
                 return TVTuple(lv.elem)
             if f.id == "abs" and len(arg_types) == 1:
                 t = arg_types[0]
@@ -4773,7 +4777,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     raise CompileError(
                         f"{f.id} argument types differ: {arg_types[0]} and {arg_types[1]}",
                         node.lineno,
-                    )  # type: ignore[attr-defined]
+                    )
             if (
                 f.id in ("sum", "max", "min", "any", "all")
                 and len(arg_types) == 1
@@ -4783,7 +4787,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 if t != BOTTOM and lv is None:
                     raise CompileError(
                         f"{f.id}({t}) is not supported", node.lineno
-                    )  # type: ignore[attr-defined]
+                    )
                 if f.id in ("any", "all"):
                     return BOOL
                 elem = BOTTOM if lv is None else lv.elem
@@ -4913,9 +4917,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                     "defaultdict takes int, float, str, bool, list, set, dict, deque, or a lambda with no arguments",
                     e.lineno,
                 )
+            assert isinstance(e.args[0], ast.Name)
             return TDict(
                 BOTTOM, self.DEFAULT_FACTORIES[e.args[0].id], "default"
-            )  # type: ignore[attr-defined]
+            )
         if name == "deque":
             maxlen = None
             for k in e.keywords:
@@ -6468,7 +6473,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         return BOOL
 
     def iter_elems(
-        self, args: list[ast.expr], scope: Scope, what: str, node: ast.AST
+        self, args: list[ast.expr], scope: Scope, what: str, node: ast.Call
     ) -> list[Type] | None:
         """The element type of the iterables, or None if any is undecided."""
         elems: list[Type] = []
@@ -6481,7 +6486,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             if lv is None:
                 raise CompileError(
                     f"cannot iterate the target of {what}: {t}", node.lineno
-                )  # type: ignore[attr-defined]
+                )
             elems.append(lv.elem)
         return None if BOTTOM in elems else elems
 

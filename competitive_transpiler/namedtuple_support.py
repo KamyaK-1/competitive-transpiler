@@ -207,25 +207,26 @@ def desugar_namedtuples(
                 and isinstance(call.args[1], (ast.List, ast.Tuple))
             ):
                 pairs = [
-                    e.elts
+                    (e.elts[0].value, e.elts[1])
                     for e in call.args[1].elts
-                    if isinstance(e, ast.Tuple) and len(e.elts) == 2
+                    if isinstance(e, ast.Tuple)
+                    and len(e.elts) == 2
+                    and isinstance(e.elts[0], ast.Constant)
+                    and isinstance(e.elts[0].value, str)
                 ]
-                if len(pairs) == len(call.args[1].elts) and all(
-                    isinstance(p[0], ast.Constant) for p in pairs
-                ):
+                if len(pairs) == len(call.args[1].elts):
                     out.append(
                         build(
                             name,
                             [
-                                (p[0].value, ast.unparse(p[1]), None)
-                                for p in pairs
+                                (field, ast.unparse(annotation), None)
+                                for field, annotation in pairs
                             ],
                             [],
                             s.lineno,
                         )
-                    )  # type: ignore[attr-defined]
-                    facts.nt_fields[name] = [p[0].value for p in pairs]  # type: ignore[attr-defined]
+                    )
+                    facts.nt_fields[name] = [field for field, _ in pairs]
                     continue
         out.append(s)
     tree.body = out

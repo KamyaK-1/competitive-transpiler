@@ -2172,13 +2172,14 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                             el, f"rt::At({tmp}, {i})", et, node, raw=True
                         )
                     elif i == k:
+                        assert isinstance(el, ast.Starred)
                         self.assign_value(
                             el.value,
                             f"rt::StarRest({tmp}, {k}, {after})",
                             vt,
                             node,
                             raw=True,
-                        )  # type: ignore[attr-defined]
+                        )
                     else:
                         self.assign_value(
                             el, f"rt::At({tmp}, {-(n - i)})", et, node, raw=True
@@ -2601,7 +2602,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             em.emit("}")
             return
 
-        if isinstance(self.type_of(it), TIter):
+        it_type = self.type_of(it)
+        if isinstance(it_type, TIter):
             n = self.new_tmp("it")
             em.emit("{")
             em.level += 1
@@ -2610,9 +2612,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             )
             em.emit(f"while (rt::HasNext({n})) {{")
             em.level += 1
-            self.assign_loop_var(
-                target, f"rt::Next({n})", self.type_of(it).elem, it
-            )  # type: ignore[attr-defined]
+            self.assign_loop_var(target, f"rt::Next({n})", it_type.elem, it)
             body_cb()
             em.level -= 1
             em.emit("}")
@@ -2650,25 +2650,6 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             elems = ", ".join(f"rt::At({n}, {k})" for n in names)
             vt = self.zip_elem_type(it)
             self.assign_loop_var(target, f"std::make_tuple({elems})", vt, it)
-            body_cb()
-            em.level -= 1
-            em.emit("}")
-            em.level -= 1
-            em.emit("}")
-            return
-
-        if isinstance(self.type_of(it), TIter):
-            n = self.new_tmp("it")
-            em.emit("{")
-            em.level += 1
-            em.emit(
-                f"auto {n} = {with_scope(iter_scope, lambda: self.cg(it))};"
-            )
-            em.emit(f"while (rt::HasNext({n})) {{")
-            em.level += 1
-            self.assign_loop_var(
-                target, f"rt::Next({n})", self.type_of(it).elem, it
-            )  # type: ignore[attr-defined]
             body_cb()
             em.level -= 1
             em.emit("}")
@@ -6140,6 +6121,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 return f"{self.ct(t, e, ': empty tuple()')}()"
             if isinstance(self.type_v(a[0]), TVTuple):
                 return cgv(a[0])
+            assert isinstance(t, TVTuple)
             src = self.as_list_code(cgv(a[0]), self.type_v(a[0]))
             lv = self.inf.as_list_type(unopt(self.type_v(a[0])))
             if (
@@ -6147,9 +6129,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 and lv is not None
                 and not isinstance(lv.elem, TUnion)
                 and lv.elem != t.elem
-            ):  # type: ignore[attr-defined]
-                src = f"rt::ToUnionList<{self.ct(t.elem, e, ': tuple element type')}>({src})"  # list of union arms: wrap each element  # type: ignore[attr-defined]
-            return f"rt::VTupleOf<{self.ct(t.elem, e, ': tuple element type')}>({src})"  # type: ignore[attr-defined]
+            ):
+                src = f"rt::ToUnionList<{self.ct(t.elem, e, ': tuple element type')}>({src})"
+            return f"rt::VTupleOf<{self.ct(t.elem, e, ': tuple element type')}>({src})"
         if name == "bytes":
             if len(a) == 1 and self.type_v(a[0]) == MEMORYVIEW:
                 return f"rt::MemoryViewBytes({cgv(a[0])})"
@@ -6366,15 +6348,17 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if self.inf.is_dict_fromkeys(
             e, self.scope
         ):  # dict.fromkeys(keys, value)
-            d = self.ct(self.type_of(e), e, ": dict.fromkeys result")
+            result = self.type_of(e)
+            assert isinstance(result, TDict)
+            d = self.ct(result, e, ": dict.fromkeys result")
             return self.ordered(
                 list(e.args),
                 [
                     self.as_list_code(
                         self.cg(e.args[0]), self.type_of(e.args[0])
                     ),
-                    self.cg(e.args[1], self.type_of(e).val),
-                ],  # type: ignore[attr-defined]
+                    self.cg(e.args[1], result.val),
+                ],
                 lambda c: f"rt::DictFromKeys<{d}>({c[0]}, {c[1]})",
             )
         if (

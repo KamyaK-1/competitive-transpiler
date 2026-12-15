@@ -240,7 +240,7 @@ def eliminate_builtin_aliases(
     Only when this is the sole assignment to the name (the builtin is not overwritten with another value).
     """
     aliases: dict[str, str] = {}
-    stmts: dict[str, ast.stmt] = {}
+    stmts: dict[str, ast.Assign] = {}
     for s in tree.body:
         if (
             isinstance(s, ast.Assign)
@@ -255,11 +255,11 @@ def eliminate_builtin_aliases(
     for name in list(aliases):
         others = bound_names(
             tree, {id(stmts[name]), id(stmts[name].targets[0])}
-        )  # type: ignore[attr-defined]
+        )
         if name in others or any(
             isinstance(t, ast.Name)
             and t.id == name
-            and t is not stmts[name].targets[0]  # type: ignore[attr-defined]
+            and t is not stmts[name].targets[0]
             and isinstance(t.ctx, ast.Store)
             for t in ast.walk(tree)
         ):
