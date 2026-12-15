@@ -1,0 +1,40 @@
+name: Python Quality
+
+on:
+  push:
+    branches: ['**']
+    paths: &quality-paths
+      - 'competitive_transpiler/**/*.py'
+      - 'tools/**/*.py'
+      - 'tests/*.py'
+      - 'tests/librarychecker/*.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/python-quality.yml'
+  pull_request:
+    paths: *quality-paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - name: Ruff lint
+        run: uv run --locked --group quality ruff check --output-format=github
+      - name: Ruff format
+        run: uv run --locked --group quality ruff format --check
+      - name: Pyright
+        run: uv run --locked --group quality pyright
