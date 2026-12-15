@@ -103,7 +103,7 @@ inline Int DoubleToInt(double x) {
   if (std::isinf(x))
     Fatal("OverflowError", "cannot convert float infinity to integer");
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
-  return Int::from_double(std::trunc(x));
+  return Int::FromDouble(std::trunc(x));
 #else
   if (x >= 9223372036854775808.0 || x < -9223372036854775808.0) {
 #ifdef COMPETITIVE_TRANSPILER_INT_WRAP

@@ -19,9 +19,8 @@ inline int64_t NoneAttr(const char* attr) {
 
 inline std::string HexAddr(const void* p) {
   char buffer[32];
-  std::snprintf(
-      buffer, sizeof buffer, "%llx",
-      static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)));
+  std::snprintf(buffer, sizeof buffer, "%" PRIxPTR,
+                reinterpret_cast<uintptr_t>(p));
   return buffer;
 }
 

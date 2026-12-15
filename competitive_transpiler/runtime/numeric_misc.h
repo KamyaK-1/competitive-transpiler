@@ -115,12 +115,12 @@ inline std::tuple<Int, Int> DivMod(const Int& a, const Int& b) {
 // round(x, n) for integer x and n < 0 (round to a power of 10;
 // round to a power of 10; ties go to even)
 inline Int RoundIntDigits(const Int& x, const Int& n) {
-  if (n.sign() >= 0) return x;
-  Int p = Int::pow(Int(10), -n);
+  if (n.Sign() >= 0) return x;
+  Int p = Int::Pow(Int(10), -n);
   Int q, r;
-  Int::floordivmod(x, p, q, r);
+  Int::FloorDivMod(x, p, q, r);
   Int twice = r * Int(2);
-  int c = compare(twice, p);
+  int c = Compare(twice, p);
   if (c > 0 || (c == 0 && (q % Int(2)) != Int(0))) q = q + Int(1);
   return q * p;
 }

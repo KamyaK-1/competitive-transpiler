@@ -104,8 +104,8 @@ inline RangeSlice SliceRange(const Int& start, const Int& stop, const Int& step,
 
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 inline Int RangeLen(const Int& start, const Int& stop, const Int& step) {
-  if (step.is_zero()) Fatal("ValueError", "range() arg 3 must not be zero");
-  if (step.sign() > 0)
+  if (step.IsZero()) Fatal("ValueError", "range() arg 3 must not be zero");
+  if (step.Sign() > 0)
     return stop > start ? (stop - start + step - Int(1)) / step : Int();
   return start > stop ? (start - stop + (-step) - Int(1)) / (-step) : Int();
 }
@@ -121,7 +121,7 @@ struct Range {
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 inline int64_t RangeCount(const Int& start, const Int& stop, const Int& step) {
   const Int n = RangeLen(start, stop, step);
-  if (!n.fits_i64()) Fatal("OverflowError", "range is too long");
+  if (!n.FitsI64()) Fatal("OverflowError", "range is too long");
   return IdxOf(n);
 }
 #else
@@ -201,7 +201,7 @@ inline Range SliceRangeValue(const Range& r, const std::optional<Int>& lower,
   const RangeSlice s = SliceRange(r.start, r.stop, r.step, lower, upper, step);
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
   const Int count = s.length;
-  if (!count.fits_i64()) Fatal("OverflowError", "range is too long");
+  if (!count.FitsI64()) Fatal("OverflowError", "range is too long");
   return Range{s.first, s.stop, s.step, IdxOf(count)};
 #else
   // Slicing cannot increase r.n, but the exclusive stop and stride can grow.

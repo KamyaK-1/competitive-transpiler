@@ -1036,8 +1036,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             self.em.emit(f"rt::Int {rhs} = {right};")
             if isinstance(s.op, (ast.LShift, ast.RShift)):
                 fn = "IShl" if isinstance(s.op, ast.LShift) else "IShr"
-                too_large = f" || {rhs}.to_i64() > (int64_t(1) << 40)" if isinstance(s.op, ast.LShift) else ""
-                self.em.emit(f"if ({rhs}.sign() < 0 || !{rhs}.is_small(){too_large}) {{")
+                too_large = f" || {rhs}.ToI64() > (int64_t(1) << 40)" if isinstance(s.op, ast.LShift) else ""
+                self.em.emit(f"if ({rhs}.Sign() < 0 || !{rhs}.IsSmall(){too_large}) {{")
                 self.em.level += 1
                 self.assign_value(t, f"rt::{fn}({old}, {rhs})", INT, s)
                 self.em.level -= 1
@@ -1045,7 +1045,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 self.em.level += 1
             if isinstance(s.op, (ast.FloorDiv, ast.Mod)):
                 fn = "FloorDiv" if isinstance(s.op, ast.FloorDiv) else "Mod"
-                self.em.emit(f"if ({rhs}.is_zero()) (void)rt::{fn}({old}, {rhs});")
+                self.em.emit(f"if ({rhs}.IsZero()) (void)rt::{fn}({old}, {rhs});")
             self.em.emit(f"{left} = rt::Int();")
             if isinstance(s.op, (ast.LShift, ast.RShift)):
                 self.em.emit(f"{old}.AssignShift({rhs}, {'true' if isinstance(s.op, ast.LShift) else 'false'});")
@@ -1874,7 +1874,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if isinstance(v, int):
             if self.int_overflow == "promote":  # make it Int so functions taking Int are selected
                 if not -(1 << 63) < v < (1 << 63):  # not writable with INT64_C
-                    return f'rt::Int::from_string("{v}")'
+                    return f'rt::Int::FromString("{v}")'
                 return f"rt::Int(INT64_C({v}))"
             return f"INT64_C({v})"
         if isinstance(v, float):

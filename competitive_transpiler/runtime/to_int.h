@@ -44,7 +44,7 @@ inline Int ToInt(const Str& original) {
           "invalid literal for int() with base 10: " + Repr(original));
   }
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
-  return Int::from_string(negative ? "-" + digits : digits);
+  return Int::FromString(negative ? "-" + digits : digits);
 #endif
   uint64_t value = 0;
   bool overflow = false;
@@ -173,7 +173,7 @@ inline Int ToIntBase(const Str& original, Idx base) {
     for (size_t k = digit_start; k < s.size(); ++k) {
       if (s[k] != '_') ds += s[k];
     }
-    return Int::from_string(negative ? "-" + ds : ds, static_cast<int>(b));
+    return Int::FromString(negative ? "-" + ds : ds, static_cast<int>(b));
   }
 #endif
   if (value > (negative ? 9223372036854775808ULL : 9223372036854775807ULL))

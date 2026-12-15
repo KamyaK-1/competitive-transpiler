@@ -12,6 +12,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
 #include <array>
@@ -45,7 +46,7 @@
 #include <vector>
 
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
-#if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+#if defined(__x86_64__) && defined(__GNUC__)
 #include <immintrin.h>  // The big-integer NTT uses AVX2 (bigint)
 #endif
 #endif

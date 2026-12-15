@@ -41,8 +41,8 @@ inline std::string DtStr128(DtInt128 v) {
 inline std::string DtFormat(const char* format, int64_t a, int64_t b = 0,
                             int64_t c = 0) {
   char buffer[96];
-  std::snprintf(buffer, sizeof buffer, format, static_cast<long long>(a),
-                static_cast<long long>(b), static_cast<long long>(c));
+  std::snprintf(buffer, sizeof buffer, format, static_cast<intmax_t>(a),
+                static_cast<intmax_t>(b), static_cast<intmax_t>(c));
   return buffer;
 }
 
@@ -260,13 +260,13 @@ inline double TdTotalSeconds(const TimeDelta& a) {
 
 inline std::string ToStr(const TimeDelta& t) {
   const int64_t minutes = t.seconds / 60;
-  std::string s = DtFormat("%lld:%02lld:%02lld", minutes / 60, minutes % 60,
-                           t.seconds % 60);
+  std::string s = DtFormat("%" PRIdMAX ":%02" PRIdMAX ":%02" PRIdMAX,
+                           minutes / 60, minutes % 60, t.seconds % 60);
   if (t.days != 0) {
     s = std::to_string(t.days) + " day" +
         ((t.days != 1 && t.days != -1) ? "s" : "") + ", " + s;
   }
-  if (t.microseconds != 0) s += DtFormat(".%06lld", t.microseconds);
+  if (t.microseconds != 0) s += DtFormat(".%06" PRIdMAX, t.microseconds);
   return s;
 }
 
@@ -430,7 +430,8 @@ inline int64_t DateIsoWeekday(const Date& d) {
   return w == 0 ? 7 : w;
 }
 inline Str DateIsoFormat(const Date& d) {
-  return DtFormat("%04lld-%02lld-%02lld", d.year, d.month, d.day);
+  return DtFormat("%04" PRIdMAX "-%02" PRIdMAX "-%02" PRIdMAX, d.year, d.month,
+                  d.day);
 }
 inline std::string ToStr(const Date& d) { return DateIsoFormat(d); }
 inline std::string Repr(const Date& d) {
@@ -545,10 +546,12 @@ inline Str DateTimeIsoFormat(const DateTime& t, const Str& sep) {
   if (sep.size() != 1)
     Fatal("TypeError",
           "isoformat() argument 1 must be a unicode character, not str");
-  std::string s = DtFormat("%04lld-%02lld-%02lld", t.year, t.month, t.day) +
+  std::string s = DtFormat("%04" PRIdMAX "-%02" PRIdMAX "-%02" PRIdMAX, t.year,
+                           t.month, t.day) +
                   sep +
-                  DtFormat("%02lld:%02lld:%02lld", t.hour, t.minute, t.second);
-  if (t.microsecond != 0) s += DtFormat(".%06lld", t.microsecond);
+                  DtFormat("%02" PRIdMAX ":%02" PRIdMAX ":%02" PRIdMAX, t.hour,
+                           t.minute, t.second);
+  if (t.microsecond != 0) s += DtFormat(".%06" PRIdMAX, t.microsecond);
   return s;
 }
 inline std::string ToStr(const DateTime& t) {
@@ -643,7 +646,7 @@ inline Str DtStrftime(int64_t year, int64_t month, int64_t day, int64_t hour,
         out += std::to_string((weekday + 1) % 7);
         break;
       case 'd':
-        out += DtFormat("%02lld", day);
+        out += DtFormat("%02" PRIdMAX, day);
         break;
       case 'b':
         out += Str(DtMonthNames()[month]).substr(0, 3);
@@ -652,40 +655,40 @@ inline Str DtStrftime(int64_t year, int64_t month, int64_t day, int64_t hour,
         out += DtMonthNames()[month];
         break;
       case 'm':
-        out += DtFormat("%02lld", month);
+        out += DtFormat("%02" PRIdMAX, month);
         break;
       case 'y':
-        out += DtFormat("%02lld", year % 100);
+        out += DtFormat("%02" PRIdMAX, year % 100);
         break;
       case 'Y':
         out += std::to_string(year);
         break;
       case 'H':
-        out += DtFormat("%02lld", hour);
+        out += DtFormat("%02" PRIdMAX, hour);
         break;
       case 'I':
-        out += DtFormat("%02lld", hour % 12 == 0 ? 12 : hour % 12);
+        out += DtFormat("%02" PRIdMAX, hour % 12 == 0 ? 12 : hour % 12);
         break;
       case 'p':
         out += hour < 12 ? "AM" : "PM";
         break;
       case 'M':
-        out += DtFormat("%02lld", minute);
+        out += DtFormat("%02" PRIdMAX, minute);
         break;
       case 'S':
-        out += DtFormat("%02lld", second);
+        out += DtFormat("%02" PRIdMAX, second);
         break;
       case 'f':
-        out += DtFormat("%06lld", microsecond);
+        out += DtFormat("%06" PRIdMAX, microsecond);
         break;
       case 'j':
-        out += DtFormat("%03lld", yday);
+        out += DtFormat("%03" PRIdMAX, yday);
         break;
       case 'U':
-        out += DtFormat("%02lld", (yday - 1 + 7 - (weekday + 1) % 7) / 7);
+        out += DtFormat("%02" PRIdMAX, (yday - 1 + 7 - (weekday + 1) % 7) / 7);
         break;
       case 'W':
-        out += DtFormat("%02lld", (yday - 1 + 7 - weekday) / 7);
+        out += DtFormat("%02" PRIdMAX, (yday - 1 + 7 - weekday) / 7);
         break;
       case '%':
         out += '%';

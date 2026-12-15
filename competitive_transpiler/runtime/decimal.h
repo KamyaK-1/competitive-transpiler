@@ -313,8 +313,8 @@ struct Decimal {
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
   Decimal(const Int& v) {  // NOLINT: arbitrary-precision integers are
                            // represented exactly
-    neg = v.sign() < 0;
-    digits = abs(v).to_string();
+    neg = v.Sign() < 0;
+    digits = pyrt::Abs(v).ToString();
   }
 #endif
   template <typename T, typename = std::enable_if_t<std::is_integral_v<T> &&

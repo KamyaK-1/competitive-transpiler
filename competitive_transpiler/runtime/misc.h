@@ -73,10 +73,10 @@ void CheckUnpack(const List<T>& list, Idx expected) {
 
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 inline int64_t BitLength(const Int& x) {
-  return static_cast<int64_t>(x.bit_length());
+  return static_cast<int64_t>(x.BitLength());
 }
 inline int64_t BitCount(const Int& x) {
-  return static_cast<int64_t>(x.bit_count());
+  return static_cast<int64_t>(x.BitCount());
 }
 #endif
 

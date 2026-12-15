@@ -16,7 +16,7 @@ inline double ToFloat(double x) { return x; }
 inline double ToFloat(Idx x) { return static_cast<double>(x); }
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 inline double ToFloat(const Int& x) {
-  return x.to_double();
+  return x.ToDouble();
 }  // out-of-range values raise OverflowError
 #endif
 inline double ToFloat(bool x) { return x ? 1.0 : 0.0; }

@@ -244,12 +244,12 @@ inline Str FormatInt(const Int& x, const FormatSpec& f) {
   }
   if (f.precision >= 0)
     BadFormat("Precision not allowed in integer format specifier");
-  const bool negative = x.sign() < 0;
+  const bool negative = x.Sign() < 0;
   int base = f.type == 'b'                      ? 2
              : f.type == 'o'                    ? 8
              : (f.type == 'x' || f.type == 'X') ? 16
                                                 : 10;
-  Str digits = abs(x).to_string(base);
+  Str digits = pyrt::Abs(x).ToString(base);
   if (f.type == 'X') {
     for (char& c : digits)
       c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));

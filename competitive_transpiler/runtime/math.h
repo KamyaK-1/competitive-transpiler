@@ -413,17 +413,17 @@ inline double MathErfc(double x) {
 
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 // --int-overflow=promote: arbitrary-precision integers
-inline Int GcdOf(const Int& a, const Int& b) { return Int::gcd(a, b); }
+inline Int GcdOf(const Int& a, const Int& b) { return Int::Gcd(a, b); }
 inline Int LcmOf(const Int& a, const Int& b) {
-  if (a.is_zero() || b.is_zero()) return Int();
-  return abs(a / Int::gcd(a, b) * b);
+  if (a.IsZero() || b.IsZero()) return Int();
+  return pyrt::Abs(a / Int::Gcd(a, b) * b);
 }
 inline Int ISqrt(const Int& n) {
-  if (n.sign() < 0) Fatal("ValueError", "isqrt() argument must be nonnegative");
-  return Int::isqrt(n);
+  if (n.Sign() < 0) Fatal("ValueError", "isqrt() argument must be nonnegative");
+  return Int::Isqrt(n);
 }
 inline Int Factorial(const Int& n) {
-  if (n.sign() < 0)
+  if (n.Sign() < 0)
     Fatal("ValueError", "factorial() not defined for negative values");
   int64_t m = IdxOf(n);
   Int result = 1;
@@ -431,8 +431,8 @@ inline Int Factorial(const Int& n) {
   return result;
 }
 inline Int Comb(const Int& n, const Int& k0) {
-  if (n.sign() < 0) Fatal("ValueError", "n must be a non-negative integer");
-  if (k0.sign() < 0) Fatal("ValueError", "k must be a non-negative integer");
+  if (n.Sign() < 0) Fatal("ValueError", "n must be a non-negative integer");
+  if (k0.Sign() < 0) Fatal("ValueError", "k must be a non-negative integer");
   if (k0 > n) return Int();
   Int k = (n - k0 < k0) ? n - k0 : k0;
   int64_t kk = IdxOf(k);
@@ -441,8 +441,8 @@ inline Int Comb(const Int& n, const Int& k0) {
   return result;
 }
 inline Int Perm(const Int& n, const Int& k0) {
-  if (n.sign() < 0) Fatal("ValueError", "n must be a non-negative integer");
-  if (k0.sign() < 0) Fatal("ValueError", "k must be a non-negative integer");
+  if (n.Sign() < 0) Fatal("ValueError", "n must be a non-negative integer");
+  if (k0.Sign() < 0) Fatal("ValueError", "k must be a non-negative integer");
   if (k0 > n) return Int();
   int64_t kk = IdxOf(k0);
   Int result = 1;
@@ -451,8 +451,8 @@ inline Int Perm(const Int& n, const Int& k0) {
 }
 inline Int Perm(const Int& n) { return Perm(n, n); }
 inline Int PowMod(const Int& base, const Int& exp, const Int& mod) {
-  if (mod.is_zero()) Fatal("ValueError", "pow() 3rd argument cannot be 0");
-  return Int::powmod(base, exp, mod);
+  if (mod.IsZero()) Fatal("ValueError", "pow() 3rd argument cannot be 0");
+  return Int::PowMod(base, exp, mod);
 }
 #endif
 

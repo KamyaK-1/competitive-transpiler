@@ -19,7 +19,7 @@ struct Hasher {
 template <>
 struct Hasher<Int> {
   size_t operator()(const Int& value) const {
-    return static_cast<size_t>(value.hash());
+    return static_cast<size_t>(value.Hash());
   }
 };
 #endif
