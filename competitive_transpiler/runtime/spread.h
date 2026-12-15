@@ -14,7 +14,7 @@ namespace pyrt {
 // print(*list): each starred argument is wrapped in Spread().
 template <typename T>
 struct SpreadArg {
-  const List<T>& list;
+  List<T> list;
 };
 
 template <typename T>
