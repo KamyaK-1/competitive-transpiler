@@ -73,7 +73,8 @@ void DelSlice(const List<T>& list, std::optional<int64_t> lo,
 
 template <typename K, typename V>
 void DelItem(const Dict<K, V>& dict, const typename Identity<K>::Type& key) {
-  if (!dict.Erase(key)) RaiseKeyError(key);
+  // Deleting a missing key is silent for Counter (mode 2) only.
+  if (!dict.Erase(key) && dict.Mode() != 2) RaiseKeyError(key);
 }
 
 template <typename T>
