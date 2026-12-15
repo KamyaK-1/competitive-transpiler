@@ -3,15 +3,28 @@
 Supported modes: `r`, `w`, `a`, `x` (and with `t`). Binary (`b`) and read/write (`+`) are not supported.
 Only UTF-8 encoding is supported (`encoding="utf-8"` is accepted; other encodings, `errors`, and `newline` are not). Strings are treated as byte sequences like elsewhere.
 Methods: read, readline, readlines, write, writelines, close, flush. Attributes: closed, name, mode.
-Works with iteration over remaining lines (`for line in f`, `list(f)`), `print(..., file=f)`, `sys.stdin = f`, and `with open(...) as f` (rewritten to try/finally)."""
+Works with iteration over remaining lines (`for line in f`, `list(f)`), `print(..., file=f)`, `sys.stdin = f`, and `with open(...) as f` (rewritten to try/finally).
+"""
 
 from __future__ import annotations
 
 import ast
 
 from ..errors import CompileError
-from ..types import BOOL, BOTTOM, INT, NONE, STR, TDeque, TIter, TList, TSet, TVTuple, is_intlike
-from .registry import INT_KIND, LIBS, OPT_INT_KIND, P, Kind, STR_KIND, _plain
+from ..types import (
+    BOOL,
+    BOTTOM,
+    INT,
+    NONE,
+    STR,
+    TDeque,
+    TIter,
+    TList,
+    TSet,
+    TVTuple,
+    is_intlike,
+)
+from .registry import INT_KIND, LIBS, OPT_INT_KIND, STR_KIND, Kind, P, _plain
 
 LIBS.module("builtins.open", runtime=("file",))
 

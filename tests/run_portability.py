@@ -10,7 +10,6 @@ from pathlib import Path
 from competitive_transpiler.compiler import compile_source
 from competitive_transpiler.runtime_lib import modules
 
-
 FEATURES = Path(__file__).parent / "features"
 # Windows CPython cannot store 2**62 in array('l') or format pre-1900
 # dates with %y. Use Linux CPython for these portable runtime extensions.

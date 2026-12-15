@@ -116,10 +116,14 @@ def raise_stack_limit() -> None:
         pass
 
 
-def run_checked(command: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+def run_checked(
+    command: list[str], *, timeout: float, cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     """Run a command and keep its stderr in the error message on failure."""
     try:
-        return subprocess.run(command, check=True, capture_output=True, text=True, **kwargs)
+        return subprocess.run(command, check=True, capture_output=True, text=True,
+                              cwd=cwd, env=env, timeout=timeout)
     except subprocess.CalledProcessError as e:
         detail = ((e.stderr or "") + (e.stdout or "")).strip()
         raise RuntimeError(f"コマンドが失敗しました（終了コード {e.returncode}）: {' '.join(command)}\n{detail[-800:]}") from e
@@ -303,9 +307,11 @@ def bench_problem(problem: str, cases: list[str], args: argparse.Namespace) -> P
                             continue
                         try:
                             if name == "pypy":
+                                assert pypy_solution is not None
                                 elapsed = run_pypy(args.pypy_cmd, pypy_solution,
                                                    case_input, timeout)
                             elif name == "baseline":
+                                assert baseline is not None
                                 elapsed = run_once(baseline, case_input, timeout)
                             else:
                                 elapsed = run_once(current, case_input, timeout)
@@ -425,38 +431,37 @@ def summarize(root: Path) -> int:
                   f"| {cpu.get('logical_cpus') or '—'} | {environment.get('os') or '—'} "
                   f"| {environment.get('gcc') or '—'} |")
         print()
-    baseline_rows = [r for r in results if r.ratio is not None]
-    current_rows = [r for r in results if r.current_median is not None]
+    baseline_rows = [(speedup, r) for r in results if (speedup := r.ratio) is not None]
+    current_rows = [(median, r) for r in results if (median := r.current_median) is not None]
+    current_rows.sort(key=lambda row: row[0], reverse=True)
     has_pypy = any(r.pypy_median is not None for r in results)
     if baseline_rows:
-        baseline_rows.sort(key=lambda r: r.ratio)
+        baseline_rows.sort(key=lambda row: row[0])
         print("### 問題ごとの比（baseline / current、比の小さい順）")
         print()
         print("| 問題 | 比 | ケース数 |")
         print("|---|---:|---:|")
-        for result in baseline_rows:
+        for speedup, result in baseline_rows:
             comparable = sum(1 for c in result.cases if case_ratio(c) is not None)
-            print(f"| `{result.name}` | {result.ratio:.2f}x | {comparable} |")
+            print(f"| `{result.name}` | {speedup:.2f}x | {comparable} |")
     elif not has_pypy:
-        current_rows.sort(key=lambda r: r.current_median, reverse=True)
         print("### 問題ごとの実行時間（current の遅い順、秒）")
         print()
         print("| 問題 | current | ケース数 |")
         print("|---|---:|---:|")
-        for result in current_rows:
-            print(f"| `{result.name}` | {result.current_median:.3f} "
+        for median, result in current_rows:
+            print(f"| `{result.name}` | {median:.3f} "
                   f"| {len(result.cases)} |")
     if has_pypy:
-        current_rows.sort(key=lambda r: r.current_median, reverse=True)
         print("### PyPy 比較（current の遅い順、秒）")
         print()
         print("| 問題 | current | PyPy | PyPy / current | ケース数 |")
         print("|---|---:|---:|---:|---:|")
-        for result in current_rows:
+        for median, result in current_rows:
             pypy = result.pypy_median
-            ratio = f"{pypy / result.current_median:.2f}x" if pypy is not None else "—"
+            ratio = f"{pypy / median:.2f}x" if pypy is not None else "—"
             pypy_text = f"{pypy:.3f}" if pypy is not None else "—"
-            print(f"| `{result.name}` | {result.current_median:.3f} "
+            print(f"| `{result.name}` | {median:.3f} "
                   f"| {pypy_text} | {ratio} | {len(result.cases)} |")
     print()
     failed = [r for r in results if r.error]

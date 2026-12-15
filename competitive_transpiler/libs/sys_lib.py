@@ -2,8 +2,29 @@
 
 from __future__ import annotations
 
-from ..types import BOOL, BOTTOM, BYTES, INT, NONE, STR, TDeque, TIter, TList, TSet, TTuple, TVTuple
-from .registry import BYTES_KIND, INT_KIND, Kind, LIBS, OPT_INT_KIND, P, STR_KIND
+from ..types import (
+    BOOL,
+    BOTTOM,
+    BYTES,
+    INT,
+    NONE,
+    STR,
+    TDeque,
+    TIter,
+    TList,
+    TSet,
+    TTuple,
+    TVTuple,
+)
+from .registry import (
+    BYTES_KIND,
+    INT_KIND,
+    LIBS,
+    OPT_INT_KIND,
+    STR_KIND,
+    Kind,
+    P,
+)
 
 LIBS.module("sys")
 # The supported Python version is CPython 3.12.2 (as on Codeforces).

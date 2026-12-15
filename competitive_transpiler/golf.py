@@ -1,5 +1,7 @@
-"""Minify generated C++ (--compact): strip comments and whitespace, shorten
-keywords with macros, and rename identifiers.
+"""Minify generated C++ for --compact.
+
+Strip comments and whitespace, shorten keywords with macros, and rename
+identifiers.
 
 The input is code produced by this transpiler (bundled runtime included).
 Direct renaming requires binding information. Macro aliases can still
@@ -14,7 +16,8 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import count, product
 
-from .cpp_tokens import Stream, Tok, needs_space as _needs_space, scan
+from .cpp_tokens import Stream, Tok, scan
+from .cpp_tokens import needs_space as _needs_space
 
 KEYWORDS = frozenset("""
 alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t
@@ -66,9 +69,11 @@ test flip all any none set to_ulong to_ullong to_string _Find_first _Find_next
 """.split())
 
 def _attribute_spellings(toks: list[Tok]) -> set[str]:
-    """Identifier spellings inside attribute specifiers (__attribute__((...))
-    and [[...]]). Attribute names are contextual identifiers with external
-    meaning (target, always_inline, noreturn, ...), so they are never renamed."""
+    """Collect identifiers inside __attribute__((...)) and [[...]].
+
+    Attribute names are contextual identifiers with external
+    meaning (target, always_inline, noreturn, ...), so they are never renamed.
+    """
     out: set[str] = set()
     i = 0
     while i < len(toks):
@@ -447,7 +452,7 @@ def _inline_candidates(body: list[Token], definitions: Definitions, names: dict[
                 right = names[right]
             saved[a] += (len(names[a][1]) - widths[a] + _space(left, names[a]) + _space(names[a], right)
                          - _space(left, patterns[a][0]) - _space(patterns[a][-1], right))
-    remove = {a: (('ident', a.original),) for a, t in names.items()
+    remove: dict[Alias, Pattern] = {a: (('ident', a.original),) for a, t in names.items()
               if a.original and len(t[1]) >= len(a.original.encode())}
     for a, pattern in definitions.items():
         if saved[a] > 0:

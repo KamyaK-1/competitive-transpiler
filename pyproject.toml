@@ -14,8 +14,41 @@ dependencies = []
 [project.scripts]
 competitive-transpiler = "competitive_transpiler.__main__:main"
 
+[dependency-groups]
+quality = ["clang==20.1.5", "pyright==1.1.414", "ruff==0.17.7"]
+
 [tool.hatch.build.targets.sdist]
 include = ["/competitive_transpiler", "/LICENSE", "/README.md", "/pyproject.toml"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["competitive_transpiler"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 80
+include = [
+    "competitive_transpiler/**/*.py",
+    "tools/**/*.py",
+    "tests/*.py",
+    "tests/librarychecker/*.py",
+]
+extend-exclude = ["tests/features", "tests/librarychecker/solutions"]
+force-exclude = true
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B023", "D"]
+# Check existing docstrings without requiring one on every public symbol.
+ignore = ["D1"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+include = [
+    "competitive_transpiler",
+    "tools",
+    "tests/*.py",
+    "tests/librarychecker/*.py",
+]

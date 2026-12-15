@@ -1,4 +1,4 @@
-"""solutions/ の解答を検証し、進み具合を、問題ごとの短い行で表示する。
+"""Verify solutions and print a short progress report for each problem.
 
 使い方（リポジトリのルートから）:
     uv run python tests/librarychecker/run_verify.py [問題名...]      # 問題名を省略すると、solutions/ の全件
@@ -42,6 +42,8 @@ PROGRESS_STEP = 10  # 判定中の表示は、この数のケースごと
 
 def load_make_verify_json():
     spec = importlib.util.spec_from_file_location("make_verify_json", HERE / "make_verify_json.py")
+    if spec is None or spec.loader is None:
+        raise ImportError("Cannot load make_verify_json.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -122,6 +124,7 @@ def main(names: list[str]) -> int:
     results: dict[str, str] = {}
     details: dict[str, dict] = {}
     with verbose.open("w", encoding="utf-8") as vf:
+        assert proc.stdout is not None
         for raw in proc.stdout:
             vf.write(raw)
             vf.flush()

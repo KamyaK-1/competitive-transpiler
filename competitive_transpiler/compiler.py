@@ -11,7 +11,6 @@ from .errors import CompileError, Diagnostics
 from .infer import Infer
 from .passes import run_passes
 
-
 INT_OVERFLOW_MODES = ("check", "wrap", "promote")
 BOUNDS_CHECK_MODES = ("check", "off")
 DEFAULT_INT_OVERFLOW = "wrap"
@@ -21,11 +20,14 @@ DEFAULT_BOUNDS_CHECK = "off"
 def compile_source(src: str, filename: str = "<source>", diag: Diagnostics | None = None,
                    int_overflow: str = DEFAULT_INT_OVERFLOW, bounds_check: str = DEFAULT_BOUNDS_CHECK,
                    *, compact: bool = False) -> str:
-    """bounds_check: index bounds checking. "check" raises IndexError out of range;
+    """Compile Python source into a standalone C++ program.
+
+    bounds_check: index bounds checking. "check" raises IndexError out of range;
     "off" does not check (negative indices still count from the end).
     int_overflow: handling of integer operations beyond 64 bits. "check" raises
     OverflowError, "wrap" wraps around as two's complement without checking, and
-    "promote" makes Python ints arbitrary-precision (the Int class)."""
+    "promote" makes Python ints arbitrary-precision (the Int class).
+    """
     if int_overflow not in INT_OVERFLOW_MODES:
         raise ValueError(f"int_overflow must be one of {INT_OVERFLOW_MODES}: {int_overflow}")
     if bounds_check not in BOUNDS_CHECK_MODES:

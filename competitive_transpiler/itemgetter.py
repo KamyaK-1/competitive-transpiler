@@ -46,7 +46,7 @@ def lower_itemgetter(tree: ast.Module, gen: NameGen | None = None) -> ast.Module
                 if not (isinstance(a, ast.Constant) and isinstance(a.value, (int, str))):
                     raise CompileError("operator.itemgetter indices must be int or str constants", node.lineno)
             param = gen.fresh("x")
-            items = [index(param, a) for a in node.args]
+            items: list[ast.expr] = [index(param, a) for a in node.args]
             body: ast.expr = items[0] if len(items) == 1 else ast.Tuple(elts=items, ctx=ast.Load())
             lam = ast.Lambda(args=ast.arguments(posonlyargs=[], args=[ast.arg(arg=param)], vararg=None,
                                                 kwonlyargs=[], kw_defaults=[], kwarg=None, defaults=[]),

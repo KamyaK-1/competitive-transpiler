@@ -170,8 +170,8 @@ def convert(cls: ast.ClassDef, opts, field_names: set[str], modules: set[str], r
         ast.copy_location(method, cls)
         for n in ast.walk(method):
             if hasattr(n, "lineno"):
-                n.lineno = cls.lineno
-                n.end_lineno = cls.lineno
+                for attr in ("lineno", "end_lineno"):
+                    setattr(n, attr, cls.lineno)
         body.append(method)
     cls.body = body or [ast.Pass()]
     cls.decorator_list = []

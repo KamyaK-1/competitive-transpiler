@@ -5,7 +5,24 @@ from __future__ import annotations
 import ast
 
 from ..errors import CompileError
-from ..types import BOTTOM, BYTES, FLOAT, FRACTION, INT, NONE, STR, TRange, TDeque, TIter, TList, TTuple, TVTuple, Type, is_numeric, unopt
+from ..types import (
+    BOTTOM,
+    BYTES,
+    FLOAT,
+    FRACTION,
+    INT,
+    NONE,
+    STR,
+    TDeque,
+    TIter,
+    TList,
+    TRange,
+    TTuple,
+    TVTuple,
+    Type,
+    is_numeric,
+    unopt,
+)
 from .registry import INT_KIND, LIBS, Kind, P, _plain
 
 LIBS.module("random", runtime=("random",))

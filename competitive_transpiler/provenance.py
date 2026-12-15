@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from importlib import import_module
 from pathlib import Path
 
 REPO_URL = "https://github.com/yokoyama-midori/competitive-transpiler"
@@ -50,12 +51,12 @@ def _normalize_commit(value: object) -> str | None:
 
 def _embedded_commit() -> str | None:
     try:
-        from ._build_info import COMMIT
+        value = import_module("._build_info", __package__).COMMIT
     except Exception:
         # The module is absent from source checkouts, and a broken generated module
         # must not break conversion.
         return None
-    return _normalize_commit(COMMIT)
+    return _normalize_commit(value)
 
 
 def _git_commit() -> str | None:

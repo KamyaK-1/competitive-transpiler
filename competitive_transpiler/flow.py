@@ -9,7 +9,24 @@ users cannot interpret. This check turns the mismatch into a compile error with 
 from __future__ import annotations
 
 from .types import (
-    BOOL, FLOAT, INT, NONE, TClass, TDeque, TDict, TIter, TList, TOpt, TSet, TTuple, TUnion, TVTuple, Type, fill_default, is_subclass, unopt,
+    BOOL,
+    FLOAT,
+    INT,
+    NONE,
+    TClass,
+    TDeque,
+    TDict,
+    TIter,
+    TList,
+    TOpt,
+    TSet,
+    TTuple,
+    TUnion,
+    TVTuple,
+    Type,
+    fill_default,
+    is_subclass,
+    unopt,
 )
 
 CONTAINERS = (TList, TDict, TSet, TDeque, TTuple, TVTuple, TIter)
@@ -31,7 +48,8 @@ def compatible(s: Type, d: Type, by_value: bool = True) -> bool:
     """Whether a value of type s can be passed as-is to a place of type d (conversions such as int to float are allowed).
 
     by_value: positions passed by value (a variable itself, tuple elements). A value can be converted to a union containing it as an arm.
-    In element positions of list and similar, the contents are shared, so mismatched element types cannot be passed."""
+    In element positions of list and similar, the contents are shared, so mismatched element types cannot be passed.
+    """
     if s == d or s == NONE or d == NONE:  # a None-only type is not yet decided (or is a hint for the destination), so do not check
         return True
     if by_value and isinstance(d, TUnion) and (s in d.arms or (isinstance(s, TUnion) and all(a in d.arms for a in s.arms))):
@@ -65,6 +83,7 @@ def mismatch(src: Type, dst: Type) -> bool:
     """Element-type mismatch for containers of the same kind (list vs list, dict vs dict, etc.).
 
     Other combinations are ignored. An expression's "expected type" may be a hint for deciding an empty literal's type, as with s in `x in s`,
-    rather than the value's destination; kind differences there are not mismatches."""
+    rather than the value's destination; kind differences there are not mismatches.
+    """
     s, d = unopt(emitted(src)), unopt(emitted(dst))
     return any(isinstance(s, k) and isinstance(d, k) for k in CONTAINERS) and not compatible(s, d)

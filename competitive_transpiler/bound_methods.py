@@ -19,6 +19,7 @@ remains unsupported).
 from __future__ import annotations
 
 import ast
+from typing import TypeGuard
 
 from .names import NameGen
 from .scopes import count_binds, stmt_lists
@@ -42,8 +43,8 @@ def stable_receiver(scope: ast.AST, bindings: list[ast.AST], name: str) -> bool:
     return n == 1 or (n == 2 and name in parameter_names(scope))
 
 
-def method_aliases(stmt: ast.stmt) -> list[tuple[ast.Name, ast.Attribute]]:
-    if not isinstance(stmt, ast.Assign) or len(stmt.targets) != 1:
+def method_aliases(stmt: ast.Assign) -> list[tuple[ast.Name, ast.Attribute]]:
+    if len(stmt.targets) != 1:
         return []
     target = stmt.targets[0]
     if isinstance(target, ast.Name) and isinstance(stmt.value, ast.Attribute):
@@ -81,6 +82,8 @@ def rewrite_scope(scope: ast.Module | ast.FunctionDef, imported: set[str],
     changed = False
     for body in scope_bodies(scope):
         for stmt in list(body):
+            if not isinstance(stmt, ast.Assign):
+                continue
             aliases = method_aliases(stmt)
             aliases = [(name, value) for name, value in aliases
                        if any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -159,7 +162,7 @@ def rewrite_scope(scope: ast.Module | ast.FunctionDef, imported: set[str],
 
 def rewrite_bound_methods(tree: ast.Module, gen: NameGen | None = None) -> ast.Module:
     gen = gen or NameGen(tree)
-    if not any(method_aliases(s) for s in ast.walk(tree) if isinstance(s, ast.stmt)):
+    if not any(method_aliases(s) for s in ast.walk(tree) if isinstance(s, ast.Assign)):
         return tree
     imported: set[str] = set()
     class_attrs: set[str] = set()
@@ -221,7 +224,7 @@ def rewrite_partial_scope(scope: ast.Module | ast.FunctionDef, direct: set[str],
     nodes = scope_nodes(scope)
     changed = False
 
-    def is_partial_call(v: ast.expr) -> bool:
+    def is_partial_call(v: ast.expr) -> TypeGuard[ast.Call]:
         if not isinstance(v, ast.Call):
             return False
         f = v.func
@@ -229,12 +232,19 @@ def rewrite_partial_scope(scope: ast.Module | ast.FunctionDef, direct: set[str],
             isinstance(f, ast.Attribute) and f.attr == "partial" and isinstance(f.value, ast.Name)
             and f.value.id in modules)
 
+    def fix(e: ast.expr, name: str, stmt: ast.Assign, temps: list[ast.stmt]) -> ast.expr:
+        if is_stable(e, imported):
+            return e
+        name = gen.fresh(name)
+        temps.append(ast.copy_location(ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())], value=e), stmt))
+        return ast.Name(id=name, ctx=ast.Load())
+
     for stmt in list(body):
         if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
                 and is_partial_call(stmt.value)):
             continue
         p = stmt.targets[0].id
-        call: ast.Call = stmt.value  # type: ignore[assignment]
+        call = stmt.value
         if count_binds(nodes, p) != 1 or not call.args:
             continue
         if any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords):
@@ -256,17 +266,10 @@ def rewrite_partial_scope(scope: ast.Module | ast.FunctionDef, direct: set[str],
         pos: list[ast.expr] = []
         kws: list[ast.keyword] = []
 
-        def fix(e: ast.expr, name: str) -> ast.expr:
-            if is_stable(e, imported):
-                return e
-            name = gen.fresh(name)
-            temps.append(ast.copy_location(ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())], value=e), stmt))
-            return ast.Name(id=name, ctx=ast.Load())
-
         for i, a in enumerate(fixed):
-            pos.append(fix(a, f"__pt_{p}_{i}"))
+            pos.append(fix(a, f"__pt_{p}_{i}", stmt, temps))
         for k in call.keywords:
-            kws.append(ast.keyword(arg=k.arg, value=fix(k.value, f"__pt_{p}_{k.arg}")))
+            kws.append(ast.keyword(arg=k.arg, value=fix(k.value, f"__pt_{p}_{k.arg}", stmt, temps)))
         for c in nodes:
             if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == p:
                 given = {k.arg for k in c.keywords}

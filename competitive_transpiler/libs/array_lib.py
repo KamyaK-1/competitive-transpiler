@@ -2,15 +2,30 @@
 
 The type is `TArray` (inherits from list). Only list methods available on array can be used (append, extend, insert, pop, remove, reverse, count, index,
 tolist, fromlist). Display (print, str, repr, format) differs from list (`array('i', [1, 2])`) and is not supported (compile error).
-Typecode 'f' (float32 rounding), 'u' (Unicode), and bytes initialization are not supported. Element ranges are checked only on construction."""
+Typecode 'f' (float32 rounding), 'u' (Unicode), and bytes initialization are not supported. Element ranges are checked only on construction.
+"""
 
 from __future__ import annotations
 
 import ast
 
 from ..errors import CompileError
-from ..types import BOOL, BOTTOM, FLOAT, INT, STR, TRange, TArray, TDeque, TIter, TList, TTuple, TVTuple, Type, is_intlike, unopt
-from .registry import LIBS, Kind, P, STR_KIND
+from ..types import (
+    BOTTOM,
+    FLOAT,
+    INT,
+    TArray,
+    TDeque,
+    TIter,
+    TList,
+    TRange,
+    TTuple,
+    TVTuple,
+    Type,
+    is_intlike,
+    unopt,
+)
+from .registry import LIBS, STR_KIND, Kind, P
 
 LIBS.module("array", "array.array", runtime=("array",))
 

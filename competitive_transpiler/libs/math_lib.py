@@ -1,11 +1,12 @@
 """math: mathematical functions and constants. C++ implementation: runtime/33_math.h etc.
 
-Functions taking numbers accept int, float, bool, and types convertible to float such as Fraction (types registered with `LIBS.unary("float", type, ...)`)."""
+Functions taking numbers accept int, float, bool, and types convertible to float such as Fraction (types registered with `LIBS.unary("float", type, ...)`).
+"""
 
 from __future__ import annotations
 
-from ..types import BOOL, FLOAT, INT, TRange, TList, TTuple, TVTuple
-from .registry import INT_FULL_KIND, INT_KIND, LIBS, NUM_KIND, Kind, P
+from ..types import BOOL, FLOAT, INT, TList, TRange, TTuple, TVTuple
+from .registry import INT_FULL_KIND, LIBS, NUM_KIND, Kind, P
 
 LIBS.module("math")
 

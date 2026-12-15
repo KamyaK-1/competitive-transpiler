@@ -274,6 +274,7 @@ class WebAnalysis:
             for c in ctx.continues:
                 back = merge(back, c)
             new_head = merge(entry, back)
+            assert new_head is not None  # The entry state always reaches the loop head.
             if new_head == head:
                 break
             head = new_head

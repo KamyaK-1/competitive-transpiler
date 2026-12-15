@@ -9,10 +9,34 @@ from __future__ import annotations
 import ast
 import re
 import string
+from typing import TYPE_CHECKING
 
 from .errors import CompileError
 from .libs import LIBS
-from .types import BOOL, BOTTOM, BYTES, FLOAT, INT, NONE, STR, TIter, TList, TOpt, TTuple, TUnion, TVTuple, Type, is_intlike, scalar_arms, unopt
+from .types import (
+    BOOL,
+    BOTTOM,
+    BYTES,
+    FLOAT,
+    INT,
+    STR,
+    TIter,
+    TList,
+    TOpt,
+    TTuple,
+    TUnion,
+    TVTuple,
+    Type,
+    is_intlike,
+    scalar_arms,
+    unopt,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from .infer import Infer
+    from .inference_model import Scope
 
 # Argument kinds: s = str, i = int, oi = int or None, ns = str or None, S = str or a tuple of str, b = bool
 STR_LIST = TList(STR)
@@ -78,9 +102,19 @@ class FormatPlan:
 class StrInfer:
     """str method and format type inference mixed into Infer."""
 
+    if TYPE_CHECKING:
+        str_args: dict[int, tuple]
+        format_plans: dict[int, FormatPlan]
+        percent_plans: dict[int, tuple]
+
+        def ty(self, e: ast.expr, scope: Scope, as_stmt: bool = False) -> Type: ...
+        def tyv(self, e: ast.expr, scope: Scope, as_stmt: bool = False) -> Type: ...
+        def args_exact(self, e: ast.Call, n: int, what: str) -> None: ...
+        def as_list_type(self, t: Type) -> TList | None: ...
+        def narrow_union(self, e: ast.expr, t: Type, raw: Type, want: Type, what: str) -> Type: ...
+
     # ------------------------------------------------------------ methods
-    def str_method(self, e: ast.Call, scope, name: str) -> Type:
-        f = e.func
+    def str_method(self, e: ast.Call, scope: Scope, name: str) -> Type:
         a = e.args
         if name == "encode":  # str to bytes (UTF-8 only; non-ASCII is kept as raw bytes)
             if len(a) > 2 or e.keywords:
@@ -145,13 +179,16 @@ class StrInfer:
             raise CompileError(f"str.{name} expects {want} ({t})", getattr(x, "lineno", None))
 
     # ------------------------------------------------------------ str.format
-    def str_format(self, e: ast.Call, scope) -> Type:
+    def str_format(self, e: ast.Call, scope: Scope) -> Type:
         f = e.func
         assert isinstance(f, ast.Attribute)
         if not (isinstance(f.value, ast.Constant) and isinstance(f.value.value, str)):
             raise CompileError("str.format is supported only when the format string is a string literal", e.lineno)
-        if any(k.arg is None for k in e.keywords):
-            raise CompileError("** expansion is not supported", e.lineno)
+        named: dict[str, ast.expr] = {}
+        for k in e.keywords:
+            if k.arg is None:
+                raise CompileError("** expansion is not supported", e.lineno)
+            named[k.arg] = k.value
         try:
             parsed = list(string.Formatter().parse(f.value.value))
         except ValueError as ex:
@@ -190,10 +227,8 @@ class StrInfer:
                 positional.append(sub)
             order = positional
             types = {id(x): t for x, t in zip(positional, star_types)}
-            named: dict[str, ast.expr] = {}
         else:
             positional = list(e.args)
-            named = {k.arg: k.value for k in e.keywords}
             order = positional + [k.value for k in e.keywords]
             types = {id(x): self.ty(x, scope) for x in order}
         items: list = []
@@ -261,8 +296,9 @@ class StrInfer:
     PERCENT_RE = re.compile(r"%(?:\((?P<key>[^)]*)\))?(?P<flags>[-+ #0]*)(?P<width>\*|\d+)?"
                             r"(?:\.(?P<prec>\*|\d+))?[hlL]?(?P<type>[diouxXeEfFgGcrsa%])")
 
-    def percent_format(self, node: ast.BinOp, scope, rt: Type) -> Type:
-        fmt = node.left.value  # type: ignore[attr-defined]
+    def percent_format(self, node: ast.BinOp, scope: Scope, rt: Type) -> Type:
+        assert isinstance(node.left, ast.Constant) and isinstance(node.left.value, str)
+        fmt = node.left.value
         right = node.right
         if rt == BOTTOM:  # the right side type is not decided yet (decided in a later iteration)
             return STR
@@ -323,6 +359,22 @@ class StrInfer:
 class StrGen:
     """str method and format code generation mixed into CodeGen."""
 
+    if TYPE_CHECKING:
+        inf: Infer
+        int_overflow: str
+
+        def type_of(self, e: ast.expr) -> Type: ...
+        def cg(self, e: ast.expr, expected: Type | None = None) -> str: ...
+        def new_tmp(self, prefix: str = "t") -> str: ...
+        def unwrap(self, code: str, exc: str, msg: str) -> str: ...
+        def recv_code(self, f: ast.Attribute, mutable: bool = False) -> str: ...
+        def opt_bound(self, code: str) -> str: ...
+        def as_list_code(self, code: str, t: Type) -> str: ...
+        def ordered(self, exprs: list[ast.expr], codes: list[str], build: Callable[[list[str]], str]) -> str: ...
+
+        @staticmethod
+        def as_int(code: str, t: Type) -> str: ...
+
     def str_arg_code(self, x: ast.expr, kind: str) -> str:
         if isinstance(self.type_of(x), TOpt):  # unwrap Optional (None raises TypeError)
             code = self.str_arg_code_raw(x, kind, self.unwrap(self.cg(x), "TypeError", "argument must be str, not NoneType"))
@@ -357,6 +409,7 @@ class StrGen:
 
     def cg_str_method(self, e: ast.Call) -> str:
         f = e.func
+        assert isinstance(f, ast.Attribute)
         n = f.attr
         if n == "format":
             return self.str_format_code(e)
@@ -485,7 +538,9 @@ class StrGen:
             else:
                 tup = self.cg(a[1])
                 decls.append(f"auto {n} = std::get<{a[2]}>({tup});")
-                types.append(self.type_of(a[1]).elems[a[2]])
+                tuple_type = self.type_of(a[1])
+                assert isinstance(tuple_type, TTuple)
+                types.append(tuple_type.elems[a[2]])
         parts = ["rt::Str()"]
         for item in items:
             if item[0] == "lit":

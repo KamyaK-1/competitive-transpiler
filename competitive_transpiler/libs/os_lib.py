@@ -1,11 +1,14 @@
-"""os: descriptor read, write, close, pipe, fstat (real system calls). C++ implementation: runtime/38_os_fd.h.
-os.getenv is handled by the native call implementation."""
+"""Implement descriptor operations using real system calls.
+
+The C++ implementation of read, write, close, pipe and fstat is in os_fd.h.
+os.getenv is handled by the native call implementation.
+"""
 
 from __future__ import annotations
 
 from ..types import BOOL, BYTES, INT, NONE, STR, TDict, TTuple
 from .memoryview_lib import MEMORYVIEW
-from .registry import BYTES_KIND, INT_KIND, LIBS, P, STR_KIND, Kind, _plain
+from .registry import INT_KIND, LIBS, STR_KIND, Kind, P, _plain
 
 LIBS.module("os", runtime=("os_fd",))
 

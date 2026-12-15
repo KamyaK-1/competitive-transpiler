@@ -9,11 +9,12 @@ The rewrite is skipped when the user defines a name `type`.
 from __future__ import annotations
 
 import ast
+from typing import TypeGuard
 
 from .scopes import bound_names
 
 
-def is_type_call(e: ast.expr) -> bool:
+def is_type_call(e: ast.AST) -> TypeGuard[ast.Call]:
     return (isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id == "type"
             and len(e.args) == 1 and not e.keywords and not isinstance(e.args[0], ast.Starred))
 
@@ -29,7 +30,7 @@ class Rewrite(ast.NodeTransformer):
 
     def subject(self, node: ast.expr) -> ast.expr | None:
         if self.allow_type and is_type_call(node):
-            return node.args[0]  # type: ignore[attr-defined]
+            return node.args[0]
         if self.allow_class and isinstance(node, ast.Attribute) and node.attr == "__class__":
             return node.value
         return None
@@ -39,10 +40,10 @@ class Rewrite(ast.NodeTransformer):
         if len(node.ops) != 1 or not isinstance(node.ops[0], (ast.Is, ast.Eq, ast.IsNot, ast.NotEq)):
             return node
         left, right = node.left, node.comparators[0]
-        if self.subject(left) is not None and self.is_known_type(right):
-            subject, target = self.subject(left), right
-        elif self.subject(right) is not None and self.is_known_type(left):
-            subject, target = self.subject(right), left
+        if (subject := self.subject(left)) is not None and self.is_known_type(right):
+            target = right
+        elif (subject := self.subject(right)) is not None and self.is_known_type(left):
+            target = left
         else:
             return node
         call = ast.Call(func=ast.Name(id="__type_is", ctx=ast.Load()), args=[subject, target], keywords=[])

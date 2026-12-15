@@ -1,7 +1,8 @@
 """slice: the built-in slice object (slice(stop), slice(start, stop[, step])). C++ implementation: runtime/46_slice.h (rt::SliceObj).
 
 start, stop, and step are int or None (others unsupported). Attributes start/stop/step, the indices(length) method, ==, !=, and display are supported.
-Usable for subscripts of list, str, bytes, and tuple (`a[slice(1, 3)]`; read-only). hash, dict keys/set elements, and item assignment/deletion are unsupported."""
+Usable for subscripts of list, str, bytes, and tuple (`a[slice(1, 3)]`; read-only). hash, dict keys/set elements, and item assignment/deletion are unsupported.
+"""
 
 from __future__ import annotations
 

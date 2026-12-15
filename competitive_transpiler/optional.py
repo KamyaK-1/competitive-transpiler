@@ -10,9 +10,25 @@
 from __future__ import annotations
 
 import ast
+from typing import TYPE_CHECKING
 
 from .types import (
-    BOOL, FLOAT, INT, NONE, STR, TClass, TDeque, TDict, TList, TOpt, TQueue, TSet, TTuple, TVTuple, Type, unopt,
+    BOOL,
+    FLOAT,
+    INT,
+    NONE,
+    STR,
+    TClass,
+    TDeque,
+    TDict,
+    TList,
+    TOpt,
+    TQueue,
+    TSet,
+    TTuple,
+    TVTuple,
+    Type,
+    unopt,
 )
 
 NN = "__nn"  # internal function that unwraps a value known not to be None
@@ -211,6 +227,11 @@ ITERABLE_BUILTINS = {"sum", "min", "max", "sorted", "list", "set", "tuple", "any
 class OptGen:
     """Optional code generation mixed into CodeGen."""
 
+    if TYPE_CHECKING:
+        def type_of(self, e: ast.expr) -> Type: ...
+        def cg(self, e: ast.expr, expected: Type | None = None) -> str: ...
+        def new_tmp(self, prefix: str = "t") -> str: ...
+
     def unwrap(self, code: str, exc: str, msg: str) -> str:
         from .codegen import cpp_str
         return f"rt::Unwrap({code}, {cpp_str(exc)}, {cpp_str(msg)})"
@@ -261,8 +282,8 @@ class OptGen:
 
     def opt_compare_code(self, op, a: str, at: Type, b: str, bt: Type) -> str | None:
         """Comparison involving Optional; None when the ordinary path (C++ operators) is fine."""
-        from .codegen import cpp_str
         from .classes import SYMBOLS
+        from .codegen import cpp_str
         a_opt, b_opt = isinstance(at, TOpt), isinstance(bt, TOpt)
         if isinstance(op, (ast.Is, ast.IsNot, ast.Eq, ast.NotEq)):
             res = None

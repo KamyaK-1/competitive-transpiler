@@ -65,7 +65,7 @@ def lower_generic_container_calls(tree: ast.Module, facts: PassFacts) -> ast.Mod
 
         def visit_Call(self, node: ast.Call):
             hint = generic(node)
-            node = self.generic_visit(node)
+            self.generic_visit(node)
             if hint is not None:
                 node.func = hint.value
             return node

@@ -1,6 +1,6 @@
-"""長い実行の進み具合を、標準エラー出力に表示する（結果の出力は、標準出力のまま）。
+"""Report progress on stderr, leaving stdout for results.
 
-端末なら 1 行を書き換え、端末でなければ（ファイルやパイプへ出すとき）、約 10% ごとに 1 行ずつ出す。
+Update one terminal line or print a new line roughly every 10% elsewhere.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ class Progress:
         self.step = max(1, total // 10)
 
     def tick(self, bad: bool = False) -> None:
-        """1 件終わるごとに呼ぶ。bad は、失敗（または変換できなかった）件。スレッドから呼んでよい。"""
+        """Record one completion from any thread, marking failures with bad."""
         with self.lock:
             self.done += 1
             self.bad += bad
@@ -30,7 +30,7 @@ class Progress:
                 self.show()
 
     def report(self, text: str) -> None:
-        """進み具合の行とは別に、メッセージ（失敗の内容など）を、すぐ表示する。"""
+        """Print a message immediately, separate from the progress line."""
         with self.lock:
             sys.stderr.write(("\n" if self.tty else "") + text + "\n")
             sys.stderr.flush()

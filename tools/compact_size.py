@@ -6,18 +6,18 @@ Both transpilers read the current checkout's solutions. Omit names for all.
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOLUTIONS = ROOT / 'tests/librarychecker/solutions'

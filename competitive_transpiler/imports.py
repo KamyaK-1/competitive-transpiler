@@ -25,7 +25,7 @@ def lower_static_import_calls(tree: ast.Module, gen: NameGen) -> ast.Module:
 
     class Lower(ast.NodeTransformer):
         def visit_Call(self, node: ast.Call) -> ast.AST:
-            node = self.generic_visit(node)
+            self.generic_visit(node)
             if (not isinstance(node.func, ast.Name) or node.func.id != "__import__"
                     or len(node.args) != 1 or node.keywords
                     or not isinstance(node.args[0], ast.Constant)
@@ -89,7 +89,8 @@ def split_alias_tuple_assignments(tree: ast.Module, modules: set[str]) -> None:
     """Split tuple assignments containing aliases, such as `INF, ipt = 10, sys.stdin.readline`, into individual assignments.
 
     Split only when the result is unchanged (the left side is names only and none appears in the right side).
-    After splitting, it has the form `ipt = sys.stdin.readline` and can be treated as a standard-library alias."""
+    After splitting, it has the form `ipt = sys.stdin.readline` and can be treated as a standard-library alias.
+    """
     for _, _, sub in walk_stmt_lists(tree):
         out: list[ast.stmt] = []
         for s in sub:
@@ -112,7 +113,8 @@ def hoist_aliases(tree: ast.Module) -> ast.Module:
     """Move aliases of standard-library functions such as `input = sys.stdin.readline` inside functions to module level.
 
     Move only when every assignment to the name is an alias of the same expression (`x = module.name`).
-    Tuple assignments containing aliases (`a, ipt = 1, sys.stdin.readline`) are split into individual assignments first."""
+    Tuple assignments containing aliases (`a, ipt = 1, sys.stdin.readline`) are split into individual assignments first.
+    """
     modules: set[str] = set()
     for s in tree.body:
         if isinstance(s, ast.Import):
@@ -163,7 +165,8 @@ def hoist_aliases(tree: ast.Module) -> ast.Module:
 def eliminate_builtin_aliases(tree: ast.Module, builtins: set[str]) -> ast.Module:
     """Remove aliases of built-ins such as `trange = range` at module level and rewrite references to the built-in name.
 
-    Only when this is the sole assignment to the name (the builtin is not overwritten with another value)."""
+    Only when this is the sole assignment to the name (the builtin is not overwritten with another value).
+    """
     aliases: dict[str, str] = {}
     stmts: dict[str, ast.stmt] = {}
     for s in tree.body:

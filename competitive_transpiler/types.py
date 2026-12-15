@@ -6,8 +6,8 @@ A variable's type is the join of the types of all values assigned to it.
 
 from __future__ import annotations
 
-import threading
 import dataclasses
+import threading
 from dataclasses import dataclass, replace
 
 
@@ -44,7 +44,9 @@ QUEUE_KINDS = {"fifo": 0, "lifo": 1, "priority": 2}  # kind of rt::BasicQueue
 @dataclass(frozen=True)
 class TQueue(Type):
     """queue.Queue, LifoQueue, PriorityQueue, or SimpleQueue (kind: fifo, lifo, priority).
-    Like list and deque, it cannot be used for iteration, indexing, len, or truthiness (only methods such as put, get, empty, qsize). In C++, rt::BasicQueue (runtime/45_queue.h)."""
+
+    Like list and deque, it cannot be used for iteration, indexing, len, or truthiness (only methods such as put, get, empty, qsize). In C++, rt::BasicQueue (runtime/45_queue.h).
+    """
 
     elem: Type
     kind: str = "fifo"
@@ -207,7 +209,8 @@ class TUnion(Type):
     """A value that may be any of several types (arms: the possible types, flattened, deduplicated, and ordered; at least two).
 
     For a variable that can hold values of different types at runtime, such as list and int, or str and list. In C++ this is a tagged value (rt::UnionValue),
-    dispatched to statically typed code per arm when used. Arms such as list hold references, so sharing is preserved."""
+    dispatched to statically typed code per arm when used. Arms such as list hold references, so sharing is preserved.
+    """
     arms: tuple[Type, ...]
 
     def __str__(self) -> str:
@@ -226,8 +229,11 @@ def union_of(*types: Type) -> Type:
 
 
 def union_merge(a: Type, b: Type) -> Type:
-    """Union of types. If the added type merges exactly into an existing arm (the result equals one of the types, with no int-to-float conversion),
-    merge it into that arm (`list[int]` and `list[not decided]` become one `list[int]`)."""
+    """Form the union of two types.
+
+    If the added type merges exactly into an existing arm (the result equals one of the types, with no int-to-float conversion),
+    merge it into that arm (`list[int]` and `list[not decided]` become one `list[int]`).
+    """
     arms: list[Type] = []
     nullable = False
     def alternatives(t: Type):
@@ -247,7 +253,7 @@ def union_merge(a: Type, b: Type) -> Type:
             for i, y in enumerate(arms):
                 lossy: list[bool] = []
                 try:
-                    r = join(y, x, lambda: lossy.append(True), scalars=False)
+                    r = join(y, x, lambda lossy=lossy: lossy.append(True), scalars=False)
                 except JoinError:
                     continue
                 if not lossy and (r == y or r == x):
@@ -293,9 +299,12 @@ class BoundFuncRef:
 
 @dataclass(frozen=True)
 class TFunc(Type):
-    """A function value. refs is the set of functions this value may be; all candidates are typed when called.
+    """A function value.
+
+    refs is the set of functions this value may be; all candidates are typed when called.
     params and ret are the argument types and return type (in C++, std::function<ret(params...)>).
-    params is None while the arity is still unknown (e.g. builtins)."""
+    params is None while the arity is still unknown (e.g. builtins).
+    """
     refs: frozenset
     params: tuple | None = None
     ret: Type = None  # type: ignore[assignment]  # __post_init__ sets this to BOTTOM
@@ -320,6 +329,7 @@ EXC = TPrim("Exception")  # an exception instance (in C++, rt::PyException; e.g.
 BYTES = TPrim("bytes")  # bytes (in C++, rt::Bytes; inherits std::string; indexing and iteration yield int, repr is b'...')
 FRACTION = TPrim("Fraction")  # fractions.Fraction (in C++, rt::Fraction; numerator and denominator are 64-bit)
 SCALAR_TYPES = (INT, FLOAT, BOOL, STR)  # scalar mismatches are also combined into a union (scalar arms)
+PYTHON_PRIMITIVES: dict[TPrim, type] = {INT: int, FLOAT: float, BOOL: bool, STR: str, BYTES: bytes}
 
 
 def scalar_union() -> "TUnion":
@@ -433,7 +443,8 @@ def fill_default(t: Type, top: bool = True) -> Type | None:
     """Fill undecided positions inside containers with int. Return None if impossible.
 
     An empty container whose elements are never observed behaves the same for any element type, so
-    any type (int) is acceptable. Undecided positions outside containers (e.g. a variable never assigned) are not filled."""
+    any type (int) is acceptable. Undecided positions outside containers (e.g. a variable never assigned) are not filled.
+    """
     if t == BOTTOM:
         return None if top else INT
     if isinstance(t, ELEM_TYPES):
@@ -486,7 +497,8 @@ def unopt(t: Type) -> Type:
 def fill_holes(t: Type, ann: Type | None) -> Type:
     """Fill only the undecided positions of inferred type t (BOTTOM or a None-only type) with the annotation type ann.
 
-    Types decided by inference are not changed by annotations (Python does not check annotations at runtime, so annotations may be wrong)."""
+    Types decided by inference are not changed by annotations (Python does not check annotations at runtime, so annotations may be wrong).
+    """
     if ann is None or t == ann:
         return t
     if t == BOTTOM:
@@ -508,7 +520,8 @@ def value_type(t: Type) -> Type:
     """The type when the value itself is used (arithmetic, indexing, method calls, ...).
 
     Optional becomes its inner type. A None-only type may widen to a value type during composition, so it is treated as undecided
-    (if it remains None, using the value would raise TypeError at runtime, which is not supported yet)."""
+    (if it remains None, using the value would raise TypeError at runtime, which is not supported yet).
+    """
     t = unopt(t)
     return BOTTOM if t == NONE else t
 
@@ -542,10 +555,13 @@ def type_depth(t: Type, limit: int = MAX_TYPE_DEPTH) -> int:
 
 
 def join_elem(a: Type, b: Type, on_lossy=None, elem_union: bool = False, hashed: bool = False) -> Type:
-    """Combine container element types. int and float are not unified to float but kept as a union
+    """Combine container element types.
+
+    int and float are not unified to float but kept as a union
     (each element keeps whether the value is int or float: 0 in `[inf, 0]` is printed as int).
     A union is used only when elem_union is true; otherwise JoinError is raised and the caller retries with elem_union.
-    Set elements and dict keys (hashed) unify to float because `1 == 1.0` makes them the same element (no union)."""
+    Set elements and dict keys (hashed) unify to float because `1 == 1.0` makes them the same element (no union).
+    """
     if {a, b} == {INT, FLOAT} and not hashed:
         if not elem_union:
             raise JoinError(a, b)
@@ -561,7 +577,8 @@ def _join(a: Type, b: Type, on_lossy=None, scalars: bool = True, elem_union: boo
     Container element types use elem_union (default false: a list[int] value cannot be passed by reference to a list[union] variable).
     With elem_union, mismatched element types are also combined into a union (`list[int]` and `list[str]` become `list[union[int | str]]`).
     When updating a variable type fails, Infer.widen retries with this option.
-    If union is true, two incompatible types become a union (any of several value types; not widened into elements)."""
+    If union is true, two incompatible types become a union (any of several value types; not widened into elements).
+    """
     if a == b:
         return a
     if a == BOTTOM:
@@ -590,6 +607,7 @@ def _join(a: Type, b: Type, on_lossy=None, scalars: bool = True, elem_union: boo
             return TQueue(join_elem(a.elem, b.elem, on_lossy, elem_union), a.kind)
         raise JoinError(a, b)
     if type(a) is type(b) and isinstance(a, ELEM_TYPES):  # list、set、deque、tuple[T, ...]、iterator
+        assert isinstance(b, ELEM_TYPES)
         if elem_union and not isinstance(a, (TQueue, TIter)):
             try:
                 return replace(a, elem=join_elem(a.elem, b.elem, on_lossy, True, isinstance(a, TSet)))
@@ -693,7 +711,8 @@ def ctype(t: Type) -> str:
 def eq_family(t: Type) -> str | None:
     """The family name for types that compare equal with == only within the same family; None if undecidable.
 
-    Numbers (int, float, bool) may equal each other. list and tuple, or str and bytes, are different families and == is always False."""
+    Numbers (int, float, bool) may equal each other. list and tuple, or str and bytes, are different families and == is always False.
+    """
     if t in (INT, FLOAT, BOOL):
         return "number"
     if t == NONE:

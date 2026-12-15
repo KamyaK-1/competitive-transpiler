@@ -38,8 +38,9 @@ def hoist(fn: ast.FunctionDef, prefix: str, names: NameGen) -> list[ast.stmt]:
     for arg, i in pairs:
         a.defaults[i] = hoist_one(a.defaults[i], names.fresh(f"__default_{prefix}_{arg.arg}"), out)
     for arg, i in zip(a.kwonlyargs, range(len(a.kw_defaults))):
-        if a.kw_defaults[i] is not None:
-            a.kw_defaults[i] = hoist_one(a.kw_defaults[i], names.fresh(f"__default_{prefix}_{arg.arg}"), out)
+        default = a.kw_defaults[i]
+        if default is not None:
+            a.kw_defaults[i] = hoist_one(default, names.fresh(f"__default_{prefix}_{arg.arg}"), out)
     return out
 
 

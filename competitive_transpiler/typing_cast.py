@@ -57,7 +57,8 @@ ISINSTANCE_ALIASES = {"List": "list", "Tuple": "tuple", "Dict": "dict", "Set": "
 def rewrite_typing_isinstance(tree: ast.Module) -> ast.Module:
     """Rewrite `isinstance(x, List)` (`from typing import List`, `typing.List`) to `isinstance(x, list)` (also Dict, Set, Tuple).
 
-    The second argument may be an alias name or a tuple of such names. Do nothing when a built-in name (e.g. `list`) is bound in the program."""
+    The second argument may be an alias name or a tuple of such names. Do nothing when a built-in name (e.g. `list`) is bound in the program.
+    """
     names: dict[str, str] = {}  # name from `from typing import List [as L]` -> built-in type name
     modules: set[str] = set()
     for n in ast.walk(tree):

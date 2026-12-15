@@ -3,30 +3,84 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterable
 
 from .ast_utils import is_main_guard
-from .calls import BUILTIN, CLASS, EXCEPTION, METHOD, NATIVE, OPEN_STDIN, SUPER, USER, VALUE, CallTarget
+from .calls import (
+    BUILTIN,
+    CLASS,
+    EXCEPTION,
+    METHOD,
+    NATIVE,
+    OPEN_STDIN,
+    SUPER,
+    USER,
+    VALUE,
+    CallTarget,
+)
+from .classes import SYMBOLS, ClassCodegen, ClassInfo
+from .cpp_tokens import Bindings, scan
 from .errors import CompileError, Diagnostics
 from .flow import compatible, emitted, mismatch
-from .cpp_tokens import Bindings, scan
 from .golf import golf_stream
-from .stdlib import OS_GETENV, COPYFUNCS, CTORS, GENERIC, ITERTOOLS, SORTED_SLICE_FUNCS, qualified_builtin
-from .classes import SYMBOLS, ClassCodegen
-from .scopes import bound_names
+from .infer import Infer, expand_const_star_args
+from .inference_model import FuncInfo, Scope, Var
 from .libs import LIBS
 from .libs.memoryview_lib import MEMORYVIEW
-from .libs.sys_lib import STREAM_SLOTS, STDIO_METHOD_RECEIVERS
+from .libs.sys_lib import STDIO_METHOD_RECEIVERS, STREAM_SLOTS
 from .optional import OptGen
 from .runtime_lib import runtime_text, select
-from .strings import StrGen, is_none
-from .infer import Infer, expand_const_star_args
-from .stream_types import is_text_stream_type, supports_text_stream_identity
-from .inference_model import FuncInfo, Scope, Var
-from .types import (
-    TRange, TRangeFunc, TArray, TQueue, BOOL, BOTTOM, BYTES, CLASS_REF, EXC, FLOAT, FRACTION, INT, NONE, STR, TClass, TDeque, TDict, TFunc, TFrozenSet, TIter, TList, TOpt, TOpaque, TSet, TTuple, TUnion, TVTuple, Type, JoinError, join, unopt, union_of,
-    ctype, eq_family, fill_default, fill_holes, is_complete, is_intlike, is_subclass,
+from .scopes import bound_names
+from .stdlib import (
+    COPYFUNCS,
+    CTORS,
+    GENERIC,
+    ITERTOOLS,
+    OS_GETENV,
+    SORTED_SLICE_FUNCS,
+    qualified_builtin,
 )
-
+from .stream_types import is_text_stream_type, supports_text_stream_identity
+from .strings import StrGen, is_none
+from .types import (
+    BOOL,
+    BOTTOM,
+    BYTES,
+    CLASS_REF,
+    EXC,
+    FLOAT,
+    INT,
+    NONE,
+    STR,
+    JoinError,
+    TArray,
+    TClass,
+    TDeque,
+    TDict,
+    TFunc,
+    TIter,
+    TList,
+    TOpaque,
+    TOpt,
+    TQueue,
+    TRange,
+    TRangeFunc,
+    TSet,
+    TTuple,
+    TUnion,
+    TVTuple,
+    Type,
+    ctype,
+    eq_family,
+    fill_default,
+    fill_holes,
+    is_complete,
+    is_intlike,
+    is_subclass,
+    join,
+    union_of,
+    unopt,
+)
 
 CPP_RESERVED = {
     "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case",
@@ -87,7 +141,8 @@ STORING_METHODS = {"append", "appendleft", "add", "remove", "discard", "index", 
 def is_impure(e: ast.expr, types: dict | None = None) -> bool:
     """Whether evaluating the expression may have side effects (input, mutation, user-function execution).
 
-    types is the expression type table. defaultdict d[k] has a side effect because it inserts missing keys."""
+    types is the expression type table. defaultdict d[k] has a side effect because it inserts missing keys.
+    """
     for n in ast.walk(e):
         if isinstance(n, ast.NamedExpr):
             return True  # assignment to a variable
@@ -180,7 +235,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def const_value(self, e: ast.expr) -> int | float | None:
         """The value of an expression made only of literals. Integers must fit in 64 bits at every step (`10 ** 9 + 7`, `1 << 60`). For floats, only a literal and its sign."""
-        if isinstance(e, ast.Constant) and type(e.value) in (int, float):
+        if isinstance(e, ast.Constant) and (type(e.value) is int or type(e.value) is float):
             v = e.value
         elif isinstance(e, ast.UnaryOp) and isinstance(e.op, (ast.USub, ast.UAdd)):
             x = self.const_value(e.operand)
@@ -659,6 +714,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         """Local declarations, nested-function declarations, body, and checks for falling off without a return value."""
         if fi.is_gen:
             # A generator returns an iterator running the body as a coroutine (arguments are captured by value)
+            assert isinstance(fi.ret, TIter)
             self.em.emit(f"return rt::Generate<{self.ct(fi.ret.elem, fi.node, f': yield of {fi.name}')}>"
                          "([=](auto& yield_) mutable {")
             self.em.level += 1
@@ -673,6 +729,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 guards.append(stmt)
         guard_names = {n.id for stmt in guards for n in ast.walk(stmt) if isinstance(n, ast.Name)}
         deferred: list[str] = []
+        assert fi.scope is not None
         for v in fi.scope.all_vars():
             if v.kind == "local" and not self.dead_only(v, live) and id(v) not in self.const_ref_vars:
                 declaration = f"{self.ct(v.ty, fi.node, f': variable {v.name} of {fi.name}')} {self.cname(v)}{{}};"
@@ -709,6 +766,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         capture = "=" if fi.escapes else "&"  # an escaping nested function captures by value (the enclosing frame is gone)
         self.em.emit(f"{self.fcname(fi)} = [{capture}]({self.params_decl(fi)}) -> {self.ret_ctype(fi)} {{")
         self.em.level += 1
+        assert fi.scope is not None
         self.scope, self.cur_func = fi.scope, fi
         self.emit_function_body(fi)
         self.scope, self.cur_func = saved_scope, saved_func
@@ -720,6 +778,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def gen_function(self, fi: FuncInfo) -> str:
         self.em = Emitter()
+        assert fi.scope is not None
         self.scope = fi.scope
         self.cur_func = fi
         self.em.emit(self.func_signature(fi) + " {")
@@ -911,9 +970,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     # ------------------------------------------------------------ Binding container handles without copying
     def name_rebindable_by_calls(self, name: str) -> bool:
         return any(name in fi.scope.global_names or name in fi.scope.nonlocal_names
-                   for fi in self.inf.func_order)
+                   for fi in self.inf.func_order if fi.scope is not None)
 
-    def keeps_binding(self, base: ast.expr, region: list[ast.AST]) -> bool:
+    def keeps_binding(self, base: ast.expr, region: Iterable[ast.AST]) -> bool:
         """Whether evaluating the region can replace a named handle."""
         return (isinstance(base, ast.Name) and not self.name_rebindable_by_calls(base.id)
                 and all(base.id not in bound_names(root, imports=True) for root in region))
@@ -993,7 +1052,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     self.em.emit(f"rt::Int {rhs} = {right};")
                     load, right = old, rhs
                 self.store(bt, b, i, self.opt_binop(
-                    aug, load, lt0, right, rt0, lambda l, r: self.binop(s.op, l, lt, r, rt)))
+                    aug, load, lt0, right, rt0, lambda lhs, rhs: self.binop(s.op, lhs, lt, rhs, rt)))
             self.em.level -= 1
             self.em.emit("}")
             return
@@ -1066,7 +1125,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             self.em.emit(f"rt::AssignFrom({left}, rt::{set_ops[type(s.op)]}({left}, {right}));")
             return
         self.assign_value(t, self.opt_binop(
-            aug, left, lt0, right, rt0, lambda l, r: self.binop(s.op, l, lt, r, rt)), res, s)
+            aug, left, lt0, right, rt0, lambda lhs, rhs: self.binop(s.op, lhs, lt, rhs, rt)), res, s)
 
     def binop_result_type(self, s: ast.AugAssign, lt: Type, rt: Type) -> Type:
         return self.inf.binop_ty(s.op, lt, rt, s)
@@ -1154,6 +1213,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             bt = self.type_of(target.value)
             if isinstance(bt, TClass):
                 fi = self.inf.dunder(bt, "__setitem__")
+                assert fi is not None
                 tmp = self.new_tmp("v")
                 self.em.emit(f"auto {tmp} = {value};")
                 self.em.emit(self.mcall(fi, [self.obj_code(target.value, '__setitem__'),
@@ -1246,6 +1306,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                         if i < k:
                             self.assign_value(el, f"std::get<{i}>({tmp})", vt.elems[i], node, raw=True)
                         elif i == k:
+                            assert isinstance(el, ast.Starred) and isinstance(el.value, ast.Name)
                             rest_ty = self.lookup(el.value, store=True).ty
                             elem = rest_ty.elem if isinstance(rest_ty, TList) else BOTTOM
                             items = ", ".join(f"std::get<{j}>({tmp})" for j in range(k, len(vt.elems) - after))
@@ -1451,10 +1512,12 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self.assign_value(target, value, vt, node, raw=True)
 
     def gen_for(self, target: ast.expr, it: ast.expr, iter_scope: Scope, body_cb, region: list[ast.AST] | None = None) -> None:
-        """region is the loop target and body. If the iterable is a variable that the region cannot rebind, the handle is
-        not copied."""
+        """Emit a loop, borrowing the iterable handle when possible.
+
+        The region includes the target and body. If it cannot rebind the
+        iterable variable, the handle need not be copied.
+        """
         em = self.em
-        body_scope = self.scope
 
         def with_scope(sc: Scope, fn):
             saved = self.scope
@@ -1618,8 +1681,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
         enum_start = None
         src = it
-        is_enum = isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == "enumerate"
-        if is_enum:
+        if isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == "enumerate":
             src = it.args[0]
             if len(it.args) == 2:
                 enum_start = it.args[1]
@@ -1637,7 +1699,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         k = self.new_tmp("k")
         em.emit(f"for (int64_t {k} = 0; {k} < rt::Len({n}); ++{k}) {{")
         em.level += 1
-        if is_enum:
+        if src is not it:
             first = f"rt::IAdd(rt::Int({k}), {start_name})" if start_name else k
             vt = TTuple((INT, self.elem_of_source(src)))
             self.assign_loop_var(target, f"std::make_tuple((rt::Int)({first}), rt::At({n}, {k}))", vt, it)
@@ -1719,7 +1781,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def converts_to_union_list(self, e: ast.expr, src: Type, expected: Type) -> bool:
         """Whether e is a call that returns a newly built list[T] (`s.split()`, `sorted(...)`, etc.) and the destination is a list whose element union has T as an arm.
 
-        The new list has no other references, so it can be copied to a list with union elements (`rt::ToUnionList`)."""
+        The new list has no other references, so it can be copied to a list with union elements (`rt::ToUnionList`).
+        """
         src, expected = unopt(src), unopt(expected)
         if not (isinstance(src, TList) and isinstance(expected, TList) and isinstance(expected.elem, TUnion)
                 and src.elem in expected.elem.arms and isinstance(e, ast.Call)):
@@ -1747,7 +1810,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         """Whether e is a newly built container expression that can be built directly as the expected type (with union-widened elements).
 
         A variable with mismatched element types becomes list[union]. If the expression passed to it is a literal, a comprehension, or `[x] * n`,
-        built on the spot, it can be built as the expected type; no other container shares it (build it widened from the start)."""
+        built on the spot, it can be built as the expected type; no other container shares it (build it widened from the start).
+        """
         if self.is_deque_of_literal(e):
             return isinstance(expected, TDeque) and isinstance(src, TDeque) and join(src, expected, elem_union=True) == expected
         if not isinstance(e, (ast.List, ast.ListComp, ast.BinOp, ast.Tuple)):
@@ -1781,19 +1845,20 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             code = self.cg_dispatch(ud[1], expected, False)  # type: ignore[arg-type]
         else:
             code = m(e, as_stmt=False, expected=expected) if m == self.cg_Call else m(e, expected)
-        if expected is not None and isinstance(e, ast.Call) and self.inf.expr_types.get(id(e)) is not None \
-                and self.converts_to_union_list(e, self.inf.expr_types[id(e)], expected):
-            code = f"rt::ToUnionList<{self.ct(expected.elem, e)}>({code})"
-        if expected is not None and isinstance(unopt(expected), TUnion):
-            src = self.inf.expr_types.get(id(e))
+        target = unopt(expected) if expected is not None else None
+        src = self.inf.expr_types.get(id(e))
+        if isinstance(target, TList) and isinstance(e, ast.Call) and src is not None \
+                and self.converts_to_union_list(e, src, target):
+            code = f"rt::ToUnionList<{self.ct(target.elem, e)}>({code})"
+        if isinstance(target, TUnion):
             if isinstance(expected, TOpt) and isinstance(src, TOpt) and src != expected:
                 code = f"rt::UnionOptionalAdopt<{self.ct(expected.inner, e)}>({code})"
             else:
-                code = self.union_code(code, src, unopt(expected), e)
-        if expected is not None and isinstance(unopt(expected), TVTuple) and isinstance(self.inf.expr_types.get(id(e)), TTuple):
-            code = f"rt::ToVTuple<{self.ct(unopt(expected).elem, e)}>({code})"  # tuples are immutable, so they can be rebuilt as tuple[T, ...]
-        elif (isinstance(expected, TOpt) and isinstance(expected.inner, TVTuple) and isinstance(self.inf.expr_types.get(id(e)), TOpt)
-              and isinstance(self.inf.expr_types[id(e)].inner, TTuple)):  # type: ignore[union-attr]
+                code = self.union_code(code, src, target, e)
+        if isinstance(target, TVTuple) and isinstance(src, TTuple):
+            code = f"rt::ToVTuple<{self.ct(target.elem, e)}>({code})"  # tuples are immutable, so they can be rebuilt as tuple[T, ...]
+        elif (isinstance(expected, TOpt) and isinstance(expected.inner, TVTuple) and isinstance(src, TOpt)
+              and isinstance(src.inner, TTuple)):
             code = f"rt::ToOptVTuple<{self.ct(expected.inner.elem, e)}>({code})"
         if id(e) in self.inf.union_applied:  # unwrap a union value as the used type, checked at runtime
             code = self.poly_narrow_code(code, self.inf.union_narrow[id(e)])
@@ -1801,7 +1866,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             code = f"(double)({code})"  # Int does not implicitly convert to double
         return code
 
-    def union_code(self, code: str, src: Type | None, dst: TUnion, e: ast.expr) -> str:
+    def union_code(self, code: str, src: Type | None, dst: TUnion, e: ast.AST | None) -> str:
         """Convert a value of type src to union dst (an arm if src is an arm; rebuild a union by arm mapping)."""
         if src is None or src == dst or isinstance(src, TOpt):
             return code
@@ -2014,6 +2079,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             it = iter(zip(vals, cs))
             for v in e.values:
                 if isinstance(v, ast.Constant):
+                    assert isinstance(v.value, str)
                     parts.append(cpp_str(v.value))
                 else:
                     fv, c = next(it)
@@ -2028,6 +2094,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     if (spec or dynamic) and isinstance(self.type_of(fv.value), TOpt):
                         c = self.unwrap(c, "TypeError", "unsupported format string passed to NoneType.__format__")
                     if dynamic:  # a format spec with nested {} builds the string at runtime
+                        assert fv.format_spec is not None
                         parts.append(f"rt::Format({c}, {self.cg(fv.format_spec)})")
                     elif spec:
                         parts.append(f"rt::Format({c}, {cpp_str(spec)})")
@@ -2140,71 +2207,71 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         return self.ordered(
             [e.left, e.right], [self.cg(e.left, exp_side), self.cg(e.right, exp_side)], build)
 
-    def binop(self, op: ast.operator, l: str, lt: Type, r: str, rt: Type) -> str:
+    def binop(self, op: ast.operator, left: str, lt: Type, right: str, rt: Type) -> str:
         if LIBS.involves(lt, rt):  # library-type operation (libs registry)
-            return LIBS.emit_binop(self, SYMBOLS[type(op)], l, lt, r, rt)
+            return LIBS.emit_binop(self, SYMBOLS[type(op)], left, lt, right, rt)
         if isinstance(lt, TClass) or isinstance(rt, TClass):
-            return self.class_binop_code(op, l, lt, r, rt)
+            return self.class_binop_code(op, left, lt, right, rt)
         both_int = is_intlike(lt) and is_intlike(rt)
         if isinstance(lt, TSet):
             fn = {ast.BitOr: "Union", ast.BitAnd: "Intersection", ast.Sub: "Difference",
                   ast.BitXor: "SymmetricDifference"}[type(op)]
-            return f"rt::{fn}({l}, {r})"
+            return f"rt::{fn}({left}, {right})"
         if isinstance(lt, TDict) and isinstance(rt, TDict) and lt.kind == "counter" and rt.kind == "counter":
             fn = {ast.Add: "CounterAdd", ast.Sub: "CounterSub", ast.BitAnd: "CounterAnd", ast.BitOr: "CounterOr"}[type(op)]
-            return f"rt::{fn}({l}, {r})"
+            return f"rt::{fn}({left}, {right})"
         if isinstance(op, ast.Add):
             if lt == BYTES:
-                return f"rt::Bytes({l} + {r})"
+                return f"rt::Bytes({left} + {right})"
             if isinstance(lt, (TList, TTuple, TVTuple)):
-                return f"rt::Add({l}, {r})"
+                return f"rt::Add({left}, {right})"
             if lt == STR:
-                return f"({l} + {r})"
+                return f"({left} + {right})"
             if both_int:
-                return f"rt::IAdd({self.as_int(l, lt)}, {self.as_int(r, rt)})"
-            return f"({self.mixed_num(l, lt, rt)} + {self.mixed_num(r, rt, lt)})"
+                return f"rt::IAdd({self.as_int(left, lt)}, {self.as_int(right, rt)})"
+            return f"({self.mixed_num(left, lt, rt)} + {self.mixed_num(right, rt, lt)})"
         if isinstance(op, ast.Sub):
             if both_int:
-                return f"rt::ISub({self.as_int(l, lt)}, {self.as_int(r, rt)})"
-            return f"({self.mixed_num(l, lt, rt)} - {self.mixed_num(r, rt, lt)})"
+                return f"rt::ISub({self.as_int(left, lt)}, {self.as_int(right, rt)})"
+            return f"({self.mixed_num(left, lt, rt)} - {self.mixed_num(right, rt, lt)})"
         if isinstance(op, ast.Mult):
-            if isinstance(lt, TTuple) or isinstance(rt, TTuple):
-                t = lt if isinstance(lt, TTuple) else rt
+            t = lt if isinstance(lt, TTuple) else rt
+            if isinstance(t, TTuple):
                 elem = union_of(*t.elems) if t.elems else INT
                 fn = "ToVTupleUnion" if isinstance(elem, TUnion) else "ToVTuple"
                 if isinstance(lt, TTuple):
-                    l, lt = f"rt::{fn}<{self.ct(elem)}>({l})", TVTuple(elem)
+                    left, lt = f"rt::{fn}<{self.ct(elem)}>({left})", TVTuple(elem)
                 else:
-                    r, rt = f"rt::{fn}<{self.ct(elem)}>({r})", TVTuple(elem)
+                    right, rt = f"rt::{fn}<{self.ct(elem)}>({right})", TVTuple(elem)
             if BYTES in (lt, rt):
-                return f"rt::Bytes(rt::Mul({self.as_int(l, lt)}, {self.as_int(r, rt)}))"
+                return f"rt::Bytes(rt::Mul({self.as_int(left, lt)}, {self.as_int(right, rt)}))"
             if lt == STR or rt == STR or isinstance(lt, (TList, TVTuple)) or isinstance(rt, (TList, TVTuple)):
-                return f"rt::Mul({self.as_int(l, lt)}, {self.as_int(r, rt)})"
+                return f"rt::Mul({self.as_int(left, lt)}, {self.as_int(right, rt)})"
             if both_int:
-                return f"rt::IMul({self.as_int(l, lt)}, {self.as_int(r, rt)})"
-            return f"({self.mixed_num(l, lt, rt)} * {self.mixed_num(r, rt, lt)})"
+                return f"rt::IMul({self.as_int(left, lt)}, {self.as_int(right, rt)})"
+            return f"({self.mixed_num(left, lt, rt)} * {self.mixed_num(right, rt, lt)})"
         if isinstance(op, ast.Div):
             if both_int and self.int_overflow == "promote":  # integers use correctly rounded results
-                return f"rt::TrueDiv({self.as_int(l, lt)}, {self.as_int(r, rt)})"
+                return f"rt::TrueDiv({self.as_int(left, lt)}, {self.as_int(right, rt)})"
             fn = "rt::Div" if both_int else "rt::FloatDiv"  # different ZeroDivisionError messages
-            return f"{fn}({self.as_double(l)}, {self.as_double(r)})"
+            return f"{fn}({self.as_double(left)}, {self.as_double(right)})"
         if isinstance(op, (ast.FloorDiv, ast.Mod)):
             fn = "rt::FloorDiv" if isinstance(op, ast.FloorDiv) else "rt::Mod"
             if both_int:
-                return f"{fn}((rt::Int)({l}), (rt::Int)({r}))"
-            return f"{fn}({self.as_double(l)}, {self.as_double(r)})"
+                return f"{fn}((rt::Int)({left}), (rt::Int)({right}))"
+            return f"{fn}({self.as_double(left)}, {self.as_double(right)})"
         if isinstance(op, ast.Pow):
             if both_int:
-                return f"rt::IntPow((rt::Int)({l}), (rt::Int)({r}))"
-            return f"rt::FloatPow({self.as_double(l)}, {self.as_double(r)})"
+                return f"rt::IntPow((rt::Int)({left}), (rt::Int)({right}))"
+            return f"rt::FloatPow({self.as_double(left)}, {self.as_double(right)})"
         if isinstance(op, (ast.BitAnd, ast.BitOr, ast.BitXor)):
             sym = {ast.BitAnd: "&", ast.BitOr: "|", ast.BitXor: "^"}[type(op)]
             if lt == BOOL and rt == BOOL:
-                return f"((bool)(({l}) {sym} ({r})))"
-            return f"((rt::Int)({l}) {sym} (rt::Int)({r}))"
+                return f"((bool)(({left}) {sym} ({right})))"
+            return f"((rt::Int)({left}) {sym} (rt::Int)({right}))"
         if isinstance(op, (ast.LShift, ast.RShift)):
             fn = "rt::IShl" if isinstance(op, ast.LShift) else "rt::IShr"
-            return f"{fn}((rt::Int)({l}), (rt::Int)({r}))"
+            return f"{fn}((rt::Int)({left}), (rt::Int)({right}))"
         raise CompileError("unsupported binary operation")
 
     def raw_type_of(self, e: ast.expr) -> Type:
@@ -2434,8 +2501,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             raise CompileError("internal error: dict expression type", e.lineno)
         kt = self.ct(t.key, e, ": dict key type")
         vt = self.ct(t.val, e, ": dict value type")
-        items = ", ".join(
-            f"{{({kt})({self.cg(k, t.key)}), ({vt})({self.cg(v, t.val)})}}" for k, v in zip(e.keys, e.values))
+        parts = []
+        for k, v in zip(e.keys, e.values):
+            assert k is not None  # ** expansion in a dict is rejected during inference
+            parts.append(f"{{({kt})({self.cg(k, t.key)}), ({vt})({self.cg(v, t.val)})}}")
+        items = ", ".join(parts)
         return f"rt::MakeDict<{kt}, {vt}>({{{items}}})"
 
     def cg_ListComp(self, e: ast.ListComp, expected) -> str:
@@ -2447,18 +2517,23 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def cg_DictComp(self, e: ast.DictComp, expected) -> str:
         return self.cg_comp(e, expected, TDict)
 
-    def cg_comp(self, e, expected, kind) -> str:
+    def cg_comp(self, e: ast.ListComp | ast.SetComp | ast.DictComp, expected: Type | None,
+                kind: type[TList] | type[TSet] | type[TDict]) -> str:
         """List/set/dict comprehension, emitted as an immediately invoked lambda that builds the result."""
         t = self.resolve_type(self.raw_type_of(e), expected, e)  # for use-site-typed expressions (e.g. join reading a union list as list[str]), build with the pre-unwrap type
-        if not isinstance(t, kind):
+        if not ((kind is TList and isinstance(t, TList)) or (kind is TSet and isinstance(t, TSet))
+                or (kind is TDict and isinstance(t, TDict))):
             raise CompileError("internal error: comprehension type", e.lineno)
         lt = self.ct(t, e, ": comprehension")
-        if (kind is TList and isinstance(t.elem, TList) and isinstance(e.elt, ast.List)
+        if (kind is TList and isinstance(t, TList) and isinstance(t.elem, TList)
+                and isinstance(e, ast.ListComp) and isinstance(e.elt, ast.List)
                 and not e.elt.elts and len(e.generators) == 1):
             gen = e.generators[0]
             it = gen.iter
             # Sharing a block must not keep arbitrary Python objects alive.
-            elem = self.fill(t, e).elem.elem
+            filled = self.fill(t, e)
+            assert isinstance(filled, TList) and isinstance(filled.elem, TList)
+            elem = filled.elem.elem
             if (elem in (INT, FLOAT, BOOL) and isinstance(gen.target, ast.Name) and not gen.ifs
                     and isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == 'range'
                     and self.inf.var_of(it.func, self.scope) is None
@@ -2470,12 +2545,13 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
         def leaf() -> None:
             def add() -> str:
-                if kind is TList:
+                if kind is TList and isinstance(t, TList) and isinstance(e, ast.ListComp):
                     et = self.ct(t.elem, e)
                     return f"{r}.vec().push_back(({et})({self.cg(e.elt, t.elem)}));"
-                if kind is TSet:
+                if kind is TSet and isinstance(t, TSet) and isinstance(e, ast.SetComp):
                     et = self.ct(t.elem, e)
                     return f"rt::SetAdd({r}, ({et})({self.cg(e.elt, t.elem)}));"
+                assert isinstance(t, TDict) and isinstance(e, ast.DictComp)
                 kt, vt = self.ct(t.key, e), self.ct(t.val, e)
                 # Evaluate keys before values (as in Python)
                 return self.ordered(
@@ -2498,6 +2574,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def first_of_generator(self, e: ast.Call) -> str:
         """next(generator[, default]): stop at the first element (later element expressions are not evaluated); without elements, use the default or StopIteration."""
         g = e.args[0]
+        assert isinstance(g, ast.GeneratorExp)
         lc = g._lc  # type: ignore[attr-defined]
         cs = self.inf.comp_scopes[id(lc)]
         outer = self.scope
@@ -2520,7 +2597,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def short_circuit(self, g: ast.GeneratorExp, is_any: bool) -> str:
         """Turn any(expr for ...) and all(expr for ...) into a lambda that evaluates elements lazily.
 
-        Stop when the result is decided (later element expressions are not evaluated, as in a Python generator)."""
+        Stop when the result is decided (later element expressions are not evaluated, as in a Python generator).
+        """
         lc = g._lc  # type: ignore[attr-defined]
         cs = self.inf.comp_scopes[id(lc)]
         outer = self.scope
@@ -2545,7 +2623,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         finally:
             self.scope = saved
 
-    def gen_generators(self, e: ast.ListComp, i: int, cs: Scope, outer: Scope, leaf) -> None:
+    def gen_generators(self, e: ast.ListComp | ast.SetComp | ast.DictComp, i: int, cs: Scope,
+                       outer: Scope, leaf) -> None:
         if i == len(e.generators):
             leaf()
             return
@@ -2613,6 +2692,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                                 lambda c: f"rt::At({c[0]}, {c[1]})")
         if isinstance(bt, TClass) and (isinstance(sl, ast.Slice) or self.type_v(sl) == LIBS.slice_type()):
             fi = self.inf.dunder(bt, "__getitem__")
+            assert fi is not None
             obj = self.obj_code(e.value, "__getitem__")
             if not isinstance(sl, ast.Slice):
                 return self.ordered([e.value, sl], [obj, self.cg(sl, fi.params[1].ty)],
@@ -2666,6 +2746,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 return f"{self.obj_code(e.value, '__getitem__')}->{self.field_name(fields[k])}"  # type: ignore[index]
         if isinstance(bt, TClass):
             fi = self.inf.dunder(bt, "__getitem__")
+            assert fi is not None
             return self.ordered(
                 [e.value, sl], [self.obj_code(e.value, "__getitem__"), self.cg(sl, fi.params[1].ty)],
                 lambda c: self.mcall(fi, [c[0], c[1]]))
@@ -2823,11 +2904,14 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def cg_super_call(self, e: ast.Call, name: str, as_stmt: bool) -> str:
         """super().method(...): call the base-class definition directly (pass self as-is)."""
-        ci = self.cur_func.cls  # type: ignore[union-attr]
+        cur = self.cur_func
+        assert cur is not None
+        ci = cur.cls
+        assert ci is not None
         fi = ci.base.methods.get(name) if ci.base is not None else None
         if fi is None:
             if ci.is_exc and name == "__init__":  # built-in exception __init__: arguments become args
-                me = self.cname(self.cur_func.params[0])  # type: ignore[union-attr]
+                me = self.cname(cur.params[0])
                 items = ", ".join(f"rt::MakeExcArg({self.cg(a)})" for a in self.inf.bound[id(e)])
                 return f"({me}->args = rt::VTuple<rt::ExcArg>(std::vector<rt::ExcArg>{{{items}}}), (void)0)"
             return "((void)0)"  # the base has no __init__
@@ -2835,7 +2919,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             raise CompileError(f"the value of method {name}, which returns None, cannot be used", e.lineno)
         bound = self.inf.bound[id(e)]
         codes = [self.cg(a, p.ty) for a, p in zip(bound, fi.params[1:])]
-        me = self.cname(self.cur_func.params[0])  # type: ignore[union-attr]
+        me = self.cname(cur.params[0])
         return self.ordered(list(bound), codes, lambda c: f"{self.fcname(fi)}({', '.join([me] + c)})")
 
     def exception_code(self, name: str, args: list[ast.expr]) -> str:
@@ -2876,12 +2960,20 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     cond = "true"
                 else:
                     types = h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]
-                    names = [self.inf.exc_name(t, self.scope) or self.inf.exc_class(t, self.scope).name for t in types]
+                    names = []
+                    for htype in types:
+                        exc_name = self.inf.exc_name(htype, self.scope)
+                        if exc_name is None:
+                            exc_cls = self.inf.exc_class(htype, self.scope)
+                            assert exc_cls is not None
+                            exc_name = exc_cls.name
+                        names.append(exc_name)
                     cond = " || ".join(f'rt::ExcMatches({ex}, "{n}")' for n in names)
                 em.emit(f"{'if' if i == 0 else '} else if'} ({cond}) {{")
                 em.level += 1
                 if h.name:
                     v = self.scope.lookup(h.name)
+                    assert v is not None
                     if isinstance(v.ty, TClass):  # user-defined exception: extract the thrown object
                         em.emit(f"{self.cname(v)} = std::static_pointer_cast<{v.ty.name}>({ex}.object);")
                     else:
@@ -2997,12 +3089,15 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if not isinstance(ft, TFunc):
             raise CompileError("internal error: function value type", e.lineno)
         ft = self.fill(ft, e, ": function value")
-        if ft.ret == NONE and not as_stmt:  # type: ignore[union-attr]
+        assert isinstance(ft, TFunc)
+        params = ft.params
+        assert params is not None
+        if ft.ret == NONE and not as_stmt:
             raise CompileError("the value of a function that returns None cannot be used", e.lineno)
         func = self.cg(e.func)
         if optional:
             func = f"rt::NotNone({func}, \"{getattr(e.func, 'attr', '')}\")"
-        codes = [self.cg(a, p) for a, p in zip(self.inf.bound.get(id(e), e.args), ft.params)]  # type: ignore[union-attr]
+        codes = [self.cg(a, p) for a, p in zip(self.inf.bound.get(id(e), e.args), params)]
         return self.ordered([e.func] + list(e.args), [func] + codes,
                             lambda c: f"{c[0]}({', '.join(c[1:])})")
 
@@ -3013,15 +3108,18 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         want = unopt(expected) if expected is not None else None
         ft = want if isinstance(want, TFunc) and want.params is not None else self.type_of(e)
         ft = self.fill(ft, e, ": function value")
-        ret = None if ft.ret == NONE else ft.ret  # type: ignore[union-attr]
+        assert isinstance(ft, TFunc)
+        params = ft.params
+        assert params is not None
+        ret = None if ft.ret == NONE else ft.ret
         unary = {"abs", "len", "ord", "chr", "repr", "bin", "oct", "hex"}
-        if (isinstance(e, ast.Name) and e.id in unary and len(ft.params) != 1
+        if (isinstance(e, ast.Name) and e.id in unary and len(params) != 1
                 and self.inf.var_of(e, self.scope) is None and self.inf.func_of(e.id, self.scope) is None):
             result = "void" if ft.ret == NONE else self.ct(ft.ret, e)
             return (f"{ctype(ft)}([](const auto&...) -> {result} {{ "
                     f"rt::Fatal(\"TypeError\", \"{e.id}() called with wrong number of arguments\"); }})")
         capture = "=" if getattr(e, "_py_escape", False) else "&"
-        return f"{ctype(ft)}({self.callable_code(e, len(ft.params), capture=capture, ret_type=ret)})"  # type: ignore[union-attr]
+        return f"{ctype(ft)}({self.callable_code(e, len(params), capture=capture, ret_type=ret)})"
 
     def cg_Lambda(self, e: ast.Lambda, expected) -> str:
         return self.func_value_code(e, expected)
@@ -3058,7 +3156,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             return self.as_list_code(self.cg(x), self.type_of(x))
 
         if name == "chain" and len(a) == 1 and isinstance(a[0], ast.Starred):
-            t = self.type_of(e).elem
+            result = self.type_of(e)
+            assert isinstance(result, TList)
+            t = result.elem
             return f"rt::ChainFrom<{self.ct(t, e, ': chain(*x)')}>({self.cg(a[0].value)})"
         if name == "compress":
             return f"rt::Compress({src(a[0])}, {src(a[1])})"
@@ -3085,7 +3185,13 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             srcs = [src(x) for x in a]
             if repeat is not None and not (isinstance(repeat, ast.Constant) and type(repeat.value) is int):
                 return f"rt::ProductRepeat({srcs[0]}, {self.as_int(self.cg(repeat), self.type_of(repeat))})"
-            k = repeat.value if repeat is not None else 1  # type: ignore[attr-defined]
+            if repeat is None:
+                k = 1
+            else:
+                assert isinstance(repeat, ast.Constant)
+                repeat_value = repeat.value
+                assert isinstance(repeat_value, int)
+                k = repeat_value
             names = [f"s{i}_" for i in range(len(srcs))]
             decl = ", ".join(f"const auto& {n}" for n in names)
             return f"[&]({decl}) {{ return rt::Product({', '.join(names * k)}); }}({', '.join(srcs)})"
@@ -3236,7 +3342,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             locals_decl = "".join(f"{self.ct(v.ty, f, f': lambda variable {v.name}')} {self.cname(v)}{{}}; "
                                   for v in cs.vars.values() if id(v) not in param_ids)
             if rtype == NONE and isinstance(f.body, ast.Call):  # e.g. lambda: print(x), a call returning None
-                call = self.with_scope(cs, lambda: self.cg_call(f.body, as_stmt=True))
+                body_call = f.body
+                call = self.with_scope(cs, lambda body=body_call: self.cg_call(body, as_stmt=True))
                 return f"[{capture}]({decl}) -> {ret} {{ {locals_decl}{call}; return {{}}; }}" if ret != "void" else f"[{capture}]({decl}) -> void {{ {locals_decl}{call}; }}"
             body = self.with_scope(cs, lambda: self.cg(f.body, ret_type))
             return f"[{capture}]({decl}) -> {ret} {{ {locals_decl}return {body}; }}"
@@ -3250,8 +3357,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if nfi is not None and nfi.parent is not None:
             nfi.escapes = True
             return self.fcname(nfi)
-        if self.inf.native_path(f, self.scope) in LIBS.value_funcs:
-            return LIBS.value_funcs[self.inf.native_path(f, self.scope)][1]
+        native_path = self.inf.native_path(f, self.scope)
+        if native_path is not None and native_path in LIBS.value_funcs:
+            return LIBS.value_funcs[native_path][1]
         if f.id == "range" and self.inf.func_of(f.id, self.scope) is None and nargs in (1, 2, 3):
             names = [f"v{i}_" for i in range(nargs)]
             decl = ", ".join(f"const auto& {name}" for name in names)
@@ -3372,6 +3480,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 return f"{self.ct(t, e, ': defaultdict')}()"  # no factory: a plain dict
             if isinstance(e.args[0], ast.Lambda):
                 # Capture the value-initializer function by copy (safe if the dict outlives the created function)
+                assert isinstance(t, TDict)
                 return f"rt::WithFactory({self.ct(t, e, ': defaultdict')}(1), {self.callable_code(e.args[0], 0, '=', t.val)})"
             return f"{self.ct(t, e, ': defaultdict')}(1)"
         if name == "Counter":
@@ -3412,7 +3521,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if isinstance(st, TUnion):
             body = self.union_arm_test(st, [(kind, ref)], True, isinstance(raw, TOpt))
         elif kind == "class":
-            c = ref  # type: ignore[assignment]
+            assert isinstance(ref, ClassInfo)
+            c = ref
             if not isinstance(st, TClass):
                 body = "false"
             elif st.name == c.name and not c.children:
@@ -3422,6 +3532,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             else:
                 body = "false"
         else:
+            assert isinstance(ref, str)
             if ref == "GeneratorType" and isinstance(st, TIter):
                 body = "(x_.has_value() && rt::IsGenerator(*x_))" if isinstance(raw, TOpt) else "rt::IsGenerator(x_)"
                 return f"([&](const auto& x_) {{ (void)x_; return {body}; }})({self.cg(e.args[0])})"
@@ -3430,7 +3541,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 "list": isinstance(st, TList) and not isinstance(st, TArray), "dict": isinstance(st, TDict) and not st.kind,
                 "set": isinstance(st, TSet), "tuple": isinstance(st, (TTuple, TVTuple)), "slice": st == LIBS.slice_type(),
                 "range": isinstance(st, TRange), "FunctionType": self.inf.is_python_function_type(st), "GeneratorType": False,
-            }[ref]  # type: ignore[index]
+            }[ref]
             body = "true" if ok else "false"
         if isinstance(raw, TOpt):
             body = f"(x_.has_value() && ({body}))" if body != "false" else "false"
@@ -3489,7 +3600,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             specs = []
         for kind, ref in specs:
             if kind == "class":
-                c = ref  # type: ignore[assignment]
+                assert isinstance(ref, ClassInfo)
+                c = ref
                 if not isinstance(st, TClass):
                     continue
                 if is_subclass(st.name, c.name):  # isinstance against a base is true when the value is non-null
@@ -3497,6 +3609,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 elif is_subclass(c.name, st.name):  # whether it is a derived class is decided by the runtime type
                     checks.append(f"(std::dynamic_pointer_cast<{c.name}>(x_) != nullptr)")
                 continue
+            assert isinstance(ref, str)
             name = ref
             if isinstance(st, TUnion):
                 u = self.union_arm_test(st, [(kind, ref)], False, isinstance(raw, TOpt))
@@ -3564,8 +3677,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             t = self.resolve_type(self.type_of(e), expected, e)
             return f"{self.ct(t, e, ': empty dict()')}()"
         if name == "print":
-            sep = self.kw(e, "sep", 'rt::Str(" ")')
-            end = self.kw(e, "end", 'rt::Str("\\n")')
+            self.kw(e, "sep", 'rt::Str(" ")')
+            self.kw(e, "end", 'rt::Str("\\n")')
             stderr = any(k.arg == "file" and self.inf.native_path(k.value, self.scope) == "sys.stderr"
                          for k in e.keywords)
             # file= is evaluated in keyword order (sys.stdout and sys.stderr have no type or value)
@@ -3743,7 +3856,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             return f"rt::HashOf({self.cg(a[0])})"
         if name == "iter":
             if len(a) == 2:
-                et = self.type_of(e).elem
+                result = self.type_of(e)
+                assert isinstance(result, TIter)
+                et = result.elem
                 return (f"rt::IterUntil<{self.ct(et, e, ': iter')}>("
                         f"{self.callable_code(a[0], 0)}, {self.cg(a[1], et)})")
             if isinstance(self.type_v(a[0]), TIter):

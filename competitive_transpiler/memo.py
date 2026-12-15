@@ -114,16 +114,16 @@ def memoize(fn: ast.FunctionDef, gen: NameGen) -> list[ast.stmt]:
         ast.Return(value=load(result_name)),
     ]
     wrapper = ast.FunctionDef(name=name, args=copy.deepcopy(fn.args), body=wrapper_body, decorator_list=[],
-                              returns=None, type_comment=None)
+                              returns=None, type_comment=None, type_params=[])
     raw_fn = ast.FunctionDef(name=raw, args=fn.args, body=fn.body, decorator_list=[], returns=fn.returns,
-                             type_comment=None)
+                             type_comment=None, type_params=[])
     memo_assign = ast.Assign(targets=[store(memo)], value=ast.Dict(keys=[], values=[]))
-    out = [memo_assign, raw_fn, wrapper]
+    out: list[ast.stmt] = [memo_assign, raw_fn, wrapper]
     for n in out:
         ast.copy_location(n, fn)
     for n in out:
         ast.fix_missing_locations(n)
         for sub in ast.walk(n):
-            if not hasattr(sub, "lineno") or sub.lineno is None:
+            if getattr(sub, "lineno", None) is None:
                 ast.copy_location(sub, fn)
     return out

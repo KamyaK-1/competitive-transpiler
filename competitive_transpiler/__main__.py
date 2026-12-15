@@ -1,4 +1,4 @@
-"""Command line: python -m competitive_transpiler input.py [-o output.cpp]"""
+"""Command line: `python -m competitive_transpiler input.py [-o output.cpp]`."""
 
 from __future__ import annotations
 
@@ -6,8 +6,11 @@ import argparse
 import sys
 
 from .compiler import (
-    BOUNDS_CHECK_MODES, DEFAULT_BOUNDS_CHECK, DEFAULT_INT_OVERFLOW,
-    INT_OVERFLOW_MODES, compile_file,
+    BOUNDS_CHECK_MODES,
+    DEFAULT_BOUNDS_CHECK,
+    DEFAULT_INT_OVERFLOW,
+    INT_OVERFLOW_MODES,
+    compile_file,
 )
 from .errors import CompileError, Diagnostics
 

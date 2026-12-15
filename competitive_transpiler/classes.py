@@ -13,13 +13,40 @@ Design:
 from __future__ import annotations
 
 import ast
+from typing import TYPE_CHECKING, TypeGuard
 
 from .errors import CompileError
 from .inference_model import FuncInfo, Scope, Var
 from .stdlib import MODULE_PATHS
 from .types import (
-    BOOL, BOTTOM, CLASS_BASE, EXC_ARG, FLOAT, INT, NONE, STR, TVTuple, scalar_arms, JoinError, TClass, TClassObj, TFunc, TList, TTuple, TUnion, Type, class_chain, is_complete, join,
+    BOOL,
+    BOTTOM,
+    CLASS_BASE,
+    EXC_ARG,
+    FLOAT,
+    INT,
+    NONE,
+    STR,
+    JoinError,
+    TClass,
+    TClassObj,
+    TFunc,
+    TList,
+    TUnion,
+    TVTuple,
+    Type,
+    class_chain,
+    is_complete,
+    join,
+    scalar_arms,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from .codegen import Emitter
+    from .infer import Infer
+    from .passes_facts import PassFacts
 
 BINOP_DUNDERS = {
     ast.Add: "__add__", ast.Sub: "__sub__", ast.Mult: "__mul__", ast.Div: "__truediv__",
@@ -54,17 +81,17 @@ def inert_class_value(expr: ast.expr) -> bool:
 
 
 class ClassInfo:
-    def __init__(self, name: str, node: ast.ClassDef) -> None:
+    def __init__(self, name: str, node: ast.ClassDef, module_scope: Scope) -> None:
         self.name = name
         self.node = node
-        self.methods: dict[str, object] = {}  # instance methods (including special methods)
-        self.statics: dict[str, object] = {}
-        self.classmethods: dict[str, object] = {}
-        self.props: dict[str, list] = {}  # property name -> [getter, setter]
-        self.fields: dict[str, object] = {}  # instance attribute -> Var
-        self.class_vars: dict[str, object] = {}  # class variable -> Var
-        self.field_defaults: dict[str, object] = {}  # instance attributes initialized from class variable values
-        self.body_scope = None
+        self.methods: dict[str, FuncInfo] = {}  # instance methods (including special methods)
+        self.statics: dict[str, FuncInfo] = {}
+        self.classmethods: dict[str, FuncInfo] = {}
+        self.props: dict[str, list[FuncInfo | None]] = {}  # property name -> [getter, setter]
+        self.fields: dict[str, Var] = {}
+        self.class_vars: dict[str, Var] = {}
+        self.field_defaults: dict[str, Var] = {}  # instance attributes initialized from class variable values
+        self.body_scope = Scope("func", module_scope)
         self.body_stmts: list[ast.stmt] = []  # class-body assignments (execution order)
         self.base: "ClassInfo | None" = None  # base class (user-defined; single inheritance only)
         self.children: list["ClassInfo"] = []  # derived classes
@@ -124,6 +151,31 @@ def method_cname(cls: str, kind: str, name: str) -> str:
 class ClassInfer:
     """Class type inference mixed into Infer."""
 
+    if TYPE_CHECKING:
+        classes: dict[str, ClassInfo]
+        funcs: dict[str, FuncInfo]
+        func_order: list[FuncInfo]
+        func_by_node: dict[int, FuncInfo]
+        native: dict[str, str]
+        facts: PassFacts
+        module_scope: Scope
+        cur_func: FuncInfo | None
+        bound: dict[int, list[ast.expr]]
+        recv_ty: tuple[ast.expr, Type] | None
+        final: bool
+
+        def native_path(self, e: ast.expr, scope: Scope | None) -> str | None: ...
+        def var_of(self, node: ast.Name, scope: Scope, store: bool = False) -> Var | None: ...
+        def ty(self, e: ast.expr, scope: Scope, as_stmt: bool = False) -> Type: ...
+        def tyv(self, e: ast.expr, scope: Scope, as_stmt: bool = False) -> Type: ...
+        def widen(self, old: Type, new: Type, node: ast.AST, label: str, error: str, note: str = "") -> Type: ...
+        def mark_changed(self) -> None: ...
+        def join_var(self, var: Var, t: Type, node: ast.AST) -> None: ...
+        def call_user(self, fi: FuncInfo, e: ast.Call, scope: Scope, skip: int = 0) -> Type: ...
+        def call_value(self, e: ast.Call, scope: Scope) -> Type: ...
+        def as_list_type(self, t: Type) -> TList | None: ...
+        def stmt(self, s: ast.stmt, scope: Scope) -> None: ...
+
     # ------------------------------------------------------------ collection
     def collect_class(self, s: ast.ClassDef) -> None:
         if s.name in self.classes or s.name in self.funcs:
@@ -132,7 +184,7 @@ class ClassInfer:
             raise CompileError("class keyword arguments (e.g. metaclass) are not supported", s.lineno)
         if s.decorator_list:
             raise CompileError("class decorators are not supported", s.lineno)
-        user_bases = []
+        user_bases: list[ClassInfo] = []
         exc_bases: list[str] = []
         for b in s.bases:
             name = base_class_name(b)
@@ -142,19 +194,20 @@ class ClassInfer:
                 module = self.native.get(b.value.id)
                 if module is not None:
                     name = b.attr
-            if name in IGNORED_BASES and name not in self.classes:
-                continue
-            if name in self.classes:
-                user_bases.append(self.classes[name])
-            elif name in EXC_NAMES:
-                exc_bases.append(EXC_ALIASES.get(name, name))
-            else:
-                raise CompileError(f"base class {ast.unparse(b)} is not supported (only user-defined classes and built-in exceptions)", s.lineno)
+            if name is not None:
+                if name in self.classes:
+                    user_bases.append(self.classes[name])
+                    continue
+                if name in IGNORED_BASES:
+                    continue
+                if name in EXC_NAMES:
+                    exc_bases.append(EXC_ALIASES.get(name, name))
+                    continue
+            raise CompileError(f"base class {ast.unparse(b)} is not supported (only user-defined classes and built-in exceptions)", s.lineno)
         if len(user_bases) + len(exc_bases) > 1:
             raise CompileError("multiple inheritance is not supported", s.lineno)
-        ci = ClassInfo(s.name, s)
-        ci.nt_fields = self.facts.nt_fields.get(s.name)  # type: ignore[attr-defined]
-        ci.body_scope = Scope("func", self.module_scope)
+        ci = ClassInfo(s.name, s, self.module_scope)
+        ci.nt_fields = self.facts.nt_fields.get(s.name)
         self.classes[s.name] = ci
         CLASS_BASE[s.name] = user_bases[0].name if user_bases else None
         if user_bases:
@@ -169,7 +222,7 @@ class ClassInfer:
             if isinstance(item, ast.FunctionDef) and item.name == "__del__":
                 raise CompileError("__del__ is not supported (the point when CPython calls it, after the last reference is dropped, cannot be reproduced)", item.lineno)
             if isinstance(item, ast.FunctionDef):
-                self.collect_method(ci, item, FuncInfo)
+                self.collect_method(ci, item)
             elif isinstance(item, (ast.Assign, ast.AnnAssign)):
                 targets = item.targets if isinstance(item, ast.Assign) else [item.target]
                 if isinstance(item, ast.AnnAssign) and item.value is None:
@@ -189,7 +242,7 @@ class ClassInfer:
             else:
                 raise CompileError(
                     "a class body may contain only methods, class variable assignments, and a docstring", item.lineno)
-        self.collect_fields(ci, Var)
+        self.collect_fields(ci)
         for name in ci.own_methods:  # overrides of base methods form a family (__init__ is not a family)
             if name == "__init__":
                 continue
@@ -212,7 +265,7 @@ class ClassInfer:
         ci.class_vars.update(base.class_vars)
         ci.field_defaults.update(base.field_defaults)
 
-    def collect_method(self, ci: ClassInfo, node: ast.FunctionDef, FuncInfo) -> None:
+    def collect_method(self, ci: ClassInfo, node: ast.FunctionDef) -> None:
         kind = "method"
         names = [ast.unparse(d) for d in node.decorator_list if ast.unparse(d) not in ("abstractmethod", "abc.abstractmethod")]
         if len(names) != len(node.decorator_list):
@@ -249,7 +302,7 @@ class ClassInfer:
         self.func_order.append(fi)
         self.func_by_node[id(node)] = fi
 
-    def collect_fields(self, ci: ClassInfo, Var) -> None:
+    def collect_fields(self, ci: ClassInfo) -> None:
         """Build the list of instance attributes from `self.x = ...` assignments in methods."""
         for fi in list(ci.methods.values()) + [x for pair in ci.props.values() for x in pair if x is not None]:
             args = fi.node.args.args
@@ -332,7 +385,7 @@ class ClassInfer:
         """Derived classes of ci that newly redefine class variable attr."""
         return [d for d in self.descendants(ci) if attr in d.own_class_vars]
 
-    def family_of(self, fi) -> list:
+    def family_of(self, fi: FuncInfo) -> list[FuncInfo]:
         """The override family of a method (the root and all overrides), or just the method if it is not overridden."""
         root = fi.virtual_root or fi
         return [root] + list(root.overrides)
@@ -519,7 +572,8 @@ class ClassInfer:
 
         If the left side is a class and has a forward method (__add__, etc.), use it. Otherwise, when the right side is a class, use the right class's reflected method
         (__radd__, etc.) with the right side as self and the left side as other. Reflected methods are used only when the left side is int, float, bool, or a class
-        (other left-side types may involve Python-specific behavior before trying their own operation, so they are not handled)."""
+        (other left-side types may involve Python-specific behavior before trying their own operation, so they are not handled).
+        """
         name = BINOP_DUNDERS.get(type(op))
         if name is None:
             return None, None
@@ -540,6 +594,7 @@ class ClassInfer:
             name = BINOP_DUNDERS.get(type(op))
             raise CompileError(f"operation {sym} on {lt} and {rt} is not supported (no {name}, and the right operand's reflected method is missing)",
                                getattr(node, "lineno", None))
+        assert arg is not None
         return self.use_method(fi, [arg], node)
 
     def class_inplace(self, op, lt: TClass, rt: Type, node) -> Type | None:
@@ -645,6 +700,24 @@ class ClassInfer:
 
 class ClassCodegen:
     """Class code generation mixed into CodeGen."""
+
+    if TYPE_CHECKING:
+        inf: Infer
+        em: Emitter
+        scope: Scope
+        cur_func: FuncInfo | None
+
+        def ct(self, t: Type, node: ast.AST | None = None, what: str = "") -> str: ...
+        def cname(self, v: Var) -> str: ...
+        def fcname(self, fi: FuncInfo) -> str: ...
+        def cg(self, e: ast.expr, expected: Type | None = None) -> str: ...
+        def type_of(self, e: ast.expr) -> Type: ...
+        def new_tmp(self, prefix: str = "t") -> str: ...
+        def fill(self, t: Type, node: ast.AST | None = None, what: str = "") -> Type: ...
+        def ordered(self, exprs: list[ast.expr], codes: list[str], build: Callable[[list[str]], str]) -> str: ...
+        def cg_value_call(self, e: ast.Call, as_stmt: bool) -> str: ...
+        def union_code(self, code: str, src: Type | None, dst: TUnion, e: ast.AST | None) -> str: ...
+        def stmts(self, body: list[ast.stmt]) -> None: ...
 
     # ------------------------------------------------------------ emitting definitions
     def live_classes(self) -> list[ClassInfo]:
@@ -755,11 +828,10 @@ class ClassCodegen:
             it = ci.methods.get("__iter__")
             if self.called(it):
                 out.append(f"inline auto ObjIter({sp} o) {{ return rt::IterList({self.mcall(it, ['o'])}); }}")
-            self_t = f"std::shared_ptr<{n}>"
-
-            def ok(fi) -> bool:  # the argument is a value of the same class (or its base for base definitions) and can be used with the operator
-                return (self.called(fi) and len(fi.params) == 2
-                        and (fi.params[1].ty == self.class_type(n) or fi.params[1].ty == self.class_type(fi.cls.name)))
+            def ok(fi: FuncInfo | None, name: str = n) -> TypeGuard[FuncInfo]:
+                # The argument must be an instance of this class or the defining base class.
+                return (self.called(fi) and len(fi.params) == 2 and fi.cls is not None
+                        and fi.params[1].ty in (self.class_type(name), self.class_type(fi.cls.name)))
 
             eq, ne, lt, gt = (ci.methods.get(k) for k in ("__eq__", "__ne__", "__lt__", "__gt__"))
             if ok(eq):
@@ -780,7 +852,6 @@ class ClassCodegen:
                 out.append(f"inline bool operator>({sp} a, {sp} b) {{ return {self.mcall(gt, ['a', 'b'])}; }}")
             elif ok(lt):
                 out.append(f"inline bool operator>({sp} a, {sp} b) {{ return b < a; }}")
-            del self_t
         return out
 
     def gen_hasher_defs(self) -> list[str]:
@@ -840,7 +911,7 @@ class ClassCodegen:
         return f"{self.fcname(fi)}({', '.join(args)})"
 
     # ------------------------------------------------------------ helpers
-    def called(self, fi) -> bool:
+    def called(self, fi: FuncInfo | None) -> TypeGuard[FuncInfo]:
         return fi is not None and fi.called
 
     def field_name(self, name: str) -> str:
@@ -891,7 +962,9 @@ class ClassCodegen:
                 return f"{base}->{self.field_name(attr)}"
             return f'rt::Ref({base}, "{attr}").{self.field_name(attr)}'
         if attr in ci.props:
-            return f"{self.fcname(ci.props[attr][0])}({self.obj_code(e.value, attr)})"
+            getter = ci.props[attr][0]
+            assert getter is not None
+            return f"{self.fcname(getter)}({self.obj_code(e.value, attr)})"
         if attr in ci.class_vars:
             obj, fn = self.new_tmp("obj"), self.new_tmp("fn")
             getter = (f'rt::NotNone({obj}, "{attr}")->{self.cvname(attr)}()'
@@ -940,7 +1013,9 @@ class ClassCodegen:
         if ci is None:
             return False
         if target.attr in ci.props:
-            self.em.emit(f"{self.fcname(ci.props[target.attr][1])}({self.obj_code(target.value, target.attr)}, {value});")
+            setter = ci.props[target.attr][1]
+            assert setter is not None
+            self.em.emit(f"{self.fcname(setter)}({self.obj_code(target.value, target.attr)}, {value});")
             return True
         if target.attr in ci.fields and target.attr in ci.class_vars \
                 and isinstance(ci.fields[target.attr].ty, TFunc):
@@ -994,6 +1069,7 @@ class ClassCodegen:
             ci.methods.get(name) or ci.statics.get(name) or ci.classmethods.get(name))
         if fi is None and (name in ci.fields or name in ci.class_vars):
             return self.cg_value_call(e, as_stmt)
+        assert fi is not None
         bound = self.inf.bound[id(e)]
         skip = 0 if fi.kind == "static" else 1
         codes = [self.cg(a, p.ty) for a, p in zip(bound, fi.params[skip:])]
@@ -1013,16 +1089,17 @@ class ClassCodegen:
         return self.ordered(exprs, allc, lambda c: f"{self.fcname(fi)}({', '.join(c)})")
 
     # ------------------------------------------------------------ operators
-    def class_binop_code(self, op, l: str, lt, r: str, rt) -> str:
+    def class_binop_code(self, op, left: str, lt, right: str, rt) -> str:
         fi, _ = self.inf.binop_method(op, lt, rt)
+        assert fi is not None
         name = BINOP_DUNDERS[type(op)]
         if isinstance(lt, TClass) and fi is self.inf.classes[lt.name].methods.get(name):
             if isinstance(fi.params[1].ty, TUnion):
-                r = self.union_code(r, rt, fi.params[1].ty, fi.node)
-            return self.mcall(fi, [l, r])
+                right = self.union_code(right, rt, fi.params[1].ty, fi.node)
+            return self.mcall(fi, [left, right])
         if isinstance(fi.params[1].ty, TUnion):
-            l = self.union_code(l, lt, fi.params[1].ty, fi.node)
-        return self.mcall(fi, [r, l])  # reflected method: right side is self, left side is other
+            left = self.union_code(left, lt, fi.params[1].ty, fi.node)
+        return self.mcall(fi, [right, left])  # reflected method: right side is self, left side is other
 
     def class_inplace_code(self, op, lt):
         name = BINOP_DUNDERS.get(type(op))
@@ -1081,7 +1158,8 @@ class ClassCodegen:
     def st_ClassDef(self, s: ast.ClassDef) -> None:
         ci = self.inf.classes[s.name]
         if ci not in self.live_classes():  # do not emit class-variable assignments for classes not emitted
-            if any(not inert_class_value(st.value) for st in ci.body_stmts):
+            if any(not isinstance(st, (ast.Assign, ast.AnnAssign)) or st.value is None
+                   or not inert_class_value(st.value) for st in ci.body_stmts):
                 raise CompileError("expressions in the body of an unused class are not supported", s.lineno)
             return
         saved = self.scope

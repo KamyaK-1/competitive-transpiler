@@ -19,35 +19,40 @@ from .bound_methods import rewrite_bound_methods, rewrite_partials
 from .collections_abc import lower_collections_abc_annotations
 from .conditional_classes import resolve_conditional_classes
 from .dataclass_support import desugar_dataclasses
-from .defaults import hoist_defaults
-from .genexpr_lower import lower_generator_expressions
-from .generic_container_calls import lower_generic_container_calls
-from .imports import eliminate_builtin_aliases, hoist_aliases, hoist_imports, lower_static_import_calls
 from .decctx import rewrite_decimal_context
+from .decorator_desugar import desugar_decorators
+from .defaults import hoist_defaults
+from .generic_container_calls import lower_generic_container_calls
+from .genexpr_lower import lower_generator_expressions
+from .imports import (
+    eliminate_builtin_aliases,
+    hoist_aliases,
+    hoist_imports,
+    lower_static_import_calls,
+)
 from .iowrap import rewrite_io
 from .itemgetter import lower_itemgetter
 from .lambda_def import rewrite_lambda_assignments
-from .match_desugar import desugar_match
-from .minmax_star import lower_star_minmax
-from .method_alias import alias_class_methods
-from .redefined import rewrite_redefined_functions
-from .typechecks import rewrite_type_checks
-from .with_open import rewrite_with_open
-from .typing_cast import rewrite_typing_cast, rewrite_typing_isinstance
-from .unused_imports import drop_unused_imports
-from .unused_lambdas import drop_unused_lambdas
-from .memo import memoize_decorators
-from .decorator_desugar import desugar_decorators
-from .modhoist import hoist_local_classes, hoist_module_defs
 from .local_class_closure import lift_local_class_closures
+from .match_desugar import desugar_match
+from .memo import memoize_decorators
+from .method_alias import alias_class_methods
+from .minmax_star import lower_star_minmax
+from .modhoist import hoist_local_classes, hoist_module_defs
+from .namedtuple_support import desugar_namedtuples
 from .names import NameGen
 from .nested_classes import hoist_nested_classes
-from .namedtuple_support import desugar_namedtuples
 from .optional import narrow_none_checks
 from .passes_facts import PassFacts
+from .redefined import rewrite_redefined_functions
 from .stdlib import BUILTINS
 from .stmt_sugar import sugar
 from .tryimport import rename_handler_vars, resolve_try_imports
+from .typechecks import rewrite_type_checks
+from .typing_cast import rewrite_typing_cast, rewrite_typing_isinstance
+from .unused_imports import drop_unused_imports
+from .unused_lambdas import drop_unused_lambdas
+from .with_open import rewrite_with_open
 
 
 @dataclass(frozen=True)

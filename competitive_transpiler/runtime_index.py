@@ -6,6 +6,7 @@ import functools
 import hashlib
 import json
 from pathlib import Path
+
 from .cpp_tokens import runtime_tag
 
 DIRECTORY = Path(__file__).with_name('runtime')
@@ -54,16 +55,14 @@ def prune(names: list[str], roots: set[str], *, annotate: bool) -> dict[str, str
                 live.add(target)
                 pending.append(target)
 
-    result = {}
-    for name in names:
-        source = headers[name]
-        parts = []
+    def render(source: bytes, module: dict) -> str:
+        parts: list[bytes] = []
         offset = 0
-        groups = modules[name]['exports'] if annotate else {}
+        groups = module['exports'] if annotate else {}
         exports = iter(sorted((end, runtime_tag(ns)) for ns, ends in groups.items() for end in ends))
         item = next(exports, None)
 
-        def keep(start, end):
+        def keep(start: int, end: int) -> None:
             nonlocal item
             while item is not None and item[0] <= end:
                 position, tag = item
@@ -73,11 +72,12 @@ def prune(names: list[str], roots: set[str], *, annotate: bool) -> dict[str, str
                 item = next(exports, None)
             parts.append(source[start:end])
 
-        for start, end, symbol, _ in modules[name]['definitions']:
+        for start, end, symbol, _ in module['definitions']:
             # Ranges are in source order, enclosing classes before methods.
             if symbol not in live and start >= offset:
                 keep(offset, start)
                 offset = end
         keep(offset, len(source))
-        result[name] = b''.join(parts).decode('utf-8')
-    return result
+        return b''.join(parts).decode('utf-8')
+
+    return {name: render(headers[name], modules[name]) for name in names}

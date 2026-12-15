@@ -123,7 +123,8 @@ def triggers() -> dict[str, frozenset[str]]:
     Names declared by several files (operations that only add per-type overloads, such as `At`, `Len`, and `ToInt`)
     cannot be attributed by name alone, so they are not selected automatically.
     The file with the generic implementation of such an operation is named with `triggers=`. Type and dedicated feature names
-    are declared only by that file, so they are used as-is."""
+    are declared only by that file, so they are used as-is.
+    """
     core: set[str] = set()  # words appearing in core files (as declarations or uses)
     for m in modules():
         if not m.optional:
@@ -161,8 +162,10 @@ def select(code: str | set[str], required: Iterable[str] = ()) -> list[str]:
 
 def runtime_text(names: list[str] | None = None, known_macros: dict[str, bool] | None = None,
                  *, roots: set[str] | None = None, annotate: bool = False) -> str:
-    """The runtime concatenating files in names, or all files when None. Branches of preprocessor
-    conditionals on the known macros are evaluated away (see evaluate_conditionals)."""
+    """Concatenate the named runtime files, or all files when names is None.
+
+    Evaluate preprocessor conditionals on known macros.
+    """
     selected = names if names is not None else [m.name for m in modules()]
     replacements = prune(selected, roots, annotate=annotate) if roots is not None else {}
     return joined(selected, known_macros or {}, replacements)
@@ -180,9 +183,11 @@ def _drop_guard(lines: list[str], stem: str) -> list[str]:
 
 
 def evaluate_conditionals(lines: list[str], known: dict[str, bool]) -> list[str]:
-    """Emit only the taken branch of `#ifdef`/`#ifndef` on macros in known (name -> defined).
+    """Emit only the taken branch of `#ifdef`/`#ifndef` on known macros.
+
     Conditions on unknown macros (compiler/architecture switches) pass through verbatim,
-    except inside a branch that is already known to be dead, where they are dropped too."""
+    except inside a branch that is already known to be dead, where they are dropped too.
+    """
     out: list[str] = []
     # Each frame is (known?, branch active, any branch taken so far); unknown
     # frames never suppress output.
@@ -243,8 +248,10 @@ def evaluate_conditionals(lines: list[str], known: dict[str, bool]) -> list[str]
 
 
 def _eval_cond(expr: str, known: dict[str, bool]) -> bool | None:
-    """Evaluate a preprocessor condition over defined()/macro names, `!`, `&&`,
-    `||` and parentheses. Returns None when it depends on an unknown macro."""
+    """Evaluate a preprocessor condition, returning None for unknown macros.
+
+    Supports defined(), macro names, `!`, `&&`, `||` and parentheses.
+    """
     flat: list[str] = []
     for m in re.finditer(r"defined\s*\(\s*([A-Za-z_]\w*)\s*\)|defined\s+([A-Za-z_]\w*)|[A-Za-z_]\w*|[0-9]+|&&|\|\||!|\(|\)", expr):
         defined_name = m.group(1) or m.group(2)
@@ -311,10 +318,11 @@ def _eval_cond(expr: str, known: dict[str, bool]) -> bool | None:
 
 
 def bundled_text(m: Module, known_macros: dict[str, bool], source: str) -> str:
-    """The body of one file when building a single-file runtime. Removes `#include "..."` of runtime files
-    (the selected files are ordered by ORDER, so the includes are already present earlier), the file's
-    include guard, and branches of conditionals on known macros. Comments are kept; removing them is
-    part of the opt-in compact output."""
+    """Prepare one header for the single-file runtime.
+
+    Drop local includes (already present in ORDER), the include guard, and
+    inactive branches of known conditionals. Only compact mode drops comments.
+    """
     text = LOCAL_INCLUDE_RE.sub("", source)
     lines = text.splitlines(keepends=True)
     lines = _drop_guard(lines, m.name)

@@ -6,7 +6,7 @@ import ast
 import re
 
 from ..errors import CompileError
-from ..types import BOOL, FLOAT, INT, STR, Type, is_intlike
+from ..types import FLOAT, INT, STR, Type, is_intlike
 from .registry import INT_KIND, LIBS, OPT_INT_KIND, STR_KIND, Kind, P
 
 LIBS.module("datetime", "datetime.date", "datetime.datetime", runtime=("datetime",))

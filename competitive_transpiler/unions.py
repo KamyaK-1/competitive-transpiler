@@ -16,14 +16,38 @@ from __future__ import annotations
 import ast
 import copy
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from .errors import CompileError
 from .inference_model import Var
 from .libs.sys_lib import STREAM_SLOTS
 from .types import (
-    BOOL, BOTTOM, BYTES, FLOAT, INT, NONE, STR, TClass, TDeque, TDict, TList, TSet, TTuple, TUnion, TVTuple, Type, union_merge, unopt,
+    BOOL,
+    BOTTOM,
+    BYTES,
+    FLOAT,
+    INT,
+    NONE,
+    PYTHON_PRIMITIVES,
+    STR,
+    TClass,
+    TDeque,
+    TDict,
+    TList,
+    TPrim,
+    TSet,
+    TTuple,
+    TUnion,
+    TVTuple,
+    Type,
+    union_merge,
+    unopt,
 )
+
+if TYPE_CHECKING:
+    from .classes import ClassInfo
+    from .inference_model import FuncInfo, Scope
 
 NUMBERS = (INT, FLOAT, BOOL)
 LEN_LIKE = {"len"}
@@ -60,13 +84,13 @@ def py_type_name(t: Type) -> str:
     return str(t)
 
 
-def py_type(t: Type):
+def py_type(t: Type) -> type | None:
     """The actual Python type of a value of type t (to ask Python itself about attributes); None if unsupported."""
     import collections
 
     t = unopt(t)
-    if t in (INT, FLOAT, BOOL, STR, BYTES):
-        return {INT: int, FLOAT: float, BOOL: bool, STR: str, BYTES: bytes}[t]
+    if isinstance(t, TPrim):
+        return PYTHON_PRIMITIVES.get(t)
     if isinstance(t, TList):
         return list
     if isinstance(t, (TTuple, TVTuple)):
@@ -102,8 +126,8 @@ class NestedAllError(Exception):
 class Arm:
     type: Type
     name: str
-    var: object  # Var
-    expr: ast.expr | None = None
+    var: Var
+    expr: ast.expr | ast.stmt | None = None
     error: tuple[str, str] | None = None  # (exception name, message): raised at runtime for this arm
     rtype: Type = BOTTOM
 
@@ -143,27 +167,46 @@ class Replace(ast.NodeTransformer):
 class UnionInfer:
     """Union dispatch mixed into Infer (the union_seen, union_memo, union_keep, and union_counter fields are created by Infer.__init__)."""
 
+    if TYPE_CHECKING:
+        classes: dict[str, ClassInfo]
+        funcs: dict[str, FuncInfo]
+        load_var: dict[int, Var]
+        store_var: dict[int, Var]
+        union_memo: dict[int, tuple[tuple[Type, ...], UnionDispatch | UnionDispatchStmt]]
+        union_keep: list[object]
+        union_counter: int
+        union_depth: int
+
+        def native_path(self, e: ast.expr, scope: Scope | None) -> str | None: ...
+        def var_of(self, node: ast.Name, scope: Scope, store: bool = False) -> Var | None: ...
+        def ty(self, e: ast.expr, scope: Scope, as_stmt: bool = False) -> Type: ...
+        def tyv(self, e: ast.expr, scope: Scope, as_stmt: bool = False) -> Type: ...
+        def as_list_type(self, t: Type) -> TList | None: ...
+        def class_ref(self, e: ast.expr, scope: Scope) -> ClassInfo | None: ...
+        def descendants(self, ci: ClassInfo) -> list[ClassInfo]: ...
+        def stmt(self, s: ast.stmt, scope: Scope) -> None: ...
+
     # ------------------------------------------------------------ choosing the operand
-    def union_child(self, e: ast.expr, scope) -> ast.expr | None:
+    def union_child(self, e: ast.expr, scope: Scope) -> ast.expr | None:
         """The first union operand of operation e, or None."""
         cands: list[ast.expr] = []
         if isinstance(e, ast.Call):
             f = e.func
-            if isinstance(f, ast.Attribute) and self.native_path(f, scope) is None and not (  # type: ignore[attr-defined]
-                    isinstance(f.value, ast.Name) and self.var_of(f.value, scope) is None):  # type: ignore[attr-defined]
+            if isinstance(f, ast.Attribute) and self.native_path(f, scope) is None and not (
+                    isinstance(f.value, ast.Name) and self.var_of(f.value, scope) is None):
                 cands = [f.value]
             elif isinstance(f, ast.Name) and f.id in ("max", "min") and len(e.args) == 2 and not e.keywords \
                     and not any(isinstance(x, ast.Starred) for x in e.args) \
-                    and self.var_of(f, scope) is None and f.id not in self.funcs:  # type: ignore[attr-defined]
+                    and self.var_of(f, scope) is None and f.id not in self.funcs:
                 cands = list(e.args)
             elif isinstance(f, ast.Name) and f.id in (LEN_LIKE | CONVERTERS) and len(e.args) == 1 and not e.keywords \
-                    and self.var_of(f, scope) is None and f.id not in self.funcs:  # type: ignore[attr-defined]
+                    and self.var_of(f, scope) is None and f.id not in self.funcs:
                 cands = [e.args[0]]
         elif isinstance(e, ast.Subscript):
             cands = [e.value]
         elif isinstance(e, ast.Attribute) and isinstance(e.ctx, ast.Load) and self.native_path(e, scope) is None \
-                and self.class_ref(e.value, scope) is None and not (  # type: ignore[attr-defined]
-                    isinstance(e.value, ast.Name) and self.var_of(e.value, scope) is None):  # type: ignore[attr-defined]
+                and self.class_ref(e.value, scope) is None and not (
+                    isinstance(e.value, ast.Name) and self.var_of(e.value, scope) is None):
             cands = [e.value]
         elif isinstance(e, ast.BinOp):
             cands = [e.left, e.right]
@@ -172,21 +215,21 @@ class UnionInfer:
         elif isinstance(e, ast.Compare) and len(e.ops) == 1 and isinstance(e.ops[0], (ast.Lt, ast.LtE, ast.Gt, ast.GtE)):
             cands = [e.left, e.comparators[0]]
         for c in cands:
-            if isinstance(unopt(self.ty(c, scope)), TUnion):  # type: ignore[attr-defined]
+            if isinstance(unopt(self.ty(c, scope)), TUnion):
                 return c
         return None
 
     # ------------------------------------------------------------ type inference per arm
-    def union_dispatch(self, e: ast.expr, scope, as_stmt: bool) -> UnionDispatch | None:
+    def union_dispatch(self, e: ast.expr, scope: Scope, as_stmt: bool) -> UnionDispatch | None:
         child = self.union_child(e, scope)
         if child is None:
             return None
         if scope.kind not in ("module", "func", "comp"):
             raise CompileError("operations on union values are not supported in this scope (e.g. lambda)", getattr(e, "lineno", None))
-        ct = unopt(self.ty(child, scope))  # type: ignore[attr-defined]
+        ct = unopt(self.ty(child, scope))
         assert isinstance(ct, TUnion)
         old = self.union_memo.get(id(e))
-        if old is not None and old[0] == ct.arms and old[1].child is child:
+        if old is not None and old[0] == ct.arms and isinstance(old[1], UnionDispatch) and old[1].child is child:
             ud = old[1]
         else:
             arms: list[Arm] = []
@@ -196,9 +239,10 @@ class UnionInfer:
                 v = self.new_arm_var(scope, name, a)
                 memo: dict = {}
                 clone = copy.deepcopy(e, memo)
-                clone = Replace(memo[id(child)], ast.copy_location(ast.Name(id=name, ctx=ast.Load()), child)).visit(clone)
-                self.copy_webs(memo, clone)
-                arms.append(Arm(a, name, v, clone))
+                visited = Replace(memo[id(child)], ast.copy_location(ast.Name(id=name, ctx=ast.Load()), child)).visit(clone)
+                assert isinstance(visited, ast.expr)
+                self.copy_webs(memo, visited)
+                arms.append(Arm(a, name, v, visited))
             ud = UnionDispatch(e, child, arms, BOTTOM, ct.arms)
             self.union_memo[id(e)] = (ct.arms, ud)
             self.union_keep.append(ud)
@@ -211,7 +255,8 @@ class UnionInfer:
                 continue
             self.union_depth += 1
             try:
-                arm.rtype = self.ty(arm.expr, scope, as_stmt)  # type: ignore[attr-defined,arg-type]
+                assert isinstance(arm.expr, ast.expr)
+                arm.rtype = self.ty(arm.expr, scope, as_stmt)
                 if arm.rtype == BOTTOM and isinstance(arm.expr, ast.Subscript):
                     # An empty list's element type is assumed int; keep the
                     # arm in the result union instead of dropping it.
@@ -236,19 +281,19 @@ class UnionInfer:
         kept = {id(n) for n in ast.walk(clone)}  # discarded subtree ids may be reused by other clauses later; keep only surviving clauses
         for oid, cl in list(memo.items()):
             if isinstance(cl, ast.Name) and isinstance(oid, int) and id(cl) in kept:
-                if oid in self.load_var:  # type: ignore[attr-defined]
-                    self.load_var[id(cl)] = self.load_var[oid]  # type: ignore[attr-defined]
-                if oid in self.store_var:  # type: ignore[attr-defined]
-                    self.store_var[id(cl)] = self.store_var[oid]  # type: ignore[attr-defined]
+                if oid in self.load_var:
+                    self.load_var[id(cl)] = self.load_var[oid]
+                if oid in self.store_var:
+                    self.store_var[id(cl)] = self.store_var[oid]
 
-    def new_arm_var(self, scope, name: str, t: Type):
+    def new_arm_var(self, scope: Scope, name: str, t: Type) -> Var:
         v = Var(name, "global" if scope.kind == "module" else "local")
         v.raw = t
         scope.vars[name] = v
         return v
 
     # ------------------------------------------------------------ operations that definitely raise in Python
-    def arm_error(self, e: ast.expr, child: ast.expr, a: Type, scope) -> tuple[str, str] | None:
+    def arm_error(self, e: ast.expr, child: ast.expr, a: Type, scope: Scope) -> tuple[str, str] | None:
         name = py_type_name(a)
         if isinstance(e, ast.Call):
             f = e.func
@@ -257,7 +302,7 @@ class UnionInfer:
             if isinstance(f, ast.Name) and f.id in ("max", "min") and len(e.args) == 2 and child in e.args:
                 first, second = e.args
                 other = second if first is child else first
-                ot = unopt(self.ty(other, scope))  # type: ignore[attr-defined]
+                ot = unopt(self.ty(other, scope))
                 if isinstance(ot, TUnion):
                     return None
                 ft, st_ = (a, ot) if first is child else (ot, a)
@@ -275,7 +320,7 @@ class UnionInfer:
             return ("TypeError", f"'{name}' object is not subscriptable")
         if isinstance(e, ast.Compare):
             other = e.comparators[0] if e.left is child else e.left
-            ot = unopt(self.ty(other, scope))  # type: ignore[attr-defined]
+            ot = unopt(self.ty(other, scope))
             if isinstance(ot, TUnion):
                 return None
             lt, rt = (a, ot) if e.left is child else (ot, a)
@@ -289,7 +334,7 @@ class UnionInfer:
                 return ("TypeError", f"bad operand type for unary {sym}: '{name}'")
         if isinstance(e, ast.BinOp) and OP_SYMBOLS.get(type(e.op)):
             other = e.right if e.left is child else e.left
-            ot = unopt(self.ty(other, scope))  # type: ignore[attr-defined]
+            ot = unopt(self.ty(other, scope))
             if isinstance(ot, TUnion):
                 return None
             lt, rt = (a, ot) if e.left is child else (ot, a)
@@ -306,10 +351,10 @@ class UnionInfer:
         """Whether a value of arm type a definitely lacks attribute attr (ask Python for primitives; check classes including derived classes)."""
         a = unopt(a)
         if isinstance(a, TClass):
-            ci = self.classes[a.name]  # type: ignore[attr-defined]
+            ci = self.classes[a.name]
             return not any(attr in c.fields or attr in c.props or attr in c.class_vars or attr in c.methods
                            or attr in c.statics or attr in c.classmethods
-                           for c in [ci] + list(self.descendants(ci)))  # type: ignore[attr-defined]
+                           for c in [ci] + list(self.descendants(ci)))
         return lacks(a, attr)
 
     def converter_error(self, fn: str, a: Type, name: str) -> tuple[str, str] | None:
@@ -317,7 +362,7 @@ class UnionInfer:
         number = a in NUMBERS
         if fn == "ord" and a != STR:
             return ("TypeError", f"ord() expected string of length 1, but {name} found")
-        if fn == "chr" and not (a in (INT, BOOL)):
+        if fn == "chr" and a not in (INT, BOOL):
             return ("TypeError", f"'{name}' object cannot be interpreted as an integer")
         if fn == "int" and not number and a not in (STR, BYTES):
             return ("TypeError", f"int() argument must be a string, a bytes-like object or a real number, not '{name}'")
@@ -361,7 +406,7 @@ class UnionInfer:
         """Element types from iterating a union (the union of the arms' element types). Non-iterable arms are allowed only as numbers (runtime TypeError)."""
         elem: Type = BOTTOM
         for a in t.arms:
-            lv = self.as_list_type(a)  # type: ignore[attr-defined]
+            lv = self.as_list_type(a)
             if lv is None:
                 if lacks(a, "__iter__"):
                     continue  # non-iterable type (e.g. a number): runtime TypeError
@@ -370,9 +415,9 @@ class UnionInfer:
         return None if elem == BOTTOM and all(lacks(a, "__iter__") for a in t.arms) else TList(elem)
 
     # ------------------------------------------------------------ item assignment
-    def union_store_child(self, s: ast.stmt, scope) -> ast.expr | None:
+    def union_store_child(self, s: ast.stmt, scope: Scope) -> ast.expr | None:
         if isinstance(s, ast.Assign) and any(isinstance(t, (ast.Tuple, ast.List)) for t in s.targets) \
-                and isinstance(unopt(self.ty(s.value, scope)), TUnion):  # type: ignore[attr-defined]
+                and isinstance(unopt(self.ty(s.value, scope)), TUnion):
             return s.value  # `a, b = x`: the right side is a union value
         stack = list(s.targets if isinstance(s, ast.Assign) else [s.target] if isinstance(s, ast.AugAssign) else [])
         while stack:
@@ -384,7 +429,7 @@ class UnionInfer:
             elif isinstance(tg, ast.Attribute) and self.native_path(tg, scope) in STREAM_SLOTS:
                 continue
             elif isinstance(tg, (ast.Subscript, ast.Attribute)) and isinstance(unopt(self.ty(tg.value, scope)), TUnion) \
-                    and not (isinstance(tg, ast.Attribute) and self.class_ref(tg.value, scope) is not None):  # type: ignore[attr-defined]
+                    and not (isinstance(tg, ast.Attribute) and self.class_ref(tg.value, scope) is not None):
                 return tg.value
         return None
 
@@ -421,16 +466,16 @@ class UnionInfer:
                 return tg.attr
         return None
 
-    def union_store_dispatch(self, s: ast.stmt, scope) -> UnionDispatchStmt | None:
+    def union_store_dispatch(self, s: ast.stmt, scope: Scope) -> UnionDispatchStmt | None:
         child = self.union_store_child(s, scope)
         if child is None:
             return None
         if scope.kind not in ("module", "func", "comp"):
             raise CompileError("operations on union values are not supported in this scope (e.g. lambda)", getattr(s, "lineno", None))
-        ct = unopt(self.ty(child, scope))  # type: ignore[attr-defined]
+        ct = unopt(self.ty(child, scope))
         assert isinstance(ct, TUnion)
         old = self.union_memo.get(id(s))
-        if old is not None and old[0] == ct.arms and old[1].child is child:
+        if old is not None and old[0] == ct.arms and isinstance(old[1], UnionDispatchStmt) and old[1].child is child:
             ud = old[1]
         else:
             arms: list[Arm] = []
@@ -440,9 +485,10 @@ class UnionInfer:
                 v = self.new_arm_var(scope, name, a)
                 memo: dict = {}
                 clone = copy.deepcopy(s, memo)
-                clone = Replace(memo[id(child)], ast.copy_location(ast.Name(id=name, ctx=ast.Load()), child)).visit(clone)
-                self.copy_webs(memo, clone)
-                arms.append(Arm(a, name, v, clone))  # type: ignore[arg-type]
+                visited = Replace(memo[id(child)], ast.copy_location(ast.Name(id=name, ctx=ast.Load()), child)).visit(clone)
+                assert isinstance(visited, ast.stmt)
+                self.copy_webs(memo, visited)
+                arms.append(Arm(a, name, v, visited))
             ud = UnionDispatchStmt(s, child, arms, ct.arms)
             self.union_memo[id(s)] = (ct.arms, ud)
             self.union_keep.append(ud)
@@ -451,7 +497,8 @@ class UnionInfer:
             if arm.error is not None:
                 continue
             try:
-                self.stmt(arm.expr, scope)  # type: ignore[attr-defined,arg-type]
+                assert isinstance(arm.expr, ast.stmt)
+                self.stmt(arm.expr, scope)
             except CompileError:
                 attr = self.store_attr(s, ud.child)
                 if attr is not None and self.lacks_attr(arm.type, attr) and not isinstance(unopt(arm.type), TClass):

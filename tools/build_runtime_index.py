@@ -1,23 +1,28 @@
 """Generate runtime/INDEX using libclang 20 and C++17.
 
-    uv run --with clang==20.1.5 python tools/build_runtime_index.py [--check]
+uv run --with clang==20.1.5 python tools/build_runtime_index.py [--check]
 """
 
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
+from collections import defaultdict
+from pathlib import Path
 
 from clang import cindex as clang
 from clang.cindex import CursorKind as K
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from competitive_transpiler.runtime_index import DIRECTORY, INDEX, VERSION, fingerprint
+from competitive_transpiler.runtime_index import (
+    DIRECTORY,
+    INDEX,
+    VERSION,
+    fingerprint,
+)
 from competitive_transpiler.runtime_lib import modules
 
 RECORDS = {K.CLASS_DECL, K.STRUCT_DECL, K.CLASS_TEMPLATE, K.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION}
@@ -152,9 +157,15 @@ def analyze(headers):
         for diagnostic in tu.diagnostics:
             if diagnostic.severity >= clang.Diagnostic.Error:
                 raise RuntimeError(str(diagnostic))
-        for ns in tu.cursor.get_children():
+        root = tu.cursor
+        if root is None:
+            raise RuntimeError(f"Missing translation unit cursor for {mode}")
+        for ns in root.get_children():
             if ns.kind == K.NAMESPACE and ns.spelling == 'pyrt':
-                name = Path(ns.location.file.name).stem
+                file = ns.location.file
+                if file is None:
+                    raise RuntimeError("Missing runtime namespace source file")
+                name = Path(file.name).stem
                 ranges[name].update(candidates(ns, headers[name]))
                 exported_names(ns, headers[name], positions[name])
         if not words:

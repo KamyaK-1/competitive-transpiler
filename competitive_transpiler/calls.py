@@ -8,6 +8,11 @@ changing without the other.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from .classes import ClassInfo
+    from .inference_model import FuncInfo
 
 # call kinds
 CLASS = "class"            # call of a class name (instance creation). ref is ClassInfo
@@ -22,6 +27,26 @@ EXCEPTION = "exception"    # creation of a built-in exception (ValueError("msg")
 
 
 @dataclass(frozen=True)
-class CallTarget:
-    kind: str
-    ref: object = None
+class ClassTarget:
+    kind: Literal["class"]
+    ref: ClassInfo
+
+
+@dataclass(frozen=True)
+class FunctionTarget:
+    kind: Literal["user"]
+    ref: FuncInfo
+
+
+@dataclass(frozen=True)
+class NamedTarget:
+    kind: Literal["native", "builtin", "super", "exception"]
+    ref: str
+
+
+@dataclass(frozen=True)
+class SimpleTarget:
+    kind: Literal["open_stdin", "method", "value"]
+
+
+CallTarget = ClassTarget | FunctionTarget | NamedTarget | SimpleTarget

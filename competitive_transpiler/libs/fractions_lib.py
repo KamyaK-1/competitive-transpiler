@@ -1,7 +1,8 @@
 """fractions: Fraction (numerator and denominator are 64-bit). C++ implementation: runtime/30_fraction.h.
 
 Fraction combines with int/float arithmetic and builtins such as int(), float(), round(), abs(), and math.floor.
-Builtin support is registered as an operation under the function name, e.g. `LIBS.unary("int", FRACTION, ...)`."""
+Builtin support is registered as an operation under the function name, e.g. `LIBS.unary("int", FRACTION, ...)`.
+"""
 
 from __future__ import annotations
 

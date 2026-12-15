@@ -22,7 +22,7 @@ def is_named(e: ast.expr, name: str, names: set[str], modules: set[str]) -> bool
 
 
 def build(name: str, fields: list[tuple[str, str | None, str | None]], extra: list[ast.stmt], lineno: int) -> ast.ClassDef:
-    """fields is a sequence of (name, annotation source, default source)."""
+    """Build a class from (name, annotation source, default source) triples."""
     params = ["self"] + [f"{n}{': ' + a if a else ''}{' = ' + d if d else ''}" for n, a, d in fields]
     init = "\n        ".join([f"self.{n} = {n}" for n, _, _ in fields] or ["pass"])
     key = "".join(f"self.{n}, " for n, _, _ in fields)
@@ -45,8 +45,8 @@ def build(name: str, fields: list[tuple[str, str | None, str | None]], extra: li
     cls.body = [m for m in cls.body if not (isinstance(m, ast.FunctionDef) and m.name in methods)] + extra
     for n in ast.walk(cls):
         if hasattr(n, "lineno"):
-            n.lineno = lineno
-            n.end_lineno = lineno
+            for attr in ("lineno", "end_lineno"):
+                setattr(n, attr, lineno)
     return cls
 
 

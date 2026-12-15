@@ -1,4 +1,4 @@
-"""機能ごとのテストランナー。
+"""Run differential tests for individual transpiler features.
 
 tests/features/*.py を 1 本ずつ、次の手順で検証する（差分テスト）:
   1. competitive_transpiler で C++ に変換し、g++ でビルドする
@@ -43,11 +43,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "tools"))
 
 from competitive_transpiler import CompileError, compile_file  # noqa: E402
 from competitive_transpiler.errors import Diagnostics  # noqa: E402
-from progress import Progress  # noqa: E402
+from tools.progress import Progress  # noqa: E402
 
 FEATURES = ROOT / "tests" / "features"
 CXX = ["g++", "-std=c++17", "-Werror=narrowing", "-fno-diagnostics-show-caret"]
@@ -117,27 +116,27 @@ COMPACT_RE = re.compile(r"^#\s*変換のオプション:.*--compact\b", re.M)
 
 
 def int_overflow_of(path: Path) -> str:
-    """テストの先頭のコメント（最初の 10 行）に `# 変換のオプション: --int-overflow=promote` があれば、そのテストだけ、その値で変換する。"""
+    """Read the overflow mode override from the first ten lines, if present."""
     head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:10])
     m = OPTION_RE.search(head)
     return m.group(1) if m else INT_OVERFLOW
 
 
 def compact_of(path: Path) -> bool:
-    """テストの先頭のコメントに `--compact` があれば、そのテストだけ、最小化して変換する。"""
+    """Check whether the test header requests compact output."""
     head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:10])
     return bool(COMPACT_RE.search(head))
 
 
 def expected_failure(path: Path) -> str | None:
-    """pending/ のテストの先頭のコメント（最初の 10 行）に書かれた、期待する失敗の種類。"""
+    """Read the expected failure kind from a pending test's first ten lines."""
     head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:10])
     m = EXPECTED_FAILURE_RE.search(head)
     return m.group(1) if m else None
 
 
 class Job:
-    """1 件のテストの、段階ごとの状態。段階は 変換 → コンパイル → リンク → 実行（C++ と CPython の実行と、比較）。"""
+    """Track a test through transpilation, compilation, linking and execution."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -164,7 +163,7 @@ class Job:
 
 
 def settle(job: Job) -> tuple[bool, str]:
-    """job.result に、pending/ の扱い（期待どおりの失敗は成功）を反映して、最終の (合否, 説明) にする。"""
+    """Return the verdict and message, treating expected failures as passes."""
     assert job.result is not None
     ok, msg, kind = job.result
     path = job.path
@@ -183,7 +182,7 @@ def settle(job: Job) -> tuple[bool, str]:
 
 
 def guarded(stage, job: Job) -> None:
-    """段階の関数を実行する。例外は、そのテストの失敗にする。失敗して終わったなら job.result を設定する。"""
+    """Run one stage and record exceptions as test failures in job.result."""
     try:
         stage(job)
     except subprocess.TimeoutExpired as e:
@@ -273,7 +272,7 @@ STAGES = (("変換", stage_convert), ("コンパイル", stage_compile), ("リ�
 
 
 def run_all(jobs: list[Job], workers: int) -> None:
-    """全件を、段階ごとに（全件変換 → 全件コンパイル → 全件リンク → 全件実行の順に）進める。
+    """Run the test suite one stage at a time.
 
     失敗は、その場で表示する。終わったテスト（失敗、キャッシュ済み）は、次の段階へ進まない。
     perf/ は、実行時間を測るので、並列にせず、最後に 1 件ずつ、全段階を続けて行う。
@@ -332,7 +331,7 @@ def run_ref(path: Path) -> subprocess.CompletedProcess:
 
 
 def ref_only(files: list[Path], verbose: bool) -> int:
-    """テストを CPython だけで 2 回実行し、出力が毎回同じか、終了コードが何かを調べる。"""
+    """Run each test twice with CPython to check determinism and exit codes."""
     unstable, nonzero = [], []
     for f in files:
         a, b = run_ref(f), run_ref(f)

@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import ast
+from typing import TYPE_CHECKING
 
 from .types import BOTTOM, Type, fill_holes
+
+if TYPE_CHECKING:
+    from .classes import ClassInfo
 
 
 class Var:
@@ -68,7 +72,7 @@ class FuncInfo:
         self.has_value_return = False
         self.is_gen = False  # contains yield (a generator function)
         self.called = False
-        self.cls = None  # for a method, its class (ClassInfo)
+        self.cls: ClassInfo | None = None
         self.kind = "func"  # method kind: method / static / classmethod / getter / setter
         self.virtual_root: FuncInfo | None = None  # when overriding a base method, the root of the override family
         self.overrides: list[FuncInfo] = []  # at the root, the overrides in this family (derived-class definitions)

@@ -1,9 +1,9 @@
 """Small syntax rewrites (AST).
 
-  - Turn a statement-level conditional expression `print(a) if c else print(b)` into an if statement.
-  - Turn argument-less `list()` and `dict()` into `[]` and `{}` (when the user has not defined those names).
-  - Turn `__debug__` into `True` (matching CPython without -O).
-  - Turn `zip(*x)` into `__zip_star(x)` (a transpose; the result is a list of tuples whose length is decided at runtime).
+- Turn a statement-level conditional expression `print(a) if c else print(b)` into an if statement.
+- Turn argument-less `list()` and `dict()` into `[]` and `{}` (when the user has not defined those names).
+- Turn `__debug__` into `True` (matching CPython without -O).
+- Turn `zip(*x)` into `__zip_star(x)` (a transpose; the result is a list of tuples whose length is decided at runtime).
 """
 
 from __future__ import annotations

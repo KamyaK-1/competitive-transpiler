@@ -1,8 +1,8 @@
 """Observe one conversion in an isolated interpreter, outside CLI timing."""
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path.cwd()))

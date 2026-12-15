@@ -17,7 +17,7 @@ from pathlib import Path
 
 
 def environments(root: Path) -> list[tuple[int, dict]]:
-    """同じ内容の環境をまとめ、(ジョブ数, 環境) の一覧にする。"""
+    """Group identical environments into (job count, environment) pairs."""
     groups: dict[str, int] = {}
     for path in sorted(root.rglob("environment*.json")):
         try:

@@ -8,11 +8,11 @@ If all imports in the try body succeed, keep only the body (and else); if any fa
 from __future__ import annotations
 
 import ast
+import importlib
+import sys
 
 from .names import NameGen
 from .scopes import stmt_lists
-import importlib
-import sys
 
 IMPORT_ERRORS = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
 
@@ -39,8 +39,11 @@ def _is_submodule(module: str, name: str) -> bool:
 
 
 def importable(s: ast.stmt) -> bool:
-    """Whether the import succeeds in CPython. Standard libraries succeed (unsupported ones become compile errors later).
-    Non-standard modules (numpy, tqdm, pypyjit, etc.) are assumed not to be installed and are treated as failing."""
+    """Predict whether the import succeeds in CPython.
+
+    Standard libraries succeed (unsupported ones become compile errors later).
+    Non-standard modules (numpy, tqdm, pypyjit, etc.) are assumed not to be installed and are treated as failing.
+    """
     if isinstance(s, ast.Import):
         return all(stdlib_has(a.name, []) for a in s.names)
     assert isinstance(s, ast.ImportFrom)
@@ -86,7 +89,8 @@ def rename_handler_vars(tree: ast.Module, gen: NameGen | None = None) -> ast.Mod
     """Give the e in `except E as e:` a distinct name per except clause.
 
     Python deletes e when leaving the except body, so the same name can be reused for different exception types (`except A as e` and
-    `except B as e`). Each name has a single type variable, so split the name per except clause."""
+    `except B as e`). Each name has a single type variable, so split the name per except clause.
+    """
     gen = gen or NameGen(tree)
 
     def visit(node: ast.AST) -> None:

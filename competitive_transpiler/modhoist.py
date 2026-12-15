@@ -16,12 +16,12 @@ compile error):
 from __future__ import annotations
 
 import ast
+import symtable
 from collections import Counter
 
 from .names import NameGen
 from .scopes import COMPOUND, class_definition_loads, module_binding_counts
 from .scopes import global_names as declared_global_names
-
 
 
 def has_defaults(f: ast.FunctionDef) -> bool:
@@ -69,7 +69,7 @@ def hoist_module_defs(tree: ast.Module) -> ast.Module:
 # ---------------------------------------------------------------------------------------------------------------------
 # Move classes inside functions to just before the function (module level)
 
-def descendants(table: "symtable.SymbolTable"):  # type: ignore[name-defined]
+def descendants(table: symtable.SymbolTable):
     for c in table.get_children():
         yield c
         yield from descendants(c)
@@ -92,7 +92,6 @@ def hoist_local_classes(tree: ast.Module, gen: NameGen | None = None) -> ast.Mod
     if not any(isinstance(st, ast.ClassDef) for f in funcs for st in f.body):
         return tree
     gen = gen or NameGen(tree)
-    import symtable
 
     try:
         mod_table = symtable.symtable(ast.unparse(tree), "<module>", "exec")

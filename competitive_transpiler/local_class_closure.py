@@ -8,6 +8,30 @@ from .names import NameGen
 from .scopes import class_definition_loads, module_binding_counts
 
 
+class _Rewrite(ast.NodeTransformer):
+    def __init__(self, class_name: str, fields: dict[str, str], receiver: str | None = None):
+        self.class_name = class_name
+        self.fields = fields
+        self.receiver = receiver
+
+    def capture(self, name: str) -> ast.expr:
+        if not self.receiver:
+            return ast.Name(id=name, ctx=ast.Load())
+        return ast.Attribute(value=ast.Name(id=self.receiver, ctx=ast.Load()),
+                             attr=self.fields[name], ctx=ast.Load())
+
+    def visit_Name(self, node: ast.Name) -> ast.expr:
+        if self.receiver and node.id in self.fields and isinstance(node.ctx, ast.Load):
+            return ast.copy_location(self.capture(node.id), node)
+        return node
+
+    def visit_Call(self, node: ast.Call) -> ast.Call:
+        self.generic_visit(node)
+        if isinstance(node.func, ast.Name) and node.func.id == self.class_name:
+            node.args.extend(self.capture(name) for name in self.fields)
+        return node
+
+
 def lift_local_class_closures(tree: ast.Module, gen: NameGen) -> ast.Module:
     try:
         symbols = symtable.symtable(ast.unparse(tree), '<module>', 'exec')
@@ -72,8 +96,8 @@ def lift_local_class_closures(tree: ast.Module, gen: NameGen) -> ast.Module:
             parents = {id(child): parent for parent in ast.walk(fn) for child in ast.iter_child_nodes(parent)}
             uses = [n for n in ast.walk(fn) if isinstance(n, ast.Name) and n.id == cls.name]
             if any(not isinstance(n.ctx, ast.Load) or not (
-                    isinstance(parents[id(n)], ast.Call) and parents[id(n)].func is n
-                    or isinstance(parents[id(n)], ast.Subscript)) for n in uses):
+                    isinstance(parent := parents[id(n)], ast.Call) and parent.func is n
+                    or isinstance(parent, ast.Subscript)) for n in uses):
                 continue
             if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == cls.name
                    and (n.keywords or any(isinstance(a, ast.Starred) for a in n.args)) for n in ast.walk(fn)):
@@ -87,30 +111,13 @@ def lift_local_class_closures(tree: ast.Module, gen: NameGen) -> ast.Module:
             fields = {name: gen.fresh('__local_capture_' + name) for name in ordered}
             params = {name: gen.fresh('__local_arg_' + name) for name in ordered}
 
-            class Rewrite(ast.NodeTransformer):
-                def __init__(self, receiver=None):
-                    self.receiver = receiver
-
-                def visit_Name(self, node):
-                    if self.receiver and node.id in fields and isinstance(node.ctx, ast.Load):
-                        return ast.copy_location(ast.Attribute(value=ast.Name(id=self.receiver, ctx=ast.Load()),
-                                                              attr=fields[node.id], ctx=ast.Load()), node)
-                    return node
-
-                def visit_Call(self, node):
-                    node = self.generic_visit(node)
-                    if isinstance(node.func, ast.Name) and node.func.id == cls.name:
-                        node.args.extend(ast.Attribute(value=ast.Name(id=self.receiver, ctx=ast.Load()),
-                                                       attr=fields[name], ctx=ast.Load()) if self.receiver
-                                         else ast.Name(id=name, ctx=ast.Load()) for name in ordered)
-                    return node
-
             for m in methods:
                 receiver = m.args.args[0].arg
-                m.body = [Rewrite(receiver).visit(s) for s in m.body]
+                rewrite = _Rewrite(cls.name, fields, receiver)
+                m.body = [rewrite.visit(s) for s in m.body]
             if init is None:
                 init = ast.FunctionDef(name='__init__', args=ast.arguments(posonlyargs=[], args=[ast.arg(arg='self')],
-                                       kwonlyargs=[], kw_defaults=[], defaults=[]), body=[ast.Pass()], decorator_list=[])
+                                       kwonlyargs=[], kw_defaults=[], defaults=[]), body=[ast.Pass()], decorator_list=[], type_params=[])
                 cls.body.insert(0, init)
             receiver = init.args.args[0].arg
             init.args.args.extend(ast.arg(arg=params[name]) for name in ordered)
@@ -118,7 +125,8 @@ def lift_local_class_closures(tree: ast.Module, gen: NameGen) -> ast.Module:
                                                                attr=fields[name], ctx=ast.Store())],
                                         value=ast.Name(id=params[name], ctx=ast.Load())) for name in ordered]
             fn.body.remove(cls)
-            fn.body = [Rewrite().visit(s) for s in fn.body]
+            rewrite = _Rewrite(cls.name, fields)
+            fn.body = [rewrite.visit(s) for s in fn.body]
             lifted.append(cls)
     if lifted:
         position = next((i for i, s in enumerate(tree.body) if not isinstance(s, (ast.Import, ast.ImportFrom))), len(tree.body))

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import functools
 import re
+from dataclasses import dataclass
 
 Tok = tuple[str, str]
 IDENT = re.compile(r"[A-Za-z_]\w*")
@@ -86,6 +86,7 @@ def scan(code: str, *, generated: bool = False) -> Stream:
     shift = splice = 0
     for match in _TOKEN.finditer(logical):
         kind, text = match.lastgroup, match[0]
+        assert kind is not None  # Every token alternative is a named group.
         start = match.start() + shift
         while splice < len(splices) and splices[splice].start() < match.end() + shift:
             shift += len(splices[splice][0])

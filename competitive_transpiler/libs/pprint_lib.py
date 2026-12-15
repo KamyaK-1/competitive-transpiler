@@ -5,7 +5,22 @@ from __future__ import annotations
 import ast
 
 from ..errors import CompileError
-from ..types import BOOL, BOTTOM, BYTES, FLOAT, INT, NONE, STR, TDict, TList, TSet, TTuple, TVTuple, Type, unopt
+from ..types import (
+    BOOL,
+    BOTTOM,
+    BYTES,
+    FLOAT,
+    INT,
+    NONE,
+    STR,
+    TDict,
+    TList,
+    TSet,
+    TTuple,
+    TVTuple,
+    Type,
+    unopt,
+)
 from .io_lib import STRINGIO
 from .registry import INT_KIND, LIBS, OPT_INT_KIND, Kind, P, _plain
 

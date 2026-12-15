@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+
 from .scopes import count_binds
 
 

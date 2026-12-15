@@ -1,7 +1,8 @@
 """heapq (heappush, heappop, heapify, heappushpop, heapreplace) and bisect. C++ implementation: runtime/24_heapq_bisect.h.
 
 The first argument is a list; its element type comes from the passed value (e.g. the first push into an empty list).
-heapq.merge has the same form as itertools and lives in ITERTOOLS in stdlib.py."""
+heapq.merge has the same form as itertools and lives in ITERTOOLS in stdlib.py.
+"""
 
 from __future__ import annotations
 

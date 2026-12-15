@@ -55,12 +55,15 @@ class SetContext(ast.NodeTransformer):
                 return TARGETS[t.attr]
             return None
 
-        if not any(setter(t) for t in node.targets):
-            return node
         if len(node.targets) == 1:
-            call = ast.Call(func=ast.Name(id=setter(node.targets[0]), ctx=ast.Load()),
+            fn = setter(node.targets[0])
+            if fn is None:
+                return node
+            call = ast.Call(func=ast.Name(id=fn, ctx=ast.Load()),
                             args=[node.value], keywords=[])
             return ast.copy_location(ast.Expr(value=call), node)
+        if not any(setter(t) for t in node.targets):
+            return node
         while True:
             name = f"__dec_context_value_{self.counter}"
             self.counter += 1
@@ -100,6 +103,6 @@ def rewrite_decimal_context(tree: ast.Module) -> ast.Module:
                 if not s.names:
                     continue
             out.append(s)
-        node.body = out or [ast.Pass()]
+        body[:] = out or [ast.Pass()]
     ast.fix_missing_locations(tree)
     return tree

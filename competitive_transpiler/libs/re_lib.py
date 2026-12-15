@@ -1,15 +1,27 @@
 """re: regular expressions (same syntax and behavior as Python re; strings are assumed ASCII). C++ implementation: runtime/43_re.h (backtracking).
 
 For functions whose result type depends on the pattern group count (findall, split), the pattern must be a string literal (or a variable assigned once
-from a string literal) or the result of `re.compile(literal)`. Compiled pattern types differ by group count."""
+from a string literal) or the result of `re.compile(literal)`. Compiled pattern types differ by group count.
+"""
 
 from __future__ import annotations
 
 import ast
 
 from ..errors import CompileError
-from ..types import BOOL, BOTTOM, INT, STR, TDict, TList, TTuple, TVTuple, Type, opt_of
-from .registry import INT_KIND, LIBS, Kind, P, STR_KIND, _plain
+from ..types import (
+    BOOL,
+    BOTTOM,
+    INT,
+    STR,
+    TDict,
+    TList,
+    TTuple,
+    TVTuple,
+    Type,
+    opt_of,
+)
+from .registry import INT_KIND, LIBS, STR_KIND, Kind, P, _plain
 
 LIBS.module("re", runtime=("re",))
 

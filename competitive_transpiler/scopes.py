@@ -22,7 +22,8 @@ def import_names(n: ast.Import | ast.ImportFrom) -> set[str]:
 def bound_names(root: ast.AST, skip_ids: frozenset[int] | set[int] = frozenset(), imports: bool = False) -> set[str]:
     """Names bound somewhere under root (including nested scopes). Clauses in skip_ids are not counted.
 
-    If imports=True, names introduced by imports are included."""
+    If imports=True, names introduced by imports are included.
+    """
     names: set[str] = set()
     for n in ast.walk(root):
         if id(n) in skip_ids:
@@ -63,8 +64,11 @@ def global_names(tree: ast.AST) -> set[str]:
 
 
 def count_binds(nodes: list[ast.AST], name: str) -> int:
-    """The number of places under nodes (e.g. an `ast.walk` result) that bind name. Hard-to-count bindings (parameters, global, def, class, import, except)
-    are counted as 2 so that they are excluded from the one-binding check."""
+    """Count the places under nodes that bind name.
+
+    Hard-to-count bindings (parameters, global, def, class, import, except)
+    are counted as 2 so that they are excluded from the one-binding check.
+    """
     n = 0
     for x in nodes:
         if isinstance(x, ast.Name) and x.id == name and isinstance(x.ctx, (ast.Store, ast.Del)):
@@ -89,7 +93,8 @@ def stmt_lists(node: ast.AST) -> list[list[ast.stmt]]:
     """Statement lists directly owned by node: body, orelse, finalbody, except bodies, and match case bodies (IfExp and Lambda bodies are expressions and are not included).
 
     Used by processing that recursively walks statement lists. Code that visits all nodes with `ast.walk` also visits ExceptHandler and match_case nodes,
-    so use walk_stmt_lists (using this function would process except and case bodies twice)."""
+    so use walk_stmt_lists (using this function would process except and case bodies twice).
+    """
     out = [sub for field in ("body", "orelse", "finalbody") if isinstance(sub := getattr(node, field, None), list)]
     out += [h.body for h in getattr(node, "handlers", [])]
     out += [c.body for c in getattr(node, "cases", [])]

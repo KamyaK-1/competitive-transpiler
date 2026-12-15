@@ -92,9 +92,10 @@ def rewrite_redefined_functions(tree: ast.Module, gen: NameGen) -> ast.Module:
             s.name = fresh
             fd: ast.stmt = s
         else:
-            lam = s.value  # type: ignore[attr-defined]
+            assert isinstance(s, ast.Assign) and isinstance(s.value, ast.Lambda)
+            lam = s.value
             fd = ast.FunctionDef(name=fresh, args=lam.args, body=[ast.copy_location(ast.Return(value=lam.body), s)],
-                                 decorator_list=[], returns=None, type_comment=None)
+                                 decorator_list=[], returns=None, type_comment=None, type_params=[])
             ast.copy_location(fd, s)
         assign = ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())], value=ast.Name(id=fresh, ctx=ast.Load()))
         ast.copy_location(assign, s)

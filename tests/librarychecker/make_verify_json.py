@@ -1,4 +1,4 @@
-"""solutions/*.py から、competitive-verifier の verify_files.json を作る。
+"""Build competitive-verifier's verify_files.json from solutions/*.py.
 
 解答の先頭付近の `# competitive-verifier: PROBLEM <URL>` から、問題の URL を読む。
 コンパイル（変換と g++）は、解答ごとに 1 回だけ行われ、テストケースごとに、できた実行ファイルが呼ばれる。
@@ -28,7 +28,7 @@ ATTR = re.compile(r"#\s*competitive-verifier:\s*PROBLEM\s+(\S+)")
 
 
 def time_limit(problem_url: str) -> float:
-    """検証で使う制限時間（秒）。キャッシュにある info.toml の timelimit の TLE_FACTOR 倍。なければ DEFAULT_TLE。"""
+    """Return the scaled time limit in seconds, falling back to DEFAULT_TLE."""
     name = problem_url.rstrip("/").rsplit("/", 1)[-1]
     for info in CACHE.glob(f"*/{name}/info.toml"):
         limit = tomllib.loads(info.read_text(encoding="utf-8")).get("timelimit")

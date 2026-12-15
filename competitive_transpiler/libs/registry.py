@@ -18,11 +18,25 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..errors import CompileError
-from ..types import BOOL, BOTTOM, BYTES, INT, NONE, STR, TFunc, TOpaque, TOpt, Type, is_intlike, is_numeric, unopt
+from ..types import (
+    BOOL,
+    BOTTOM,
+    BYTES,
+    INT,
+    NONE,
+    STR,
+    TFunc,
+    TOpaque,
+    TOpt,
+    Type,
+    is_intlike,
+    is_numeric,
+    unopt,
+)
 
 if TYPE_CHECKING:
     from ..codegen import CodeGen
@@ -145,8 +159,11 @@ class Registry:
 
     # ------------------------------------------------------------ registration
     def module(self, name: str, *paths: str, runtime: tuple[str, ...] = ()) -> None:
-        """Begin a library declaration. runtime lists runtime files emitted when used (names from runtime/ORDER).
-        Files listed here are not selected by generated C++ names; they are selected only when this library's functions/methods are used."""
+        """Begin a library declaration.
+
+        runtime lists runtime files emitted when used (names from runtime/ORDER).
+        Files listed here are not selected by generated C++ names; they are selected only when this library's functions/methods are used.
+        """
         self.current = name
         self.runtime[name] = tuple(runtime)
         if name not in self.modules:
@@ -161,7 +178,7 @@ class Registry:
 
     def slice_type(self) -> TOpaque | None:
         """The built-in slice object type (libs/slice_lib.py)."""
-        return next((t for t in self.types if t.name == "slice"), None)
+        return next((t for t in self.types if isinstance(t, TOpaque) and t.name == "slice"), None)
 
     def func(self, path: str, params: list[P], returns: Type | Callable[[dict[str, Type]], Type], cpp: str,
              check: Callable | None = None, build: Callable[[dict[str, str]], str] | None = None,
@@ -358,11 +375,11 @@ class Registry:
             code = gen.unwrap(code, "AttributeError", f"'NoneType' object has no attribute '{attr}'")
         return spec.cpp.format(self=code)
 
-    def emit_binop(self, gen: "CodeGen", op: str, l: str, lt: Type, r: str, rt: Type) -> str:
+    def emit_binop(self, gen: "CodeGen", op: str, left: str, lt: Type, right: str, rt: Type) -> str:
         spec = self.find_binop(op, lt, rt)
         assert spec is not None
-        lc = gen.as_int(l, lt) if is_intlike(lt) else l
-        rc = gen.as_int(r, rt) if is_intlike(rt) else r
+        lc = gen.as_int(left, lt) if is_intlike(lt) else left
+        rc = gen.as_int(right, rt) if is_intlike(rt) else right
         return spec.cpp.format(l=lc, r=rc)
 
     def emit_unary(self, op: str, x: str, t: Type) -> str:
@@ -373,4 +390,3 @@ LIBS = Registry()
 
 # Numbers (int, float, bool, and library types convertible to float); convert to double
 NUM_KIND = Kind("number", lambda t: is_numeric(t) or ("float", t) in LIBS.unaries, lambda gen, e, code, t: gen.as_double(code))
-

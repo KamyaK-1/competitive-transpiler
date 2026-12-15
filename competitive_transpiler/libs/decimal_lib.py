@@ -1,7 +1,8 @@
 """decimal: Decimal (finite values only; Infinity and NaN are unsupported). C++ implementation: runtime/42_decimal.h.
 
 Context assignments to prec, rounding, Emax and Emin are rewritten to setter calls.
-Rounding modes (e.g. `decimal.ROUND_HALF_UP`) are str values as in CPython."""
+Rounding modes (e.g. `decimal.ROUND_HALF_UP`) are str values as in CPython.
+"""
 
 from __future__ import annotations
 

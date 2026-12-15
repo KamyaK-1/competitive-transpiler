@@ -5,7 +5,6 @@ from .libs.io_lib import STRINGIO
 from .libs.sys_lib import TEXT_STREAM
 from .types import BOTTOM, NONE, TUnion, Type, unopt
 
-
 TEXT_STREAM_TYPES = {FILE, STRINGIO, TEXT_STREAM}
 
 
