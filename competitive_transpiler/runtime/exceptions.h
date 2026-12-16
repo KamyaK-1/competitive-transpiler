@@ -138,10 +138,31 @@ bool FlushAtExit() {
   }
 }
 
-// An exception nothing caught: print "<type>: <message>" and end with status 1,
-// like Python.
+// sys.exit must unwind through finally blocks and can be caught by user code.
+[[noreturn]] inline void Exit() { throw PyException("SystemExit", {}); }
+
+template <typename T>
+[[noreturn]] void Exit(const T& code) {
+  throw PyException("SystemExit", {ArgV(code)});
+}
+
+// Only an uncaught SystemExit sets the process status.
 [[noreturn]] inline void ReportUncaught(const PyException& e) {
   std::fflush(stdout);
+  if (e.type == "SystemExit") {
+    if (e.args.empty()) ExitProcess(0);
+    if (e.args.size() == 1) {
+      const auto& code = e.args.front();
+      if (std::holds_alternative<NoneType>(code)) ExitProcess(0);
+      if (const auto* b = std::get_if<bool>(&code)) ExitProcess(*b);
+      if (const auto* n = std::get_if<int64_t>(&code))
+        ExitProcess(static_cast<int>(*n & 255));
+    }
+    const auto text = e.Str();
+    std::fwrite(text.data(), 1, text.size(), stderr);
+    std::fputc('\n', stderr);
+    ExitProcess(1);
+  }
   const std::string message = e.Str();
   const char* type = e.type == "UnsupportedOperation"
                          ? "io.UnsupportedOperation"
