@@ -243,7 +243,7 @@ inline List<Str> StreamReadlines(const TextStream& stream,
     if (line.empty()) break;
     total += static_cast<int64_t>(line.size());
     lines.vec().push_back(std::move(line));
-    if (hint.value_or(0) > 0 && total >= *hint) break;
+    if (hint.value_or(0) > 0 && total > *hint) break;
   }
   return lines;
 }

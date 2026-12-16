@@ -137,7 +137,7 @@ LIBS.attr(TEXT_STREAM, "closed", BOOL, "rt::StreamClosed({self})")
 LIBS.attr(TEXT_STREAM, "mode", STR, "rt::StreamMode({self})")
 for path, accessor in STREAM_ACCESSORS.items():
     LIBS.const(f"{path}.closed", BOOL, f"rt::StreamClosed(rt::{accessor}())")
-for name, cpp, _, _ in STREAM_METHODS:
+for name, cpp, _, param in STREAM_METHODS:
     method = f"sys.stdin.buffer.{name}"
     receiver = "rt::StreamBuffer(rt::Stdin(), rt::OriginalStdin())"
     STDIO_METHOD_RECEIVERS[method] = receiver
@@ -146,9 +146,9 @@ for name, cpp, _, _ in STREAM_METHODS:
     )
     LIBS.func(
         method,
-        [],
+        [P(param, OPT_INT_KIND, "std::nullopt")],
         returns,
-        f"rt::{wrapper}(rt::{cpp}({receiver}))",
+        f"rt::{wrapper}(rt::{cpp}({receiver}, {{{param}}}))",
         callable_params=(),
     )
 receiver = "rt::StreamBuffer(rt::Stdout(), rt::OriginalStdout())"

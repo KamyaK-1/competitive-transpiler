@@ -1,0 +1,6 @@
+f = open(0)
+print(f.readlines(3))
+print(f.readlines(4))
+print(f.readlines(1))
+print(f.readlines())
+print(f.read())

@@ -168,13 +168,17 @@ inline Str FileReadline(const File& f,
   return out;
 }
 
-// f.readlines(), and iterating over f (the rest of the lines)
-inline List<Str> FileReadlines(const File& f) {
+// f.readlines(hint=-1), and iterating over f (the rest of the lines)
+inline List<Str> FileReadlines(const File& f,
+                               std::optional<int64_t> hint = std::nullopt) {
   List<Str> lines;
+  int64_t total = 0;
   for (;;) {
     Str line = FileReadline(f);
     if (line.empty()) break;
+    total += static_cast<int64_t>(line.size());
     lines.vec().push_back(std::move(line));
+    if (hint.value_or(0) > 0 && total > *hint) break;
   }
   return lines;
 }

@@ -119,7 +119,13 @@ LIBS.method(
     STR,
     "rt::FileReadline({self}, {size})",
 )
-LIBS.method(FILE, "readlines", [], TList(STR), "rt::FileReadlines({self})")
+LIBS.method(
+    FILE,
+    "readlines",
+    [P("hint", OPT_INT_KIND, "std::optional<int64_t>()")],
+    TList(STR),
+    "rt::FileReadlines({self}, {hint})",
+)
 LIBS.method(
     FILE, "write", [P("s", STR_KIND)], INT, "rt::FileWrite({self}, {s})"
 )
