@@ -14,6 +14,8 @@ from . import (  # noqa: F401
 
 # isort: split
 from . import (  # noqa: F401
+    cmath_lib,
+    complex_lib,
     fractions_lib,
     heapq_lib,
     math_lib,

@@ -101,6 +101,28 @@ V& At(const Dict<K, V>& dict, double key) {
 }
 #endif
 
+// dict[complex] against a plain numeric-keyed dict: only a complex with a
+// zero imaginary part can match, through its real part (1+0j matches 1).
+template <typename K, typename V,
+          typename = std::enable_if_t<IsInt<K> || std::is_floating_point_v<K>>>
+V& At(const Dict<K, V>& dict, Complex key) {
+  K converted;
+  if (ComplexKey(key, converted)) return At(dict, converted);
+  if (dict.Mode() == 2) {
+    static V zero;
+    zero = V();
+    return zero;
+  }
+  if (dict.Mode() == 1) {
+    // A defaultdict would insert a complex key; a plain numeric-keyed dict
+    // cannot hold every complex key.
+    Fatal("TypeError", std::is_floating_point_v<K>
+                           ? "complex key for a float-keyed defaultdict"
+                           : "complex key for an integer-keyed defaultdict");
+  }
+  RaiseKeyError(key);
+}
+
 struct SliceBounds {
   int64_t start;
   int64_t step;
@@ -201,6 +223,23 @@ template <typename K, typename V,
           typename = std::enable_if_t<std::is_floating_point_v<K>>>
 V& At(const Dict<K, V>& dict, const Int& key) {
   return At(dict, static_cast<K>(key));
+}
+
+// Look up a complex-keyed dict with an integer
+template <typename V, typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+V& At(const Dict<Complex, V>& dict, const Probe& key) {
+  Complex converted;
+  if (ComplexKey(key, converted)) return At(dict, converted);
+  if (dict.Mode() == 2) {
+    static V zero;
+    zero = V();
+    return zero;
+  }
+  if (dict.Mode() == 1) {
+    Fatal("TypeError", "int key for a complex-keyed defaultdict");
+  }
+  RaiseKeyError(key);
 }
 #endif
 

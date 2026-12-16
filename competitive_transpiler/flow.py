@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from .types import (
     BOOL,
+    COMPLEX,
     FLOAT,
     INT,
     NONE,
@@ -69,7 +70,9 @@ def compatible(s: Type, d: Type, by_value: bool = True) -> bool:
         return compatible(
             s.inner, d
         )  # unwrapping is checked by another mechanism
-    if s in (INT, BOOL, FLOAT) and d in (INT, BOOL, FLOAT):
+    if s in (INT, BOOL, FLOAT) and (
+        d in (INT, BOOL, FLOAT) or (by_value and d == COMPLEX)
+    ):
         return True
     if s == NONE and isinstance(d, TClass):
         return True

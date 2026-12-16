@@ -17,6 +17,30 @@ void SetItem(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
   dict.Upsert(key, value) = value;
 }
 
+template <typename K, typename V,
+          typename = std::enable_if_t<IsInt<K> || std::is_floating_point_v<K>>>
+void SetItem(const Dict<K, V>& dict, Complex key,
+             const typename Identity<V>::Type& value) {
+  K converted;
+  if (!ComplexKey(key, converted))
+    Fatal("TypeError", std::is_floating_point_v<K>
+                           ? "complex key for a float-keyed dict"
+                           : "complex key for an integer-keyed dict");
+  SetItem(dict, converted, value);
+}
+
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+template <typename V, typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+void SetItem(const Dict<Complex, V>& dict, const Probe& key,
+             const typename Identity<V>::Type& value) {
+  Complex converted;
+  if (!ComplexKey(key, converted))
+    Fatal("TypeError", "int key for a complex-keyed dict");
+  SetItem(dict, converted, value);
+}
+#endif
+
 template <typename K, typename V>
 V Get(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
       const typename Identity<V>::Type& fallback) {
@@ -31,6 +55,27 @@ V Get(const Dict<K, V>& dict, double key,
   return IntegralFloatKey(key, converted) ? Get(dict, converted, fallback)
                                           : fallback;
 }
+
+// A complex key matches a plain numeric key only when it is a real number
+// equal to it (1+0j matches 1, 1.0 and True), as in CPython.
+template <typename K, typename V,
+          typename = std::enable_if_t<IsInt<K> || std::is_floating_point_v<K>>>
+V Get(const Dict<K, V>& dict, Complex key,
+      const typename Identity<V>::Type& fallback) {
+  K converted;
+  return ComplexKey(key, converted) ? Get(dict, converted, fallback) : fallback;
+}
+
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+// The reverse: an int key into a complex-keyed dict.
+template <typename V, typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+V Get(const Dict<Complex, V>& dict, const Probe& key,
+      const typename Identity<V>::Type& fallback) {
+  Complex converted;
+  return ComplexKey(key, converted) ? Get(dict, converted, fallback) : fallback;
+}
+#endif
 
 template <typename K, typename V>
 V SetDefault(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
@@ -47,6 +92,30 @@ V SetDefault(const Dict<K, V>& dict, double key,
   return SetDefault(dict, converted, value);
 }
 
+template <typename K, typename V,
+          typename = std::enable_if_t<IsInt<K> || std::is_floating_point_v<K>>>
+V SetDefault(const Dict<K, V>& dict, Complex key,
+             const typename Identity<V>::Type& value) {
+  K converted;
+  if (!ComplexKey(key, converted))
+    Fatal("TypeError", std::is_floating_point_v<K>
+                           ? "complex key for a float-keyed dict"
+                           : "complex key for an integer-keyed dict");
+  return SetDefault(dict, converted, value);
+}
+
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+template <typename V, typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+V SetDefault(const Dict<Complex, V>& dict, const Probe& key,
+             const typename Identity<V>::Type& value) {
+  Complex converted;
+  if (!ComplexKey(key, converted))
+    Fatal("TypeError", "int key for a complex-keyed dict");
+  return SetDefault(dict, converted, value);
+}
+#endif
+
 template <typename K, typename V>
 V DictPop(const Dict<K, V>& dict, const typename Identity<K>::Type& key) {
   auto* entry = dict.Find(key);
@@ -62,6 +131,24 @@ V DictPop(const Dict<K, V>& dict, double key) {
   if (!IntegralFloatKey(key, converted)) RaiseKeyError(key);
   return DictPop(dict, converted);
 }
+
+template <typename K, typename V,
+          typename = std::enable_if_t<IsInt<K> || std::is_floating_point_v<K>>>
+V DictPop(const Dict<K, V>& dict, Complex key) {
+  K converted;
+  if (!ComplexKey(key, converted)) RaiseKeyError(key);
+  return DictPop(dict, converted);
+}
+
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+template <typename V, typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+V DictPop(const Dict<Complex, V>& dict, const Probe& key) {
+  Complex converted;
+  if (!ComplexKey(key, converted)) RaiseKeyError(key);
+  return DictPop(dict, converted);
+}
+#endif
 
 template <typename K, typename V>
 V DictPop(const Dict<K, V>& dict, const typename Identity<K>::Type& key,
@@ -81,6 +168,26 @@ V DictPop(const Dict<K, V>& dict, double key,
                                           : fallback;
 }
 
+template <typename K, typename V,
+          typename = std::enable_if_t<IsInt<K> || std::is_floating_point_v<K>>>
+V DictPop(const Dict<K, V>& dict, Complex key,
+          const typename Identity<V>::Type& fallback) {
+  K converted;
+  return ComplexKey(key, converted) ? DictPop(dict, converted, fallback)
+                                    : fallback;
+}
+
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+template <typename V, typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+V DictPop(const Dict<Complex, V>& dict, const Probe& key,
+          const typename Identity<V>::Type& fallback) {
+  Complex converted;
+  return ComplexKey(key, converted) ? DictPop(dict, converted, fallback)
+                                    : fallback;
+}
+#endif
+
 // dict.pop(key, None): the value as T (an optional of the value type), or None
 // when the key is missing.
 template <typename T, typename K, typename V>
@@ -98,6 +205,22 @@ T PopOpt(const Dict<K, V>& dict, double key) {
   K converted;
   return IntegralFloatKey(key, converted) ? PopOpt<T>(dict, converted) : T();
 }
+
+template <typename T, typename K, typename V,
+          typename = std::enable_if_t<IsInt<K> || std::is_floating_point_v<K>>>
+T PopOpt(const Dict<K, V>& dict, Complex key) {
+  K converted;
+  return ComplexKey(key, converted) ? PopOpt<T>(dict, converted) : T();
+}
+
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+template <typename T, typename V, typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+T PopOpt(const Dict<Complex, V>& dict, const Probe& key) {
+  Complex converted;
+  return ComplexKey(key, converted) ? PopOpt<T>(dict, converted) : T();
+}
+#endif
 
 template <typename K, typename V>
 void Update(const Dict<K, V>& dict, const Dict<K, V>& other) {

@@ -26,6 +26,7 @@ from .types import (
     BOOL,
     BOTTOM,
     BYTES,
+    COMPLEX,
     FLOAT,
     INT,
     NONE,
@@ -85,6 +86,8 @@ def py_type_name(t: Type) -> str:
         return "int"
     if t == FLOAT:
         return "float"
+    if t == COMPLEX:
+        return "complex"
     if t == BOOL:
         return "bool"
     if t == STR:
@@ -247,7 +250,9 @@ class UnionInfer:
         cands: list[ast.expr] = []
         if isinstance(e, ast.Call):
             f = e.func
-            if (
+            if (self.native_path(f, scope) or "").startswith("cmath."):
+                cands = [*e.args, *(k.value for k in e.keywords)]
+            elif (
                 isinstance(f, ast.Attribute)
                 and self.native_path(f, scope) is None
                 and not (
@@ -483,7 +488,8 @@ class UnionInfer:
                 return None
             lt, rt = (a, ot) if e.left is child else (ot, a)
             if (
-                (lt in NUMBERS and is_sequence(rt))
+                COMPLEX in (lt, rt)
+                or (lt in NUMBERS and is_sequence(rt))
                 or (is_sequence(lt) and rt in NUMBERS)
                 or (
                     is_sequence(lt)
@@ -570,7 +576,7 @@ class UnionInfer:
                 "TypeError",
                 f"float() argument must be a string or a real number, not '{name}'",
             )
-        if fn == "abs" and not number:
+        if fn == "abs" and not number and a != COMPLEX:
             return ("TypeError", f"bad operand type for abs(): '{name}'")
         if fn == "round" and not number:
             return ("TypeError", f"type {name} doesn't define __round__ method")
@@ -580,6 +586,26 @@ class UnionInfer:
         self, op: ast.operator, lt: Type, rt: Type
     ) -> tuple[str, str] | None:
         """Pairs of primitive types (numbers, str, bytes, list, tuple, dict, set) that Python rejects with TypeError."""
+        if (
+            COMPLEX in (lt, rt)
+            and isinstance(
+                op,
+                (
+                    ast.FloorDiv,
+                    ast.Mod,
+                    ast.BitAnd,
+                    ast.BitOr,
+                    ast.BitXor,
+                    ast.LShift,
+                    ast.RShift,
+                ),
+            )
+            and lt != STR
+        ):
+            return (
+                "TypeError",
+                f"unsupported operand type(s) for {OP_SYMBOLS[type(op)]}: '{py_type_name(lt)}' and '{py_type_name(rt)}'",
+            )
         if (lt in NUMBERS and rt in NUMBERS) or not (
             is_sequence(lt) or is_sequence(rt)
         ):

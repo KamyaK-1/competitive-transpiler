@@ -7,7 +7,6 @@ from .libs import LIBS
 
 SUPPORTED_MODULES = (
     "atexit",
-    "builtins",
     "sys",
     "math",
     "heapq",
@@ -73,6 +72,7 @@ BUILTINS = {
     "__nn",
     "int",
     "float",
+    "complex",
     "str",
     "bool",
     "len",

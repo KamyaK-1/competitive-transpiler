@@ -332,6 +332,9 @@ inline Str FormatStr(const Str& x, const FormatSpec& f) {
   return PadFormatted(g, "", body, '<');
 }
 
+// Complex formatting is defined in complex_format.h.
+Str FormatComplex(const Complex& value, const FormatSpec& f);
+
 template <typename T>
 Str Format(const T& value, const Str& spec) {
   if (spec.empty()) return ToStr(value);
@@ -340,6 +343,8 @@ Str Format(const T& value, const Str& spec) {
     return FormatInt(static_cast<int64_t>(static_cast<bool>(value)), f);
   } else if constexpr (std::is_same_v<T, Int>) {
     return FormatInt(value, f);
+  } else if constexpr (std::is_same_v<T, Complex>) {
+    return FormatComplex(value, f);
   } else if constexpr (std::is_integral_v<T>) {
     return FormatInt(static_cast<int64_t>(value), f);
   } else if constexpr (std::is_floating_point_v<T>) {

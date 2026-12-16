@@ -15,6 +15,76 @@ struct Hasher {
   size_t operator()(const T& value) const { return std::hash<T>()(value); }
 };
 
+// Numeric hashes follow CPython: the exact value modulo 2^61 - 1 (negatives
+// get a sign, and -1 becomes -2, since -1 is reserved). Equal int, float,
+// bool and complex values therefore hash alike — 1, 1.0, True and 1+0j are
+// the same dict key — with no int64 range limit on integral floats.
+// Hasher<Int> (promote mode, below) implements the same int64 formula
+// through Int::Hash().
+template <>
+struct Hasher<int64_t> {
+  size_t operator()(int64_t value) const {
+    constexpr uint64_t kModulus = (uint64_t{1} << 61) - 1;
+    const uint64_t magnitude = value < 0
+                                   ? static_cast<uint64_t>(-(value + 1)) + 1
+                                   : static_cast<uint64_t>(value);
+    int64_t hashed = static_cast<int64_t>(magnitude % kModulus);
+    if (value < 0) hashed = -hashed;
+    return static_cast<size_t>(hashed == -1 ? -2 : hashed);
+  }
+};
+
+template <>
+struct Hasher<double> {
+  size_t operator()(double value) const {
+    return static_cast<size_t>(HashValue(value));
+  }
+
+ private:
+  static int64_t HashValue(double value) {
+    constexpr uint64_t kModulus = (uint64_t{1} << 61) - 1;
+    if (std::isnan(value)) return 0;
+    if (std::isinf(value)) return value > 0 ? 314159 : -314159;
+    if (value == 0.0) return 0;  // also normalizes -0.0
+    int exponent = 0;
+    const double mantissa = std::frexp(std::fabs(value), &exponent);
+    // The scaled mantissa is an integer: the exact significand of the
+    // double, so value == significand * 2^exponent exactly.
+    const uint64_t significand =
+        static_cast<uint64_t>(std::ldexp(mantissa, 53));
+    exponent -= 53;
+    // 2^61 == 1 (mod kModulus), so only the exponent modulo 61 matters.
+    const int shift = ((exponent % 61) + 61) % 61;
+    const uint64_t hashed = static_cast<uint64_t>(
+        (static_cast<unsigned __int128>(significand % kModulus) *
+         (uint64_t{1} << shift)) %
+        kModulus);
+    int64_t result = static_cast<int64_t>(hashed);
+    if (value < 0) result = -result;
+    return result == -1 ? -2 : result;
+  }
+};
+
+template <>
+struct Hasher<float> {
+  size_t operator()(float value) const {
+    return Hasher<double>()(static_cast<double>(value));
+  }
+};
+
+template <>
+struct Hasher<Complex> {
+  size_t operator()(const Complex& value) const {
+    // A zero imaginary part (including -0.0) hashes like the real part
+    // alone, so 1+0j matches 1, 1.0 and True as a key.
+    if (value.imag() == 0.0) return Hasher<double>()(value.real());
+    const uint64_t hashed =
+        static_cast<uint64_t>(Hasher<double>()(value.real())) +
+        static_cast<uint64_t>(Hasher<double>()(value.imag())) * 1000003ULL;
+    return hashed == ~uint64_t{0} ? ~uint64_t{0} - 1 : hashed;
+  }
+};
+
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 template <>
 struct Hasher<Int> {

@@ -103,6 +103,7 @@ def rewrite_type_checks(tree: ast.Module) -> ast.Module:
     names = {
         "int",
         "float",
+        "complex",
         "str",
         "bool",
         "list",

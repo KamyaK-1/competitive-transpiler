@@ -76,6 +76,7 @@ from .types import (
     BYTES,
     CLASS_BASE,
     CLASS_REF,
+    COMPLEX,
     EXC,
     EXC_ARG,
     FLOAT,
@@ -986,7 +987,13 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
                 return opt_of(right)
             return None
         if isinstance(a, ast.Name):
-            m = {"int": INT, "float": FLOAT, "bool": BOOL, "str": STR}
+            m = {
+                "int": INT,
+                "float": FLOAT,
+                "complex": COMPLEX,
+                "bool": BOOL,
+                "str": STR,
+            }
             if a.id in m:
                 return m[a.id]
             if a.id in self.classes:
@@ -1672,6 +1679,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
             "bytes": BYTES,
             "bool": BOOL,
             "float": FLOAT,
+            "complex": COMPLEX,
         }.get(kind.name)
 
     def st_AnnAssign(self, s: ast.AnnAssign, scope: Scope) -> None:
@@ -2448,6 +2456,8 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
             return INT
         if isinstance(v, float):
             return FLOAT
+        if isinstance(v, complex):
+            return COMPLEX
         if isinstance(v, str):
             return STR
         if isinstance(v, bytes):
@@ -3064,6 +3074,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
 
     def ty_Set(self, e: ast.Set, scope: Scope) -> Type:
         t = BOTTOM
+        elements = []
         for x in e.elts:
             if isinstance(x, ast.Starred):
                 xt = self.ty(x.value, scope)
@@ -3076,8 +3087,15 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
                 xt = lv.elem
             else:
                 xt = self.ty(x, scope)
+            elements.append(xt)
+        preserve = COMPLEX in elements
+        for xt in elements:
             try:
-                t = join(t, xt, self.lossy_cb(e, "set element"))
+                t = (
+                    self.join_value_elem(t, xt)
+                    if preserve
+                    else join(t, xt, self.lossy_cb(e, "set element"))
+                )
             except JoinError:
                 raise CompileError(
                     f"set elements have incompatible types: {t} and {xt}",
@@ -3089,6 +3107,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
     def ty_Dict(self, e: ast.Dict, scope: Scope) -> Type:
         kt = BOTTOM
         vt = BOTTOM
+        entries = []
         for k, v in zip(e.keys, e.values):
             if k is None:
                 raise CompileError(
@@ -3096,8 +3115,15 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
                 )
             a = self.ty(k, scope)
             b = self.ty(v, scope)
+            entries.append((a, b))
+        preserve = any(k == COMPLEX for k, _ in entries)
+        for a, b in entries:
             try:
-                kt = join(kt, a, self.lossy_cb(e, "dict key"))
+                kt = (
+                    self.join_value_elem(kt, a)
+                    if preserve
+                    else join(kt, a, self.lossy_cb(e, "dict key"))
+                )
                 vt = self.join_value_elem(vt, b, self.lossy_cb(e, "dict value"))
             except JoinError:
                 raise CompileError(
@@ -4039,6 +4065,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
     BUILTIN_FN_RET = {
         "int": INT,
         "float": FLOAT,
+        "complex": COMPLEX,
         "str": STR,
         "bool": BOOL,
         "len": INT,
@@ -4341,6 +4368,8 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
                 return TVTuple(lv.elem)
             if f.id == "abs" and len(arg_types) == 1:
                 t = arg_types[0]
+                if ("abs", t) in LIBS.unaries:
+                    return LIBS.unaries["abs", t].returns
                 return t if t in (BOTTOM, FLOAT) else INT
             if f.id in ("max", "min") and len(arg_types) == 2:
                 if {unopt(arg_types[0]), unopt(arg_types[1])} == {INT, FLOAT}:
@@ -4448,6 +4477,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
     DEFAULT_FACTORIES = {
         "int": INT,
         "float": FLOAT,
+        "complex": COMPLEX,
         "str": STR,
         "bool": BOOL,
         "list": TList(BOTTOM),
@@ -4840,6 +4870,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
 
     # Functions using only ordering, independent of element type: union values (comparable arms) can be passed
     UNION_OK_NATIVES = {
+        "collections.Counter",
         "heapq.heappush",
         "heapq.heappop",
         "heapq.heapify",
@@ -5495,6 +5526,41 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
         self.callable_results[id(e)] = r
         return BOOL
 
+    def bi_complex(self, e: ast.Call, scope: Scope) -> Type:
+        if (
+            len(e.args) == 1
+            and isinstance(e.args[0], ast.Starred)
+            and not e.keywords
+        ):
+            items = self.as_list_type(self.tyv(e.args[0].value, scope))
+            if items is None or any(
+                arm not in (BOTTOM, INT, BOOL, FLOAT, COMPLEX, STR)
+                for arm in (
+                    items.elem.arms
+                    if isinstance(items.elem, TUnion)
+                    else (items.elem,)
+                )
+            ):
+                raise CompileError(
+                    "complex expects a sequence of numbers", e.lineno
+                )
+            return COMPLEX
+        names = ("real", "imag")
+        if len(e.args) > 2 or any(isinstance(a, ast.Starred) for a in e.args):
+            raise CompileError("complex takes at most two arguments", e.lineno)
+        args = dict(zip(names, e.args))
+        for kw in e.keywords:
+            if kw.arg not in names or kw.arg in args:
+                raise CompileError("invalid complex arguments", e.lineno)
+            args[kw.arg] = kw.value
+        for name, arg in args.items():
+            t = self.tyv(arg, scope)
+            if t == STR and name == "real" and len(args) == 1:
+                continue
+            if t not in (BOTTOM, INT, BOOL, FLOAT, COMPLEX):
+                raise CompileError(f"complex expects a number ({t})", e.lineno)
+        return COMPLEX
+
     def bi_float(self, e: ast.Call, scope: Scope) -> Type:
         self.args_exact(e, 1, "float")
         t = self.tyv(e.args[0], scope)
@@ -5708,6 +5774,8 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
                 raise CompileError(f"sum({t}) is not supported", e.lineno)
             if lv is None or lv.elem == BOTTOM:
                 return st
+            if lv.elem == COMPLEX and st in (INT, BOOL, FLOAT):
+                return COMPLEX
             if isinstance(lv.elem, TUnion):
                 return self.union_sum_type(
                     st, lv.elem, e
@@ -6051,6 +6119,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
         elif t not in (
             INT,
             FLOAT,
+            COMPLEX,
             BOOL,
             STR,
             BYTES,
@@ -6514,7 +6583,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
             return self.str_method(e, scope, name)
         if rt == BYTES:
             return self.bytes_method(e, scope, name)
-        if LIBS.is_opaque(rt):  # method of a library type (libs registry)
+        if LIBS.is_opaque(rt) or (rt, name) in LIBS.methods:
             mspec = LIBS.methods.get((rt, name))
             if mspec is None:
                 raise CompileError(

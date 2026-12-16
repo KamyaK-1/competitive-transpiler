@@ -1,0 +1,35 @@
+z = complex(1.2345, -2.3456)
+w = complex(-0.001, 0.004)
+big = complex(1234567.891, -1234567.891)
+
+print(format(z))
+print(format(z, ""))
+print(f"{z}")
+print(f"{z!r}")
+print(f"{z:.2f} {z:.2e} {z:.2g} {z:.2}")
+print(f"{z:f} {z:e} {z:g} {z:n} {z:F} {z:E} {z:G}")
+print(f"{z:+.2f} {z: .2f} {z:-.2f} {z:+f}")
+print(f"{z:15.2f}| {z:<15.2f}| {z:^15.2f}| {z:*^15.2f}")
+print(f"{z:>15.2f}| {z:15}| {z:<15.2}")
+print(f"{z:.0f} {z:.0e} {z:.0g} {z:.0} {z:#.0f} {z:#.0g} {z:#.0e}")
+print(f"{z:#f} {z:#g} {z:#.2f} {z:#} {z:#.2} {z:#.0}")
+print(f"{big:,.2f} {big:_.2f} {big:,.1f}")
+print(format(big, ","))
+print(format(big, ",.17"))
+print(f"{complex(10, 0.04):.0} {complex(10, 0.04):.2} {complex(100, 0):.0}")
+print(f"{complex(1, 0):.2} {1j:.2} {0j:.2f} {1j:g} {-1j:.2f}")
+print(f"{complex(-0.0, 2):.2} {complex(-0.0, 2):z.2} {complex(0, -0.0):z.2}")
+print(f"{w:.2f} {w:z.2f} {w:+z.2f} {w:z.1e} {w:z.2}")
+print(f"{complex(-0.0, -0.0):z} {complex(-0.0, -0.0):z.0f}")
+print(f"{complex(float('inf'), 1):.2f} {complex(1, float('-inf')):F}")
+print(f"{complex(float('nan'), 1):+.2f} {complex(1, float('nan')): .2f}")
+print(f"{complex(float('inf'), float('nan')):E} {complex(1, 2):+.0f}")
+spec = "+.3f"
+print(f"{z:{spec}}")
+width = 15
+print(f"{z:{width}.1f}|")
+for bad in ["d", "%", "08.2f", "0<15.2f", "=12.2f", "*=15.2f"]:
+    try:
+        print(format(z, bad))
+    except ValueError as e:
+        print(type(e).__name__, str(e))

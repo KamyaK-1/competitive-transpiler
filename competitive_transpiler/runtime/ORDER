@@ -29,6 +29,8 @@ set_methods optional
 builtins optional triggers=Map,ListOf,ListCall,ZipList,EnumerateList
 aggregate optional triggers=Sum,Min,Max,Any,All
 conversion optional triggers=Strip,LStrip,RStrip
+complex optional triggers=Complex,ToComplex,MakeComplex,ComplexAdd,ComplexSub,ComplexMul,ComplexDiv,ComplexPow,ComplexEq,ComplexAbs
+complex_ops optional triggers=Complex,ComplexFromArgs,ComplexIn,ComplexSum
 to_int optional triggers=ToInt,ToIntBase
 to_float optional triggers=ToFloat
 str_methods optional triggers=Find,Count
@@ -43,6 +45,7 @@ itertools optional
 deque optional
 heapq_bisect optional
 format optional triggers=Format
+complex_format optional triggers=Format
 charord optional
 argv optional
 sys optional
@@ -59,6 +62,7 @@ finally optional
 big_stack optional
 object optional
 math optional triggers=Ceil,Floor,Trunc,FloatIsInteger,FloatHex,FloatAsIntegerRatio
+cmath optional
 str_methods2 optional
 misc_methods optional
 numeric_misc optional triggers=OpAdd

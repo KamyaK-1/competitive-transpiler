@@ -13,6 +13,7 @@ namespace pyrt {
 
 std::string ToStr(int64_t value);
 std::string ToStr(double value);
+std::string ToStr(const Complex& value);
 std::string ToStr(bool value);
 std::string ToStr(const Bool8& value);
 std::string ToStr(const std::string& value);
@@ -39,6 +40,7 @@ std::string ToStr(const std::tuple<Ts...>& value);
 
 std::string Repr(int64_t value);
 std::string Repr(double value);
+std::string Repr(const Complex& value);
 std::string Repr(bool value);
 std::string Repr(const Bool8& value);
 std::string Repr(const std::string& value);

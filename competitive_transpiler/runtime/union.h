@@ -116,6 +116,17 @@ template <typename A, typename B>
 bool UnionCrossEq(const A&, const B&) {
   return false;
 }
+// A complex compares with the other numeric types by value (1+0j == 1).
+template <typename T,
+          std::enable_if_t<IsNum<T> || std::is_same_v<T, Bool8>, int> = 0>
+bool UnionCrossEq(const Complex& a, const T& b) {
+  return ComplexEq(a, b);
+}
+template <typename T,
+          std::enable_if_t<IsNum<T> || std::is_same_v<T, Bool8>, int> = 0>
+bool UnionCrossEq(const T& a, const Complex& b) {
+  return ComplexEq(a, b);
+}
 
 // Numbers and tuple elements compare by value, even when their types differ.
 template <typename A, typename B>
@@ -126,6 +137,16 @@ bool AnyEq(const A& a, const B& b) {
   } else if constexpr ((IsNum<A> || std::is_same_v<A, Bool8>) &&
                        (IsNum<B> || std::is_same_v<B, Bool8>)) {
     return a == b;
+  } else if constexpr ((std::is_same_v<std::decay_t<A>, Complex> &&
+                        (IsNum<B> || std::is_same_v<std::decay_t<B>, Bool8> ||
+                         std::is_same_v<std::decay_t<B>, Complex>)) ||
+                       (std::is_same_v<std::decay_t<B>, Complex> &&
+                        (IsNum<A> || std::is_same_v<std::decay_t<A>, Bool8> ||
+                         std::is_same_v<std::decay_t<A>, Complex>))) {
+    // Only the numeric types reach ComplexEq, so that comparing a complex
+    // with a non-number stays False instead of instantiating ToComplex for
+    // an unsupported type.
+    return ComplexEq(a, b);
   } else if constexpr (IsStdTuple<A>::value && IsStdTuple<B>::value) {
     if constexpr (std::tuple_size_v<A> != std::tuple_size_v<B>) {
       return false;
@@ -388,6 +409,8 @@ const char* ArithTypeName() {
     return "bool";
   else if constexpr (std::is_floating_point_v<T>)
     return "float";
+  else if constexpr (std::is_same_v<T, Complex>)
+    return "complex";
   else
     return "int";
 }
@@ -496,18 +519,16 @@ struct Hasher<UnionValue<Ts...>> {
     return std::visit(
         [](const auto& x) -> size_t {
           using T = std::decay_t<decltype(x)>;
-          // All integer values hash through Hasher<Int> (so True, 1, and 1.0
-          // become the same key via the same function).
+          // All numeric values hash through their canonical hash (see
+          // dict.h), so True, 1, 1.0 and 1+0j become the same key.
           if constexpr (std::is_same_v<T, bool>) {
             return Hasher<Int>()(Int(x ? 1 : 0));
           } else if constexpr (IsInt<T>) {
             return Hasher<Int>()(static_cast<Int>(x));
           } else if constexpr (std::is_floating_point_v<T>) {
-            if (std::isfinite(x) && x == std::floor(x) &&
-                std::fabs(x) < 9.0e18) {  // 1.0 and 1 are the same key
-              return Hasher<Int>()(Int(static_cast<int64_t>(x)));
-            }
-            return std::hash<double>()(x);
+            return Hasher<double>()(static_cast<double>(x));
+          } else if constexpr (std::is_same_v<T, Complex>) {
+            return Hasher<Complex>()(x);
           } else {
             return Hasher<T>()(x);
           }
@@ -651,7 +672,11 @@ List<Str> UnionListAsStr(const List<UnionValue<Ts...>>& xs) {
 // concatenate, anything else is a TypeError.
 template <typename R, typename A, typename B>
 R AnyAdd(const A& a, const B& b) {
-  if constexpr (IsNum<A> && IsNum<B>) {
+  if constexpr ((std::is_same_v<A, Complex> &&
+                 (IsNum<B> || std::is_same_v<B, Complex>)) ||
+                (std::is_same_v<B, Complex> && IsNum<A>)) {
+    return ElemConvert<R>(ComplexAdd(a, b));
+  } else if constexpr (IsNum<A> && IsNum<B>) {
     if constexpr (std::is_floating_point_v<A> || std::is_floating_point_v<B>) {
       return ElemConvert<R>(static_cast<double>(a) + static_cast<double>(b));
     } else {

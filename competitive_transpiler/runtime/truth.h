@@ -11,10 +11,9 @@
 
 namespace pyrt {
 
-template <typename T>
-bool Truth(const std::optional<T>& value);  // defined with the Optional support
 inline bool Truth(int64_t x) { return x != 0; }
 inline bool Truth(double x) { return x != 0.0; }
+inline bool Truth(Complex x) { return x != Complex{}; }
 inline bool Truth(bool x) { return x; }
 inline bool Truth(const Bool8& x) { return static_cast<bool>(x); }
 inline bool Truth(const std::string& x) { return !x.empty(); }
@@ -34,6 +33,10 @@ bool Truth(const Set<T>& x) {
 template <typename... Ts>
 bool Truth(const std::tuple<Ts...>&) {
   return sizeof...(Ts) > 0;
+}
+template <typename T>
+bool Truth(const std::optional<T>& value) {
+  return value.has_value() && Truth(*value);
 }
 
 // Python's `a and b` / `a or b`: the result is one of the operands.

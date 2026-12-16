@@ -40,6 +40,58 @@ void SetRemove(const Set<T>& set, double value) {
   SetRemove(set, converted);
 }
 
+template <typename T,
+          typename = std::enable_if_t<IsInt<T> || std::is_floating_point_v<T>>>
+void SetAdd(const Set<T>& set, Complex value) {
+  T converted;
+  if (!ComplexKey(value, converted))
+    Fatal("TypeError", std::is_floating_point_v<T>
+                           ? "complex key for a float-keyed set"
+                           : "complex key for an integer-keyed set");
+  SetAdd(set, converted);
+}
+
+template <typename T,
+          typename = std::enable_if_t<IsInt<T> || std::is_floating_point_v<T>>>
+void Discard(const Set<T>& set, Complex value) {
+  T converted;
+  if (ComplexKey(value, converted)) Discard(set, converted);
+}
+
+template <typename T,
+          typename = std::enable_if_t<IsInt<T> || std::is_floating_point_v<T>>>
+void SetRemove(const Set<T>& set, Complex value) {
+  T converted;
+  if (!ComplexKey(value, converted)) RaiseKeyError(value);
+  SetRemove(set, converted);
+}
+
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+template <typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+void SetAdd(const Set<Complex>& set, const Probe& value) {
+  Complex converted;
+  if (!ComplexKey(value, converted))
+    Fatal("TypeError", "int key for a complex-keyed set");
+  SetAdd(set, converted);
+}
+
+template <typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+void Discard(const Set<Complex>& set, const Probe& value) {
+  Complex converted;
+  if (ComplexKey(value, converted)) Discard(set, converted);
+}
+
+template <typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+void SetRemove(const Set<Complex>& set, const Probe& value) {
+  Complex converted;
+  if (!ComplexKey(value, converted)) RaiseKeyError(value);
+  SetRemove(set, converted);
+}
+#endif
+
 template <typename T>
 T SetPop(const Set<T>& set) {
   if (set.size() == 0) Fatal("KeyError", "'pop from an empty set'");
@@ -199,6 +251,13 @@ template <typename T, typename = std::enable_if_t<IsInt<T>>>
 bool In(double value, const FrozenSet<T>& set) {
   T converted;
   return IntegralFloatKey(value, converted) && set.Contains(converted);
+}
+
+template <typename T,
+          typename = std::enable_if_t<IsInt<T> || std::is_floating_point_v<T>>>
+bool In(Complex value, const FrozenSet<T>& set) {
+  T converted;
+  return ComplexKey(value, converted) && set.Contains(converted);
 }
 
 template <typename T>

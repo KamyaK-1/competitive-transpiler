@@ -55,6 +55,47 @@ bool IntegralFloatKey(double key, K& out) {
   return true;
 }
 
+// Dict/set probes must round-trip exactly: a rounded integer is not an
+// alternative spelling of a nearby complex key.
+template <typename K, typename U>
+bool ComplexKey(const U& x, K& key) {
+  if constexpr (std::is_same_v<K, Complex>) {
+    if constexpr (std::is_same_v<U, Complex>) {
+      key = x;
+      return true;
+    } else {
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+      if constexpr (std::is_same_v<U, Int>) {
+        if (x.BitLength() > 1024) return false;
+      }
+#endif
+      key = Complex(static_cast<double>(x), 0.0);
+      if constexpr (IsInt<U>) {
+        U back;
+        return ComplexKey(key, back) && x == back;
+      }
+      return true;
+    }
+  } else {
+    if (x.imag() != 0) return false;
+    double r = x.real();
+    if constexpr (IsInt<K>) {
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+      if constexpr (std::is_same_v<K, Int>) {
+        if (!std::isfinite(r) || std::floor(r) != r) return false;
+        key = Int::FromDouble(r);
+        return true;
+      }
+#endif
+      if (r >= 0x1p63) return false;
+      return IntegralFloatKey(r, key);
+    } else {
+      key = r;
+      return static_cast<double>(key) == r;
+    }
+  }
+}
+
 [[noreturn]] inline void IntOverflow() {
   Fatal("OverflowError",
         "integer overflow (competitive_transpiler supports only 64-bit "

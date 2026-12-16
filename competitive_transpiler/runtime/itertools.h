@@ -344,8 +344,10 @@ auto IterList(const X& x) {
   }
 }
 
-// hash(x): like CPython for integers (modulo 2**61 - 1, and -1 becomes -2).
-// Other types hash consistently within a run, but not to CPython's values.
+// hash(x): like CPython for numbers (modulo 2**61 - 1, and -1 becomes -2;
+// see the numeric hashers in dict.h, so hash(1) == hash(1.0) ==
+// hash(1 + 0j)). Other types hash consistently within a run, but not
+// necessarily to CPython's values.
 template <typename T>
 int64_t HashOf(const T& x) {
   if constexpr (std::is_integral_v<T>) {

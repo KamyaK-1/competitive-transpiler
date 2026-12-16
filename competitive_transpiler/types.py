@@ -348,6 +348,7 @@ class TFunc(Type):
 BOTTOM = TPrim("<not decided>")
 INT = TPrim("int")
 FLOAT = TPrim("float")
+COMPLEX = TPrim("complex")
 BOOL = TPrim("bool")
 STR = TPrim("str")
 NONE = TPrim("None")
@@ -364,12 +365,14 @@ FRACTION = TPrim(
 SCALAR_TYPES = (
     INT,
     FLOAT,
+    COMPLEX,
     BOOL,
     STR,
 )  # scalar mismatches are also combined into a union (scalar arms)
 PYTHON_PRIMITIVES: dict[TPrim, type] = {
     INT: int,
     FLOAT: float,
+    COMPLEX: complex,
     BOOL: bool,
     STR: str,
     BYTES: bytes,
@@ -377,7 +380,8 @@ PYTHON_PRIMITIVES: dict[TPrim, type] = {
 
 
 def scalar_union() -> "TUnion":
-    return TUnion(tuple(sorted(SCALAR_TYPES, key=str)))  # type: ignore[arg-type]
+    # Exception arguments use a fixed ABI (rt::ScalarUnion).
+    return TUnion((BOOL, FLOAT, INT, STR))
 
 
 def scalar_arms(t: Type) -> tuple[Type, ...] | None:
@@ -740,7 +744,7 @@ def _join(
                                 TUnion,
                             ),
                         )
-                        or x in (INT, FLOAT, BOOL, STR, BYTES)
+                        or x in (*SCALAR_TYPES, BYTES)
                         for x in (ea, eb)
                     )
                     and a.elem != BOTTOM
@@ -826,6 +830,8 @@ def ctype(t: Type) -> str:
         return "rt::Int"
     if t == FLOAT:
         return "double"
+    if t == COMPLEX:
+        return "rt::Complex"
     if t == BOOL:
         return "bool"
     if t == STR:
@@ -877,7 +883,7 @@ def eq_family(t: Type) -> str | None:
 
     Numbers (int, float, bool) may equal each other. list and tuple, or str and bytes, are different families and == is always False.
     """
-    if t in (INT, FLOAT, BOOL):
+    if t in (INT, FLOAT, BOOL, COMPLEX):
         return "number"
     if t == NONE:
         return "none"

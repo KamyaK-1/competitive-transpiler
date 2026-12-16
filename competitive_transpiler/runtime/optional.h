@@ -23,11 +23,6 @@ std::string Repr(const std::optional<T>& value) {
 }
 
 template <typename T>
-bool Truth(const std::optional<T>& value) {
-  return value.has_value() && Truth(*value);
-}
-
-template <typename T>
 bool operator==(const std::optional<T>& a, const NoneType&) {
   return !a.has_value();
 }
@@ -128,6 +123,32 @@ R GetOpt(const Dict<K, V>& dict, const typename Identity<K>::Type& key) {
   auto* entry = dict.Find(key);
   return entry == nullptr ? R() : R(entry->second);
 }
+
+template <typename R, typename K, typename V,
+          typename = std::enable_if_t<IsInt<K>>>
+R GetOpt(const Dict<K, V>& dict, double key) {
+  K converted;
+  return IntegralFloatKey(key, converted) ? GetOpt<R>(dict, converted) : R();
+}
+
+// A complex key matches a plain numeric key only through its real part when
+// the imaginary part is zero (1+0j matches 1), as in CPython.
+template <typename R, typename K, typename V,
+          typename = std::enable_if_t<IsInt<K> || std::is_floating_point_v<K>>>
+R GetOpt(const Dict<K, V>& dict, Complex key) {
+  K converted;
+  return ComplexKey(key, converted) ? GetOpt<R>(dict, converted) : R();
+}
+
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+// The reverse: an int key into a complex-keyed dict.
+template <typename R, typename V, typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+R GetOpt(const Dict<Complex, V>& dict, const Probe& key) {
+  Complex converted;
+  return ComplexKey(key, converted) ? GetOpt<R>(dict, converted) : R();
+}
+#endif
 
 // next(it, default) where the result type R can hold the default (None).
 template <typename R, typename T, typename U>

@@ -88,6 +88,32 @@ void DelItem(const Dict<K, V>& dict, double key) {
   RaiseKeyError(key);
 }
 
+template <typename K, typename V,
+          typename = std::enable_if_t<IsInt<K> || std::is_floating_point_v<K>>>
+void DelItem(const Dict<K, V>& dict, Complex key) {
+  K converted;
+  if (ComplexKey(key, converted)) {
+    DelItem(dict, converted);
+    return;
+  }
+  if (dict.Mode() == 2) return;
+  RaiseKeyError(key);
+}
+
+#ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
+template <typename V, typename Probe,
+          typename = std::enable_if_t<std::is_same_v<std::decay_t<Probe>, Int>>>
+void DelItem(const Dict<Complex, V>& dict, const Probe& key) {
+  Complex converted;
+  if (ComplexKey(key, converted)) {
+    DelItem(dict, converted);
+    return;
+  }
+  if (dict.Mode() == 2) return;
+  RaiseKeyError(key);
+}
+#endif
+
 template <typename T>
 void DelItem(const List<T>& list, Idx i) {
   const auto index = static_cast<size_t>(

@@ -11,6 +11,7 @@
 #include <cfloat>
 #include <charconv>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <cinttypes>
 #include <cstdio>
@@ -68,6 +69,8 @@
 #endif
 
 namespace pyrt {
+
+using Complex = std::complex<double>;
 
 using Str = std::string;
 

@@ -15,6 +15,7 @@ from .types import (
     BOOL,
     BOTTOM,
     BYTES,
+    COMPLEX,
     FLOAT,
     INT,
     STR,
@@ -446,6 +447,7 @@ class Queries:
             m = {
                 "int": st == INT or (not exact and st == BOOL),
                 "float": st == FLOAT,
+                "complex": st == COMPLEX,
                 "str": st == STR,
                 "bool": st == BOOL,
                 "bytes": st == BYTES,
@@ -603,6 +605,7 @@ class Queries:
         {
             "int",
             "float",
+            "complex",
             "str",
             "bool",
             "len",
@@ -629,6 +632,7 @@ class Queries:
         {
             "int",
             "float",
+            "complex",
             "str",
             "bool",
             "list",

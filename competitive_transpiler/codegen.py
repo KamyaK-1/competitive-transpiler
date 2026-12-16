@@ -46,6 +46,7 @@ from .types import (
     BOTTOM,
     BYTES,
     CLASS_REF,
+    COMPLEX,
     EXC,
     FLOAT,
     INT,
@@ -2905,6 +2906,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             return f"rt::UnionConvert<{du}>({code}, std::array<size_t, {len(src.arms)}>{{{', '.join(str(dst.arms.index(a)) for a in src.arms)}}})"
         if src in dst.arms:
             return f"{du}::Of<{dst.arms.index(src)}>({code})"
+        if src in (INT, FLOAT, BOOL) and COMPLEX in dst.arms:
+            return f"{du}::Of<{dst.arms.index(COMPLEX)}>(rt::ToComplex({code}))"
         if src == NONE:
             nullable = [
                 i
@@ -2999,6 +3002,10 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     else "(-std::numeric_limits<double>::infinity())"
                 )
             return repr(v)
+        if isinstance(v, complex):
+            real = self.cg_Constant(ast.Constant(v.real), FLOAT)
+            imag = self.cg_Constant(ast.Constant(v.imag), FLOAT)
+            return f"rt::Complex({real}, {imag})"
         if isinstance(v, str):
             return cpp_str(v)
         if isinstance(v, bytes):
@@ -3035,6 +3042,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     BUILTIN_TYPE_NAMES = {
         INT: "int",
         FLOAT: "float",
+        COMPLEX: "complex",
         STR: "str",
         BOOL: "bool",
         BYTES: "bytes",
@@ -3673,6 +3681,18 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             ):
                 has = f"rt::UnionIn({a}, {b})"
                 return has if isinstance(op, ast.In) else f"(!{has})"
+            if isinstance(op, (ast.In, ast.NotIn)) and isinstance(
+                bt, (TList, TSet, TDict)
+            ):
+                key = bt.key if isinstance(bt, TDict) else bt.elem
+                if COMPLEX in (at, key) and {at, key} <= {
+                    INT,
+                    BOOL,
+                    FLOAT,
+                    COMPLEX,
+                }:
+                    has = f"rt::ComplexIn({a}, {b})"
+                    return has if isinstance(op, ast.In) else f"(!{has})"
             if isinstance(op, ast.In):
                 return f"rt::In({a}, {b})"
             if isinstance(op, ast.NotIn):
@@ -3689,6 +3709,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                         eq = f"(static_cast<void>({a}), static_cast<void>({b}), false)"
                     return eq if isinstance(op, ast.Eq) else f"(!{eq})"
                 fa, fb = eq_family(at), eq_family(bt)
+                if at != bt and COMPLEX in (at, bt) and fa == fb == "number":
+                    eq = f"rt::ComplexEq({a}, {b})"
+                    return eq if isinstance(op, ast.Eq) else f"(!{eq})"
                 if fa is not None and fb is not None and fa != fb:
                     # Values of different families are never equal (keep evaluating operands)
                     return f"(static_cast<void>({a}), static_cast<void>({b}), {'false' if isinstance(op, ast.Eq) else 'true'})"
@@ -3699,6 +3722,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             ):
                 # Tuples of different lengths cannot be compared with std::tuple, so use a lexicographic comparison function
                 return f"(rt::TupleCmp({a}, {b}) {sym[type(op)]} 0)"
+            if COMPLEX in (at, bt) and isinstance(
+                op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE)
+            ):
+                msg = f"'{sym[type(op)]}' not supported between instances of '{at}' and '{bt}'"
+                return f'(static_cast<void>({a}), static_cast<void>({b}), rt::Fatal("TypeError", {cpp_str(msg)}), false)'
             return f"({a} {sym[type(op)]} {b})"
 
         def exp_of(
@@ -3845,6 +3873,13 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def cg_Tuple(self, e: ast.Tuple, expected) -> str:
         t = self.resolve_type(self.type_of(e), expected, e)
+        if (
+            isinstance(t, TTuple)
+            and isinstance(expected, TTuple)
+            and COMPLEX in expected.elems
+            and len(t.elems) == len(expected.elems)
+        ):
+            t = expected
         if isinstance(
             t, TVTuple
         ):  # destination is tuple[T, ...]: build with its own type (cg rebuilds it)
@@ -3877,7 +3912,12 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 "internal error: tuple expression type", e.lineno
             )
         ctn = self.ct(t, e)
-        items = ", ".join(self.cg(x, et) for x, et in zip(e.elts, t.elems))
+        items = ", ".join(
+            f"rt::ToComplex({self.cg(x)})"
+            if et == COMPLEX and self.type_v(x) in (INT, BOOL, FLOAT)
+            else self.cg(x, et)
+            for x, et in zip(e.elts, t.elems)
+        )
         return f"{ctn}{{{items}}}"  # brace initialization guarantees left-to-right evaluation
 
     def cg_Set(self, e: ast.Set, expected) -> str:
@@ -5161,6 +5201,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     BUILTIN_FN_CODE = {
         "int": "rt::ToInt(v_)",
         "float": "rt::ToFloat(v_)",
+        "complex": "rt::MakeComplex(v_)",
         "str": "rt::Str(rt::ToStr(v_))",
         "bool": "rt::Truth(v_)",
         "len": "rt::Len(v_)",
@@ -5497,6 +5538,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 "int": st == INT,
                 "bool": st == BOOL,
                 "float": st == FLOAT,
+                "complex": st == COMPLEX,
                 "str": st == STR,
                 "bytes": st == BYTES,
                 "list": isinstance(st, TList) and not isinstance(st, TArray),
@@ -5615,6 +5657,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             match = {
                 "int": st in (INT, BOOL),
                 "float": st == FLOAT,
+                "complex": st == COMPLEX,
                 "str": st == STR,
                 "bool": st == BOOL,
                 "bytes": st == BYTES,
@@ -5776,6 +5819,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             both_int = is_intlike(lt) and is_intlike(rt)
 
             def build_pow(c: list[str]) -> str:
+                if COMPLEX in (lt, rt):
+                    return f"rt::ComplexPow({c[0]}, {c[1]})"
                 if both_int and self.type_of(e) != FLOAT:
                     return f"rt::IntPow((rt::Int)({c[0]}), (rt::Int)({c[1]}))"
                 return f"rt::FloatPow({self.as_double(c[0])}, {self.as_double(c[1])})"
@@ -5796,6 +5841,27 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     lambda c: f"rt::ToIntBase({c[0]}, {c[1]})",
                 )
             return f"rt::ToInt({cgv(a[0])})"
+        if name == "complex":
+            if a and isinstance(a[0], ast.Starred):
+                seq = a[0].value
+                items = self.analysis.as_list_type(self.type_v(seq))
+                mixed = (
+                    "<true>" if items and isinstance(items.elem, TUnion) else ""
+                )
+                return f"rt::ComplexFromArgs{mixed}({self.as_list_code(cgv(seq), self.type_v(seq))})"
+            args = [*a, *(kw.value for kw in e.keywords)]
+            names = [
+                *("real", "imag")[: len(a)],
+                *(kw.arg for kw in e.keywords),
+            ]
+
+            def make(parts: list[str]) -> str:
+                values = dict(zip(names, parts))
+                if "imag" in values:
+                    return f"rt::MakeComplex({values.get('real', '0.0')}, {values['imag']})"
+                return f"rt::MakeComplex({values.get('real', '')})"
+
+            return self.ordered(args, [self.cg(x) for x in args], make)
         if name == "float":
             return f"rt::ToFloat({cgv(a[0])})"
         if name == "str":
@@ -5934,6 +6000,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     else "rt::Int(INT64_C(0))"
                 )
                 return f"rt::SumUnion<{R}>({self.as_list_code(cgv(a[0]), self.type_v(a[0]))}, {s0})"
+            if self.type_of(e) == COMPLEX and start is not None:
+                return f"rt::ComplexSum({self.as_list_code(cgv(a[0]), self.type_v(a[0]))}, {cgv(start)})"
             if start is not None:
                 acc = self.ct(self.type_of(e), e, ": sum value")
                 return (

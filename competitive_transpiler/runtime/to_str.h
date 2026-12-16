@@ -56,8 +56,35 @@ inline std::string FloatRepr(double x) {
   return negative ? "-" + out : out;
 }
 
+// One part of a complex value in repr/str form: FloatRepr of the absolute
+// value with a trailing ".0" removed ("1.0" -> "1", "-0.0" -> "0" with
+// negative set). NaN is never negative.
+inline std::string ComplexPartRepr(double value, bool& negative) {
+  negative = std::signbit(value) && !std::isnan(value);
+  std::string body = FloatRepr(std::fabs(value));
+  if (body.size() >= 2 && body.compare(body.size() - 2, 2, ".0") == 0) {
+    body.erase(body.size() - 2);
+  }
+  return body;
+}
+
+// str(complex) and repr(complex) are identical. The real part is omitted
+// when it is +0.0; otherwise the value is parenthesized.
+inline std::string ComplexString(const Complex& value) {
+  bool real_negative = false;
+  bool imag_negative = false;
+  const std::string real_body = ComplexPartRepr(value.real(), real_negative);
+  const std::string imag_body = ComplexPartRepr(value.imag(), imag_negative);
+  if (value.real() == 0.0 && !std::signbit(value.real())) {
+    return std::string(imag_negative ? "-" : "") + imag_body + "j";
+  }
+  return "(" + std::string(real_negative ? "-" : "") + real_body +
+         (imag_negative ? "-" : "+") + imag_body + "j)";
+}
+
 inline std::string ToStr(int64_t value) { return std::to_string(value); }
 inline std::string ToStr(double value) { return FloatRepr(value); }
+inline std::string ToStr(const Complex& value) { return ComplexString(value); }
 inline std::string ToStr(bool value) { return value ? "True" : "False"; }
 inline std::string ToStr(const Bool8& value) {
   return static_cast<bool>(value) ? "True" : "False";
@@ -67,6 +94,7 @@ inline std::string ToStr(const NoneType&) { return "None"; }
 
 inline std::string Repr(int64_t value) { return std::to_string(value); }
 inline std::string Repr(double value) { return FloatRepr(value); }
+inline std::string Repr(const Complex& value) { return ComplexString(value); }
 inline std::string Repr(bool value) { return value ? "True" : "False"; }
 inline std::string Repr(const Bool8& value) {
   return static_cast<bool>(value) ? "True" : "False";
@@ -120,6 +148,7 @@ const char* FactoryName(const T*) {
 }  // other types are never factories
 inline const char* FactoryName(const Int*) { return "int"; }
 inline const char* FactoryName(const double*) { return "float"; }
+inline const char* FactoryName(const Complex*) { return "complex"; }
 inline const char* FactoryName(const bool*) { return "bool"; }
 inline const char* FactoryName(const Str*) { return "str"; }
 template <typename T>
