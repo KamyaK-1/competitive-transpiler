@@ -1006,7 +1006,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         out.append("    rt::SetArgv(argc, argv);")
         out.append("    std::ios::sync_with_stdio(false);")
         out.append("    std::cin.tie(nullptr);")
-        out.append("    rt::flush_at_exit = rt::FlushAtExit;")
+        out.append("    rt::flush_at_exit = rt::FlushAtExit<rt::FlushStdio>;")
         # Deep recursion and freeing long chains of class objects (linked lists, etc.) use a lot of stack
         uses_limit = bool(self.analysis.classes) or any(
             isinstance(n, ast.Call)

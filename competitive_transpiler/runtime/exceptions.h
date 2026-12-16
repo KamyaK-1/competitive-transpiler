@@ -11,7 +11,6 @@
 #include "numbers.h"
 #include "to_str.h"
 #include "iter_helpers.h"
-#include "io.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
@@ -127,9 +126,10 @@ struct PyException {
   }
 };
 
-inline bool FlushAtExit() {
+template <void (*Flush)()>
+bool FlushAtExit() {
   try {
-    FlushStdio();
+    Flush();
     return true;
   } catch (const PyException& e) {
     std::fprintf(stderr, "Exception ignored while flushing: %s: %s\n",
