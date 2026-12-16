@@ -1,36 +1,35 @@
-"""C++ code generation. Uses type inference results (Infer.expr_types and each Var's type)."""
+"""Emit C++ using sealed expression types and call plans."""
 
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterable
 
+from .analysis import AnalysisResult, CallPlan, UserFunction
 from .ast_utils import is_main_guard
+from .builtin_ops import UNARY_CONVERSIONS
 from .calls import (
     BUILTIN,
     CLASS,
     EXCEPTION,
-    METHOD,
     NATIVE,
     OPEN_STDIN,
     SUPER,
     USER,
     VALUE,
-    CallTarget,
 )
 from .classes import SYMBOLS, ClassCodegen, ClassInfo
 from .cpp_tokens import Bindings, scan
 from .errors import CompileError, Diagnostics
 from .flow import compatible, emitted, mismatch
 from .golf import golf_stream
-from .infer import Infer, expand_const_star_args
 from .inference_model import FuncInfo, Scope, Var
 from .libs import LIBS
 from .libs.memoryview_lib import MEMORYVIEW
 from .libs.sys_lib import STDIO_METHOD_RECEIVERS, STREAM_SLOTS
 from .optional import OptGen
+from .order import OrderPlan
+from .representation import Representation
 from .runtime_lib import runtime_text, select
-from .scopes import bound_names
 from .stdlib import (
     COPYFUNCS,
     CTORS,
@@ -214,48 +213,6 @@ def cpp_str(s: str) -> str:
     return f'rt::Str("{"".join(out)}", {len(data)})'
 
 
-# Built-in functions without side effects (if their arguments have no side effects, evaluation order does not matter)
-PURE_BUILTINS = {
-    "len",
-    "abs",
-    "round",
-    "pow",
-    "repr",
-    "ascii",
-    "slice",
-    "callable",
-    "ord",
-    "chr",
-    "format",
-    "filter",
-    "hash",
-    "iter",
-    "divmod",
-    "__nn",
-    "bin",
-    "oct",
-    "hex",
-    "min",
-    "max",
-    "sum",
-    "int",
-    "float",
-    "str",
-    "bool",
-    "sorted",
-    "reversed",
-    "list",
-    "range",
-    "any",
-    "all",
-    "map",
-    "enumerate",
-    "zip",
-    "set",
-    "dict",
-}
-
-
 # Methods that store an argument value as-is (keeping Optional)
 STORING_METHODS = {
     "append",
@@ -273,37 +230,6 @@ STORING_METHODS = {
 }
 
 
-def is_impure(e: ast.expr, types: dict | None = None) -> bool:
-    """Whether evaluating the expression may have side effects (input, mutation, user-function execution).
-
-    types is the expression type table. defaultdict d[k] has a side effect because it inserts missing keys.
-    """
-    for n in ast.walk(e):
-        if isinstance(n, ast.NamedExpr):
-            return True  # assignment to a variable
-        if types is not None and isinstance(n, ast.Subscript):
-            bt = types.get(id(n.value))
-            if isinstance(bt, TDict) and bt.kind == "default":
-                return True
-        if isinstance(n, ast.Call):
-            f = n.func
-            if isinstance(f, ast.Name) and f.id in PURE_BUILTINS:
-                # Calls taking an iterator (list(it), sum(it), etc.) advance it and have a side effect
-                if types is not None and any(
-                    isinstance(types.get(id(a)), TIter) for a in n.args
-                ):
-                    return True
-                continue
-            return True
-    return False
-
-
-def need_order(exprs: list[ast.expr], types: dict | None = None) -> bool:
-    """True when the order matters because C++ leaves evaluation order unspecified."""
-    sensitive = [e for e in exprs if not isinstance(e, ast.Constant)]
-    return len(sensitive) >= 2 and any(is_impure(e, types) for e in exprs)
-
-
 class Emitter:
     def __init__(self) -> None:
         self.lines: list[str] = []
@@ -316,7 +242,7 @@ class Emitter:
 class CodeGen(ClassCodegen, StrGen, OptGen):
     def __init__(
         self,
-        inf: Infer,
+        analysis: AnalysisResult,
         diag: Diagnostics,
         int_overflow: str = "check",
         bounds_check: str = "check",
@@ -325,10 +251,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self.int_overflow = int_overflow
         self.bounds_check = bounds_check
         self.compact = compact
-        self.inf = inf
+        self.analysis = analysis
+        self.representation = Representation.for_functions(analysis.func_order)
         self.diag = diag
         self.em = Emitter()
-        self.scope: Scope = inf.module_scope
+        self.scope: Scope = analysis.module_scope
         self.cur_func: FuncInfo | None = None
         self.nested_names: dict[
             int, str
@@ -358,10 +285,13 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         return self.bindings.mark(f"_py_{prefix}{self.tmp}", "tmp", self.tmp)
 
     def type_of(self, e: ast.expr) -> Type:
-        t = self.inf.expr_types.get(id(e))
+        t = self.analysis.expr_types.get(id(e))
         if t is None:
             if isinstance(e, ast.Name):
-                v = self.inf.var_of(e, self.scope)
+                load = self.analysis.loads.get(e)
+                if load is not None:
+                    return load[1]
+                v = self.analysis.var_of(e, self.scope)
                 if v is not None:
                     return v.ty
             raise CompileError(
@@ -374,7 +304,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self, t: Type, node: ast.AST | None = None, what: str = ""
     ) -> Type:
         """Fill undecided types; an empty container with no observed element is assumed to hold int."""
-        t = self.inf.resolve_funcs(t)
+        t = self.analysis.resolve_funcs(t)
         if is_complete(t):
             return t
         d = fill_default(t)
@@ -459,7 +389,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if (
             type(v) is not int
             and isinstance(e, ast.Name)
-            and self.inf.var_of(e, self.scope) is not None
+            and self.analysis.var_of(e, self.scope) is not None
         ):
             c = self.const_globals.get(id(self.lookup(e)))
             if c is not None:
@@ -470,7 +400,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def find_const_globals(self) -> None:
         """Find globals assigned exactly once at module level as `name = constant expression` with no other binding of the name."""
-        inf = self.inf
+        inf = self.analysis
         counts: dict[str, int] = {}
         blocked: set[str] = (
             set()
@@ -605,7 +535,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 ):
                     continue
                 try:
-                    path = self.inf.native_path(n.func, scope)
+                    path = self.analysis.native_path(n.func, scope)
                 except Exception:
                     path = None
                 if path in mutating_natives:
@@ -635,11 +565,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             "float",
             "bool",
             "format",
-            "ord",
-            "chr",
-            "hex",
-            "bin",
-            "oct",
+            *UNARY_CONVERSIONS,
         }
 
         def child_bodies(node: ast.AST):
@@ -704,7 +630,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                         loads(k.value, name) for k in n.keywords
                     ):
                         try:
-                            path = self.inf.native_path(n.func, scope)
+                            path = self.analysis.native_path(n.func, scope)
                         except Exception:
                             path = None
                         if (path or "").rsplit(".", 1)[-1] not in safe_paths:
@@ -790,7 +716,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 ):
                     return
                 target = stmt.targets[0]
-                v = self.inf.var_of(target, scope, True)
+                v = self.analysis.var_of(target, scope, True)
                 if v is None or id(v) in out or id(v) in self.const_globals:
                     return
                 if module:
@@ -808,7 +734,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                         sub.value, ast.Name
                     ):
                         return False
-                    bv = self.inf.var_of(sub.value, scope)
+                    bv = self.analysis.var_of(sub.value, scope)
                     if bv is None or not isinstance(unopt(bv.ty), TList):
                         return False
                     if module:
@@ -897,15 +823,17 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
             walk(body)
 
-        analyze(self.inf.module_scope, list(self.inf.module_stmts), True)
-        for fi in self.inf.funcs.values():
+        analyze(
+            self.analysis.module_scope, list(self.analysis.module_stmts), True
+        )
+        for fi in self.analysis.funcs.values():
             if fi.scope is not None:
                 analyze(fi.scope, fi.node.body, False)
         return out
 
     def cname(self, v: Var) -> str:
         if (
-            v.cname in self.inf.classes
+            v.cname in self.analysis.classes
         ):  # variable with the same name as a class: rename so it does not hide the type name (std::shared_ptr<Class>)
             name = v.cname + "_"
         else:
@@ -914,7 +842,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def lookup(self, node: ast.Name, store: bool = False) -> Var:
         """The variable a Name node refers to (variable splitting may make the same name differ by position)."""
-        v = self.inf.var_of(node, self.scope, store)
+        v = self.analysis.var_of(node, self.scope, store)
         if v is None:
             raise CompileError(
                 f"cannot resolve name {node.id}", getattr(node, "lineno", None)
@@ -932,21 +860,20 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def ordered(self, exprs: list[ast.expr], codes: list[str], build) -> str:
         """Evaluate expressions in Python's left-to-right order."""
-        if not need_order(exprs, self.inf.expr_types):
+        plan = OrderPlan.operands(exprs, self.analysis)
+        if not plan.temporaries:
             return build(codes)
         decls: list[str] = []
-        names: list[str] = []
-        for index, (e, c) in enumerate(zip(exprs, codes)):
-            if isinstance(e, ast.Constant):
-                names.append(c)
-            else:
-                t = self.new_tmp("o")
-                borrow = isinstance(
-                    self.type_of(e), (TList, TDict, TSet)
-                ) and self.keeps_binding(e, exprs[index + 1 :])
-                bind = "const auto&" if borrow else "auto"
-                decls.append(f"{bind} {t} = {c};")
-                names.append(t)
+        names = list(codes)
+        for index in plan.temporaries:
+            e = exprs[index]
+            t = self.new_tmp("o")
+            borrow = self.representation.borrow_temporary(
+                e, self.type_of(e), exprs[index + 1 :]
+            )
+            bind = "const auto&" if borrow else "auto"
+            decls.append(f"{bind} {t} = {codes[index]};")
+            names[index] = t
         return "([&]() { " + " ".join(decls) + f" return {build(names)}; }})()"
 
     @staticmethod
@@ -965,7 +892,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     # ------------------------------------------------------------ whole program
     def generate(self) -> str:
-        inf = self.inf
+        inf = self.analysis
         out = [
             "namespace rt = pyrt;",
         ]
@@ -1070,7 +997,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self.em.level = 1
         self.scope = inf.module_scope
         self.cur_func = None
-        self.stmts(inf.module_stmts)
+        self.stmts(list(inf.module_stmts))
         out += self.em.lines
         out.append("}")
         out.append("}  // namespace user")
@@ -1080,10 +1007,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         out.append("    std::ios::sync_with_stdio(false);")
         out.append("    std::cin.tie(nullptr);")
         # Deep recursion and freeing long chains of class objects (linked lists, etc.) use a lot of stack
-        uses_limit = bool(self.inf.classes) or any(
+        uses_limit = bool(self.analysis.classes) or any(
             isinstance(n, ast.Call)
-            and self.inf.native_path(n.func, None) == "sys.setrecursionlimit"
-            for n in ast.walk(self.inf.tree)
+            and self.analysis.native_path(n.func, None)
+            == "sys.setrecursionlimit"
+            for n in ast.walk(self.analysis.tree)
         )
         for ci in self.live_classes():  # register exception class inheritance in the runtime table (used for except matching)
             if ci.is_exc:
@@ -1105,7 +1033,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         out.append("}")
         code = "\n".join(out) + "\n"
         files = list(
-            LIBS.runtime_for(self.inf.used_libs)
+            LIBS.runtime_for(self.analysis.used_libs)
         )  # runtime files declared by libs libraries
         if self.int_overflow == "promote":
             files += [
@@ -1154,7 +1082,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def param_ctype(self, fi: FuncInfo, p: Var) -> str:
         ct = self.ct(p.ty, fi.node, f": parameter {p.name} of {fi.name}")
-        if self.borrows_parameter(fi, p):
+        if self.representation.borrows_parameter(fi, p):
             return f"const {ct}&"
         return ct
 
@@ -1235,7 +1163,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             self.em.level -= 1
             self.em.emit("});")
         elif fi.ret != NONE:
-            if self.inf.can_fall_through(fi.node.body, fi.scope):
+            if self.analysis.can_fall_through(fi.node.body, fi.scope):
                 self.em.emit("return {};")  # falling through returns None
             else:
                 self.em.emit(
@@ -1247,7 +1175,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def st_FunctionDef(self, s: ast.FunctionDef) -> None:
         """Definition of a nested function: assign a C++ lambda capturing outer variables by reference to the declared std::function."""
-        fi = self.inf.func_by_node[id(s)]
+        fi = self.analysis.func_by_node[id(s)]
         if not fi.called:
             self.diag.warn(
                 f"function {fi.name} is never called; it is not emitted",
@@ -1284,7 +1212,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self.em.emit("}")
         text = "\n".join(self.em.lines)
         self.cur_func = None
-        self.scope = self.inf.module_scope
+        self.scope = self.analysis.module_scope
         return text
 
     # ------------------------------------------------------------ statements
@@ -1297,7 +1225,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def stmt(self, s: ast.stmt) -> None:
         if id(s) in self.const_assigns:
             return
-        ud = self.inf.union_memo.get(id(s)) if self.inf.union_seen else None
+        ud = (
+            self.analysis.union_memo.get(id(s))
+            if self.analysis.union_seen
+            else None
+        )
         if (
             ud is not None
         ):  # item assignment to a union: dispatch by the runtime tag to per-arm assignments
@@ -1407,7 +1339,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             if isinstance(bt, TDict):
                 return bt.val
         if isinstance(t, ast.Attribute):
-            if self.inf.native_path(t, self.scope) in STREAM_SLOTS:
+            if self.analysis.native_path(t, self.scope) in STREAM_SLOTS:
                 return None
             return self.class_attr_type(t)
         if isinstance(t, ast.Tuple) and not any(
@@ -1422,7 +1354,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if (
             len(s.targets) == 1
             and isinstance(s.targets[0], ast.Attribute)
-            and self.inf.is_module_field(s.targets[0], self.scope)
+            and self.analysis.is_module_field(s.targets[0], self.scope)
         ):
             return
         if len(s.targets) == 1 and isinstance(s.targets[0], ast.Name):
@@ -1522,39 +1454,6 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         else:
             self.em.emit(f"rt::AtStore({base}, {index}) = {value};")
 
-    # ------------------------------------------------------------ Binding container handles without copying
-    def name_rebindable_by_calls(self, name: str) -> bool:
-        return any(
-            name in fi.scope.global_names or name in fi.scope.nonlocal_names
-            for fi in self.inf.func_order
-            if fi.scope is not None
-        )
-
-    def keeps_binding(self, base: ast.expr, region: Iterable[ast.AST]) -> bool:
-        """Whether evaluating the region can replace a named handle."""
-        return (
-            isinstance(base, ast.Name)
-            and not self.name_rebindable_by_calls(base.id)
-            and all(
-                base.id not in bound_names(root, imports=True)
-                for root in region
-            )
-        )
-
-    def borrows_parameter(self, fi: FuncInfo, parameter: Var) -> bool:
-        # Generators retain their arguments after the call. Method signatures
-        # may also be used indirectly by class dispatch.
-        return (
-            fi.kind == "func"
-            and fi.cls is None
-            and not fi.is_gen
-            and isinstance(parameter.ty, (TList, TDict, TSet))
-            and all(
-                parameter.name not in bound_names(stmt, imports=True)
-                for stmt in fi.node.body
-            )
-        )
-
     def repeated_int_list_reads(
         self, target: ast.Subscript, value: ast.expr
     ) -> list[ast.Subscript]:
@@ -1598,14 +1497,14 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         return reads
 
     def st_AugAssign(self, s: ast.AugAssign) -> None:
-        if id(s) in self.inf.aug_extend:  # list += iterable
-            self.stmt(self.inf.aug_extend[id(s)])
+        if id(s) in self.analysis.aug_extend:  # list += iterable
+            self.stmt(self.analysis.aug_extend[id(s)])
             return
         lt0 = self.type_of(s.target)
         rt0 = self.type_of(s.value)
         lt, rt = unopt(lt0), unopt(rt0)
         exp = lt if isinstance(lt, (TList, TSet, TDict)) else None
-        res = self.binop_result_type(s, lt, rt)
+        res = self.analysis.aug_results[s]
         aug = SYMBOLS.get(type(s.op), "?") + "="
         t = s.target
         if isinstance(t, ast.Subscript) and not isinstance(t.slice, ast.Slice):
@@ -1617,7 +1516,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             # Do not copy the handle when the target is a variable that the right-hand side cannot rebind
             bind = (
                 "const auto&"
-                if self.keeps_binding(t.value, [t.slice, s.value])
+                if self.representation.keeps_binding(
+                    t.value, [t.slice, s.value]
+                )
                 else "auto"
             )
             self.em.emit(f"{bind} {b} = {self.sub_base(t.value)};")
@@ -1809,12 +1710,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             s,
         )
 
-    def binop_result_type(self, s: ast.AugAssign, lt: Type, rt: Type) -> Type:
-        return self.inf.binop_ty(s.op, lt, rt, s)
-
     def user_text_stream(self, t: TClass, value: str) -> str:
         """Build a TextStreamOps adapter for a user-defined text stream object."""
-        ci = self.inf.classes[t.name]
+        ci = self.analysis.classes[t.name]
         tmp = self.new_tmp("stream")
         self.em.emit(f"auto {tmp} = {value};")
         obj = tmp
@@ -1905,15 +1803,14 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     value = f"rt::ConvertListDeep<{self.ct(target_list.elem, node, ': list element type')}>({value})"
             self.em.emit(f"{self.cname(v)} = {value};")
         elif isinstance(target, ast.Attribute):
-            if self.inf.is_module_field(target, self.scope):
+            if self.analysis.is_module_field(target, self.scope):
                 return
             slot = STREAM_SLOTS.get(
-                self.inf.native_path(target, self.scope) or ""
+                self.analysis.native_path(target, self.scope) or ""
             )
             if slot is not None:
-                if isinstance(vt, TClass) and self.inf.is_user_text_stream(
-                    vt, slot
-                ):
+                # Inference has already checked the slot's required methods.
+                if isinstance(vt, TClass):
                     self.em.emit(
                         f"rt::{slot}() = {self.user_text_stream(vt, value)};"
                     )
@@ -1956,7 +1853,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         elif isinstance(target, ast.Subscript):
             bt = self.type_of(target.value)
             if isinstance(bt, TClass):
-                fi = self.inf.dunder(bt, "__setitem__")
+                fi = self.analysis.dunder(bt, "__setitem__")
                 assert fi is not None
                 tmp = self.new_tmp("v")
                 self.em.emit(f"auto {tmp} = {value};")
@@ -2027,7 +1924,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 and isinstance(node.value, ast.Call)
                 and isinstance(node.value.func, ast.Name)
                 and node.value.func.id == "map"
-                and self.inf.var_of(node.value.func, self.scope) is None
+                and self.analysis.var_of(node.value.func, self.scope) is None
                 and len(node.value.args) == 2
                 and not node.value.keywords
                 and isinstance(self.type_of(node.value.args[1]), TList)
@@ -2037,7 +1934,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 if (
                     isinstance(func, ast.Name)
                     and func.id == "int"
-                    and self.inf.var_of(func, self.scope) is None
+                    and self.analysis.var_of(func, self.scope) is None
                     and isinstance(seq, ast.Call)
                     and not seq.args
                     and not seq.keywords
@@ -2081,9 +1978,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 vt = TList(vt.elem)
             if (
                 isinstance(vt, TClass)
-                and self.inf.classes[vt.name].nt_fields is not None
+                and self.analysis.classes[vt.name].nt_fields is not None
             ):  # namedtuple unpacking
-                ci = self.inf.classes[vt.name]
+                ci = self.analysis.classes[vt.name]
                 tmp = self.new_tmp("u")
                 self.em.emit(f"auto {tmp} = {value};")
                 for el, fname in zip(target.elts, ci.nt_fields):  # type: ignore[arg-type]
@@ -2203,7 +2100,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             )
 
     def cond(self, e: ast.expr) -> str:
-        if isinstance(self.inf.expr_types.get(id(e)), TClass):
+        if isinstance(self.analysis.expr_types.get(id(e)), TClass):
             return self.class_truth(self.cg(e), self.type_of(e))
         if isinstance(
             e, ast.BoolOp
@@ -2278,7 +2175,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         live = self.static_cond(s)
         if live is None:
             return False
-        return not self.inf.can_fall_through(
+        return not self.analysis.can_fall_through(
             s.body if live else s.orelse, self.scope
         )
 
@@ -2323,7 +2220,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def static_cond(self, node: ast.AST) -> bool | None:
         """If an if/conditional condition is statically decided, its value (recorded by inference in the final iteration), or None."""
-        return self.inf.static_conds.get(id(node))
+        return self.analysis.static_conds.get(id(node))
 
     def loop_with_else(self, s, gen_loop) -> None:
         flag = self.new_tmp("brk") if s.orelse else None
@@ -2638,7 +2535,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 )
                 bind = (
                     "const auto&"
-                    if later is not None and self.keeps_binding(a, later)
+                    if later is not None
+                    and self.representation.keeps_binding(a, later)
                     else "auto"
                 )
                 em.emit(f"{bind} {n} = {self.iter_source(a, iter_scope)};")
@@ -2694,7 +2592,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         )
         bind = (
             "const auto&"
-            if later is not None and self.keeps_binding(src, later)
+            if later is not None
+            and self.representation.keeps_binding(src, later)
             else "auto"
         )
         em.emit(f"{bind} {n} = {self.iter_source(src, iter_scope)};")
@@ -2747,7 +2646,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             if ta == BYTES:
                 return f"rt::BytesToList({code})"  # iterating bytes yields int
             if isinstance(ta, TUnion):
-                return f"rt::UnionToList<{self.ct(self.inf.as_list_type(ta).elem, a)}>({code})"  # type: ignore[union-attr]
+                return f"rt::UnionToList<{self.ct(self.analysis.as_list_type(ta).elem, a)}>({code})"  # type: ignore[union-attr]
             if (
                 isinstance(ta, (TSet, TDict, TTuple, TDeque, TVTuple, TIter))
                 or ta in LIBS.iterables
@@ -2765,7 +2664,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         ):
             return INT
         t = self.type_v(a)
-        lv = self.inf.as_list_type(t)
+        lv = self.analysis.as_list_type(t)
         if lv is None:
             raise CompileError(
                 f"{t} is not iterable", getattr(a, "lineno", None)
@@ -2801,7 +2700,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 if isinstance(f, ast.Name)
                 else (f.attr if isinstance(f, ast.Attribute) else "")
             )
-            path = self.inf.native_path(
+            path = self.analysis.native_path(
                 f, self.scope
             )  # resolve aliases such as `DD = defaultdict` to the original name
             if path is not None:
@@ -2815,9 +2714,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def check_flow(self, e: ast.expr, expected: Type) -> None:
         """Check for a container type mismatch when passing expression e to a destination of type expected."""
-        src = self.inf.expr_types.get(id(e))
+        src = self.analysis.expr_types.get(id(e))
         if src is None and isinstance(e, ast.Name):
-            v = self.inf.var_of(e, self.scope)
+            v = self.analysis.var_of(e, self.scope)
             src = v.ty if v is not None else None
         if (
             src is None
@@ -2856,7 +2755,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         return (
             isinstance(f, ast.Name)
             and f.id in self.FRESH_LIST_FUNCS
-            and self.inf.var_of(f, self.scope) is None
+            and self.analysis.var_of(f, self.scope) is None
         )
 
     def is_deque_of_literal(self, e: ast.expr) -> bool:
@@ -2867,7 +2766,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             and isinstance(e.args[0], (ast.List, ast.ListComp))
         ):
             return False
-        path = self.inf.native_path(e.func, self.scope)
+        path = self.analysis.native_path(e.func, self.scope)
         return path is not None and path.rsplit(".", 1)[-1] == "deque"
 
     def is_fresh_repeat(self, e: ast.expr) -> bool:
@@ -2921,13 +2820,17 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             )
         if expected is not None:
             self.check_flow(e, expected)
-        ud = self.inf.union_memo.get(id(e)) if self.inf.union_seen else None
+        ud = (
+            self.analysis.union_memo.get(id(e))
+            if self.analysis.union_seen
+            else None
+        )
         if id(e) in self.expr_overrides:
             code = self.expr_overrides[id(e)]
         elif (
-            self.inf.union_seen and id(e) in self.inf.chain_lowered
+            self.analysis.union_seen and id(e) in self.analysis.chain_lowered
         ):  # chained comparison involving a union
-            code = self.cg(self.inf.chain_lowered[id(e)], expected)
+            code = self.cg(self.analysis.chain_lowered[id(e)], expected)
         elif (
             ud is not None
         ):  # operations with a union operand dispatch to per-arm code at runtime
@@ -2939,7 +2842,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 else m(e, expected)
             )
         target = unopt(expected) if expected is not None else None
-        src = self.inf.expr_types.get(id(e))
+        src = self.analysis.expr_types.get(id(e))
         if (
             isinstance(target, TList)
             and isinstance(e, ast.Call)
@@ -2966,13 +2869,15 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         ):
             code = f"rt::ToOptVTuple<{self.ct(expected.inner.elem, e)}>({code})"
         if (
-            id(e) in self.inf.union_applied
+            id(e) in self.analysis.union_applied
         ):  # unwrap a union value as the used type, checked at runtime
-            code = self.poly_narrow_code(code, self.inf.union_narrow[id(e)])
+            code = self.poly_narrow_code(
+                code, self.analysis.union_narrow[id(e)]
+            )
         if (
             self.int_overflow == "promote"
             and expected == FLOAT
-            and self.inf.expr_types.get(id(e)) == INT
+            and self.analysis.expr_types.get(id(e)) == INT
         ):
             code = (
                 f"(double)({code})"  # Int does not implicitly convert to double
@@ -3100,19 +3005,19 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         raise CompileError("unsupported constant", e.lineno)
 
     def cg_Name(self, e: ast.Name, expected) -> str:
-        builtin_class = self.inf.builtin_class_refs.get(id(e))
+        builtin_class = self.analysis.builtin_class_refs.get(id(e))
         if builtin_class is not None:
             return f'rt::ClassRef{{"{builtin_class}"}}'
-        if self.inf.var_of(e, self.scope) is None:
-            path = self.inf.native_path(e, self.scope)
+        if self.analysis.var_of(e, self.scope) is None:
+            path = self.analysis.native_path(e, self.scope)
             if path in LIBS.consts:
                 return LIBS.consts[path][1]
             value = self.native_func_value(path)
             if value is not None:
                 return value
-            if e.id in self.inf.classes:
+            if e.id in self.analysis.classes:
                 return f'rt::ClassRef{{"{e.id}", true}}'
-            nfi = self.inf.func_of(e.id, self.scope)
+            nfi = self.analysis.func_of(e.id, self.scope)
             if nfi is not None and nfi.parent is not None:
                 return self.fcname(
                     nfi
@@ -3160,7 +3065,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             present = self.class_ref_value(f"*{value}", ty.inner, node)
             return f'([&](const auto& {value}) {{ return {value} ? {present} : rt::ClassRef{{"NoneType"}}; }})({code})'
         if isinstance(ty, TClass):
-            cls = self.inf.classes[ty.name]
+            cls = self.analysis.classes[ty.name]
             name = (
                 "value->PyClassName()"
                 if cls.base or cls.children
@@ -3204,19 +3109,19 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             self.type_v(e.value), TRange
         ):
             return f"({self.cg(e.value)}).{e.attr}"
-        builtin_class = self.inf.builtin_class_refs.get(id(e))
+        builtin_class = self.analysis.builtin_class_refs.get(id(e))
         if builtin_class is not None:
             return f'rt::ClassRef{{"{builtin_class}"}}'
         if e.attr == "__name__":
-            cls = self.inf.class_ref(e.value, self.scope)
+            cls = self.analysis.class_ref(e.value, self.scope)
             if cls is not None and e.attr not in cls.class_vars:
                 return f'rt::Str("{cls.name}")'
             if self.type_v(e.value) == CLASS_REF:
                 return f"({self.recv_code(e)}).name"
-        path = self.inf.native_path(e, self.scope)
+        path = self.analysis.native_path(e, self.scope)
         if path in LIBS.consts:
             return LIBS.consts[path][1]
-        if qualified_builtin(path) in self.inf.FUNC_BUILTINS:
+        if qualified_builtin(path) in self.analysis.FUNC_BUILTINS:
             return self.func_value_code(e, expected)
         value = self.native_func_value(path)
         if value is not None:
@@ -3290,11 +3195,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     parts.append(cpp_str(v.value))
                 else:
                     fv, c = next(it)
-                    dynamic = self.inf.has_nested_spec(fv.format_spec)
+                    dynamic = self.analysis.has_nested_spec(fv.format_spec)
                     spec = (
                         ""
                         if dynamic
-                        else self.inf.format_spec_text(fv.format_spec)
+                        else self.analysis.format_spec_text(fv.format_spec)
                     )
                     if fv.conversion == 114:  # !r
                         c = f"rt::Str(rt::Repr({c}))"
@@ -3377,12 +3282,12 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         return None
 
     def cg_BinOp(self, e: ast.BinOp, expected) -> str:
-        if id(e) in self.inf.percent_plans:
+        if id(e) in self.analysis.percent_plans:
             return self.percent_code(e)
         if (
-            id(e) in self.inf.none_binops
+            id(e) in self.analysis.none_binops
         ):  # operation with None: evaluate both sides, then TypeError
-            return f"rt::OperandError({self.cg(e.left)}, {self.cg(e.right)}, {cpp_str(self.inf.none_binops[id(e)])})"
+            return f"rt::OperandError({self.cg(e.left)}, {self.cg(e.right)}, {cpp_str(self.analysis.none_binops[id(e)])})"
         if self.int_overflow == "promote" and isinstance(e.op, ast.Mod):
             product = e.left
             if isinstance(product, ast.BinOp) and isinstance(
@@ -3465,7 +3370,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     lambda c: f"{fn}<{k}>((rt::Int)({c[0]}))",
                 )
         lt, rt = unopt(lt0), unopt(rt0)
-        res = self.inf.expr_types.get(id(e))
+        res = self.analysis.expr_types.get(id(e))
         if isinstance(expected, (TList, TSet)) and is_complete(expected):
             exp_side = expected  # when it can widen to the expected type ([None] * n), use the expected type
         else:
@@ -3610,8 +3515,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def raw_type_of(self, e: ast.expr) -> Type:
         """The type of the value the expression builds. For expressions whose use decides the type (e.g. indexing a union as int), the type before unwrapping (the union type)."""
         n = (
-            self.inf.union_narrow.get(id(e))
-            if id(e) in self.inf.union_applied
+            self.analysis.union_narrow.get(id(e))
+            if id(e) in self.analysis.union_applied
             else None
         )
         return n[0] if n is not None else self.type_of(e)
@@ -3990,14 +3895,12 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         return f"rt::MakeSet<{et}>({{{items}}})"
 
     def cg_Dict(self, e: ast.Dict, expected) -> str:
-        forced = getattr(e, "_py_expected", None)
-        t = (
-            forced
-            if isinstance(forced, TDict)
-            else self.resolve_type(self.type_of(e), expected, e)
-        )
+        t = self.resolve_type(self.type_of(e), expected, e)
         if not isinstance(t, TDict):
             raise CompileError("internal error: dict expression type", e.lineno)
+        return self.dict_literal(e, t)
+
+    def dict_literal(self, e: ast.Dict, t: TDict) -> str:
         kt = self.ct(t.key, e, ": dict key type")
         vt = self.ct(t.val, e, ": dict value type")
         parts = []
@@ -4059,11 +3962,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 and isinstance(it, ast.Call)
                 and isinstance(it.func, ast.Name)
                 and it.func.id == "range"
-                and self.inf.var_of(it.func, self.scope) is None
-                and self.inf.func_of(it.func.id, self.scope) is None
+                and self.analysis.var_of(it.func, self.scope) is None
+                and self.analysis.func_of(it.func.id, self.scope) is None
             ):
                 return f"rt::EmptyRows<{self.ct(elem, e)}>(({self.cg(it)}).n)"
-        cs = self.inf.comp_scopes[id(e)]
+        cs = self.analysis.comp_scopes[id(e)]
         r = self.new_tmp("r")
         outer = self.scope
 
@@ -4117,7 +4020,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         g = e.args[0]
         assert isinstance(g, ast.GeneratorExp)
         lc = g._lc  # type: ignore[attr-defined]
-        cs = self.inf.comp_scopes[id(lc)]
+        cs = self.analysis.comp_scopes[id(lc)]
         outer = self.scope
         t = self.type_of(e)
         ct = self.ct(t, e, ": next value")
@@ -4151,7 +4054,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         Stop when the result is decided (later element expressions are not evaluated, as in a Python generator).
         """
         lc = g._lc  # type: ignore[attr-defined]
-        cs = self.inf.comp_scopes[id(lc)]
+        cs = self.analysis.comp_scopes[id(lc)]
         outer = self.scope
 
         def leaf() -> None:
@@ -4305,7 +4208,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if isinstance(bt, TClass) and (
             isinstance(sl, ast.Slice) or self.type_v(sl) == LIBS.slice_type()
         ):
-            fi = self.inf.dunder(bt, "__getitem__")
+            fi = self.analysis.dunder(bt, "__getitem__")
             assert fi is not None
             obj = self.obj_code(e.value, "__getitem__")
             if not isinstance(sl, ast.Slice):
@@ -4344,7 +4247,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         ):
             result = self.type_of(e)
             indices = (
-                self.inf.const_tuple_slice(sl, len(bt.elems))
+                self.analysis.const_tuple_slice(sl, len(bt.elems))
                 if isinstance(result, TTuple)
                 else None
             )
@@ -4402,14 +4305,14 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             )
         if (
             isinstance(bt, TClass)
-            and self.inf.classes[bt.name].nt_fields is not None
+            and self.analysis.classes[bt.name].nt_fields is not None
         ):
-            k = self.inf.const_index(sl)
-            fields = self.inf.classes[bt.name].nt_fields
+            k = self.analysis.const_index(sl)
+            fields = self.analysis.classes[bt.name].nt_fields
             if k is not None and -len(fields) <= k < len(fields):  # type: ignore[arg-type]
                 return f"{self.obj_code(e.value, '__getitem__')}->{self.field_name(fields[k])}"  # type: ignore[index]
         if isinstance(bt, TClass):
-            fi = self.inf.dunder(bt, "__getitem__")
+            fi = self.analysis.dunder(bt, "__getitem__")
             assert fi is not None
             return self.ordered(
                 [e.value, sl],
@@ -4419,7 +4322,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 ],
                 lambda c: self.mcall(fi, [c[0], c[1]]),
             )
-        if isinstance(bt, TTuple) and self.inf.const_index(sl) is None:
+        if isinstance(bt, TTuple) and self.analysis.const_index(sl) is None:
             rt_ = self.ct(self.type_of(e), e, ": tuple element")
             fn = (
                 "TupleAtUnion"
@@ -4432,7 +4335,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 lambda c: f"rt::{fn}<{rt_}>({c[0]}, {c[1]})",
             )
         if isinstance(bt, TTuple):
-            k = self.inf.const_index(sl)
+            k = self.analysis.const_index(sl)
             assert k is not None
             if k < 0:
                 k += len(bt.elems)
@@ -4528,50 +4431,33 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def cg_call(
         self, e: ast.Call, as_stmt: bool, expected: Type | None = None
     ) -> str:
-        expand_const_star_args(e)
-        ud = self.inf.union_memo.get(id(e)) if self.inf.union_seen else None
+        ud = (
+            self.analysis.union_memo.get(id(e))
+            if self.analysis.union_seen
+            else None
+        )
         if ud is not None:
             return self.cg_dispatch(ud[1], expected, as_stmt)  # type: ignore[arg-type]
-        target = self.inf.resolve_call(e, self.scope)
-        if (
-            id(e) in self.inf.bound
-            and e.args
-            and isinstance(e.args[-1], ast.Starred)
-        ):
-            return self.cg_star_call(e, target, as_stmt, expected)
-        return self.cg_resolved_call(e, target, as_stmt, expected)
+        plan = self.analysis.calls[e]
+        if plan.star is not None:
+            return self.cg_star_call(e, plan, as_stmt, expected)
+        return self.cg_resolved_call(e, plan, as_stmt, expected)
 
     def cg_star_call(
         self,
         e: ast.Call,
-        target: CallTarget,
+        plan: CallPlan,
         as_stmt: bool,
         expected: Type | None,
     ) -> str:
-        star = e.args[-1]
-        assert isinstance(star, ast.Starred)
-        operands = (
-            list(e.args[:-1]) + [star.value] + [kw.value for kw in e.keywords]
-        )
-        if (
-            target.kind == METHOD
-            and isinstance(e.func, ast.Attribute)
-            and self.inf.class_ref(e.func.value, self.scope) is None
-        ):
-            operands.insert(0, e.func.value)
-
+        star = plan.star
+        assert star is not None
         declarations = []
         overrides = {}
-        for operand in operands:
+        for operand in star.operands:
             name = self.new_tmp("arg")
             declarations.append(f"auto {name} = {self.cg(operand)};")
-            if (
-                operand is star.value
-                and len(e.args) > 1
-                and e.keywords
-                and isinstance(unopt(self.type_of(operand)), TList)
-            ):
-                # CPython extends a fresh positional-argument list before evaluating keywords.
+            if operand is star.source and star.snapshot:
                 sequence = name
                 if isinstance(self.type_of(operand), TOpt):
                     sequence = self.unwrap(
@@ -4582,29 +4468,24 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 declarations.append(f"{name} = rt::ListCall({sequence});")
             overrides[id(operand)] = name
 
-        seq_node = self.inf.star_seq_nodes.get(id(e))
+        seq_node = star.materialized
         if seq_node is not None:
             # The starred argument is an iterator: materialize the synthesized
             # list(...) expression once.
             seq_name = self.new_tmp("arg")
             declarations.append(
-                f"auto {seq_name} = rt::AsList({overrides[id(star.value)]});"
+                f"auto {seq_name} = rt::AsList({overrides[id(star.source)]});"
             )
             overrides[id(seq_node)] = seq_name
 
-        count = self.inf.star_arg_counts.get(id(e))
-        if count is not None and isinstance(
-            unopt(self.type_of(star.value)), TTuple
-        ):
-            count = None  # a fixed-length tuple was expanded statically (the type was unresolved earlier)
-        if count is not None:
-            minimum, exact = count
+        if star.count is not None:
+            minimum, exact = star.count
             sequence = (
                 overrides[id(seq_node)]
                 if seq_node is not None
-                else overrides[id(star.value)]
+                else overrides[id(star.source)]
             )
-            if isinstance(self.type_of(star.value), TOpt):
+            if isinstance(self.type_of(star.source), TOpt):
                 sequence = self.unwrap(
                     sequence,
                     "TypeError",
@@ -4617,7 +4498,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         saved = self.expr_overrides
         self.expr_overrides = saved | overrides
         try:
-            call = self.cg_resolved_call(e, target, as_stmt, expected)
+            call = self.cg_resolved_call(e, plan, as_stmt, expected)
         finally:
             self.expr_overrides = saved
         return "([&]() { " + " ".join(declarations) + f" return {call}; }})()"
@@ -4625,15 +4506,16 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def cg_resolved_call(
         self,
         e: ast.Call,
-        target: CallTarget,
+        plan: CallPlan,
         as_stmt: bool,
         expected: Type | None,
     ) -> str:
+        target = plan.target
         if target.kind == CLASS:
-            return self.cg_class_new(target.ref, e)
+            return self.cg_class_new(self.analysis.classes[target.name], e)
         if target.kind == NATIVE:
             code = self.cg_native(target.ref, e, expected)
-            if not as_stmt and self.inf.expr_types.get(id(e)) == NONE:
+            if not as_stmt and plan.result == NONE:
                 return f"({code}, rt::NoneType())"  # use the value of a call returning None (s.add(x), l.append(x), etc.)
             return code
         if target.kind == OPEN_STDIN:
@@ -4643,7 +4525,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 return f'(static_cast<void>({self.cg(e.args[0])}), rt::OpenFile(int64_t(0), rt::Str("r")))'
             return 'rt::OpenFile(int64_t(0), rt::Str("r"))'
         if target.kind == USER:
-            return self.cg_user_call(target.ref, e, as_stmt)
+            return self.cg_user_call(target, e, as_stmt)
         if target.kind == BUILTIN:
             return self.cg_builtin(e, target.ref, as_stmt, expected)
         if target.kind == VALUE:
@@ -4655,7 +4537,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         code = self.cg_method(e, as_stmt)
         if (
             not as_stmt
-            and self.inf.expr_types.get(id(e)) == NONE
+            and plan.result == NONE
             and isinstance(e.func, ast.Attribute)
             and isinstance(
                 self.type_v(e.func.value), (TList, TSet, TDict, TDeque)
@@ -4678,7 +4560,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 me = self.cname(cur.params[0])
                 items = ", ".join(
                     f"rt::MakeExcArg({self.cg(a)})"
-                    for a in self.inf.bound[id(e)]
+                    for a in self.analysis.calls[e].arguments()
                 )
                 return f"({me}->args = rt::VTuple<rt::ExcArg>(std::vector<rt::ExcArg>{{{items}}}), (void)0)"
             return "((void)0)"  # the base has no __init__
@@ -4687,7 +4569,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 f"the value of method {name}, which returns None, cannot be used",
                 e.lineno,
             )
-        bound = self.inf.bound[id(e)]
+        bound = self.analysis.calls[e].arguments()
         codes = [self.cg(a, p.ty) for a, p in zip(bound, fi.params[1:])]
         me = self.cname(cur.params[0])
         return self.ordered(
@@ -4743,9 +4625,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     )
                     names = []
                     for htype in types:
-                        exc_name = self.inf.exc_name(htype, self.scope)
+                        exc_name = self.analysis.exc_name(htype, self.scope)
                         if exc_name is None:
-                            exc_cls = self.inf.exc_class(htype, self.scope)
+                            exc_cls = self.analysis.exc_class(htype, self.scope)
                             assert exc_cls is not None
                             exc_name = exc_cls.name
                         names.append(exc_name)
@@ -4808,18 +4690,18 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 )
             self.em.emit("throw;")
             return
-        name = self.inf.exc_name(s.exc, self.scope)
+        name = self.analysis.exc_name(s.exc, self.scope)
         if name is not None:  # raise ValueError
             self.em.emit(f"throw {self.exception_code(name, [])};")
         elif (
             isinstance(s.exc, ast.Call)
-            and self.inf.exc_name(s.exc.func, self.scope) is not None
+            and self.analysis.exc_name(s.exc.func, self.scope) is not None
         ):
             self.em.emit(f"throw {self.cg(s.exc)};")
         else:
             t = self.type_of(s.exc)
             if isinstance(t, TClass):  # user-defined exception object
-                ci = self.inf.classes[t.name]
+                ci = self.analysis.classes[t.name]
                 tmp = self.new_tmp("obj")
                 self.em.emit(f"auto {tmp} = {self.cg(s.exc)};")
                 name = (
@@ -4926,10 +4808,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         func = self.cg(e.func)
         if optional:
             func = f'rt::NotNone({func}, "{getattr(e.func, "attr", "")}")'
-        codes = [
-            self.cg(a, p)
-            for a, p in zip(self.inf.bound.get(id(e), e.args), params)
-        ]
+        bound = self.analysis.calls[e].bound
+        args = e.args if bound is None else bound
+        codes = [self.cg(a, p) for a, p in zip(args, params)]
         return self.ordered(
             [e.func] + list(e.args),
             [func] + codes,
@@ -4951,13 +4832,13 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         params = ft.params
         assert params is not None
         ret = None if ft.ret == NONE else ft.ret
-        unary = {"abs", "len", "ord", "chr", "repr", "bin", "oct", "hex"}
+        unary = {"abs", "len", "repr", *UNARY_CONVERSIONS}
         if (
             isinstance(e, ast.Name)
             and e.id in unary
             and len(params) != 1
-            and self.inf.var_of(e, self.scope) is None
-            and self.inf.func_of(e.id, self.scope) is None
+            and self.analysis.var_of(e, self.scope) is None
+            and self.analysis.func_of(e.id, self.scope) is None
         ):
             result = "void" if ft.ret == NONE else self.ct(ft.ret, e)
             return (
@@ -4970,38 +4851,34 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def cg_Lambda(self, e: ast.Lambda, expected) -> str:
         return self.func_value_code(e, expected)
 
-    def cg_user_call(self, fi: FuncInfo, e: ast.Call, as_stmt: bool) -> str:
-        bound = self.inf.bound[id(e)]
-        if e.keywords:  # evaluation follows source order (positional, then keywords); reordering changes behavior
-            names = [p.name for p in fi.params]
-            order = [names.index(k.arg) for k in e.keywords if k.arg in names]  # type: ignore[arg-type]
-            if order != sorted(order) and need_order(
-                [k.value for k in e.keywords], self.inf.expr_types
-            ):
-                raise CompileError(
-                    "passing keyword arguments in a different order than the parameters is not supported because it changes evaluation order",
-                    e.lineno,
-                )
-        codes = []
-        for index, (arg, param) in enumerate(zip(bound, fi.params)):
-            if (
-                fi.kwarg is not None
-                and param is fi.kwarg
-                and isinstance(arg, ast.Dict)
-            ):
-                arg._py_expected = param.ty  # type: ignore[attr-defined]
-            code = self.cg(
-                arg,
-                None
-                if fi.kwarg is not None and param is fi.kwarg
-                else param.ty,
+    def cg_user_call(
+        self, target: UserFunction, e: ast.Call, as_stmt: bool
+    ) -> str:
+        fi = self.analysis.func_by_node[target.definition]
+        bound = self.analysis.calls[e].arguments()
+        if e.keywords:
+            OrderPlan.check_keywords(
+                e, tuple(p.name for p in fi.params), self.analysis
             )
-            if self.borrows_parameter(fi, param) and not self.keeps_binding(
-                arg, list(bound[index + 1 :])
+        codes = []
+        for index, (arg, ty) in enumerate(
+            zip(bound, target.parameters, strict=True)
+        ):
+            param = fi.params[index]
+            if param is fi.kwarg:
+                # Build the synthetic **kwargs dict with the joined value type.
+                assert isinstance(arg, ast.Dict) and isinstance(ty, TDict)
+                code = self.dict_literal(arg, ty)
+            else:
+                code = self.cg(arg, ty)
+            if self.representation.borrows_parameter(
+                fi, param
+            ) and not self.representation.keeps_binding(
+                arg, bound[index + 1 :]
             ):
                 # Pin a handle before invoking a function that could replace
                 # the variable or invalidate a reference to a container slot.
-                code = f"{self.ct(param.ty, arg)}({code})"
+                code = f"{self.ct(ty, arg)}({code})"
             codes.append(code)
         call = self.ordered(
             list(bound), codes, lambda c: f"{self.fcname(fi)}({', '.join(c)})"
@@ -5009,7 +4886,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         # The value of a None-returning function (void in C++) is None after the call
         return (
             f"({call}, rt::NoneType())"
-            if fi.ret == NONE and not as_stmt
+            if target.result == NONE and not as_stmt
             else call
         )
 
@@ -5120,9 +4997,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
 
     def cg_exit_callback(self, e: ast.Call) -> str:
         callback = e.args[0]
-        call = self.inf.exit_callback_calls.get(id(e))
+        call = self.analysis.exit_callback_calls.get(id(e))
         native_value = self.native_func_value(
-            self.inf.native_path(callback, self.scope)
+            self.analysis.native_path(callback, self.scope)
         )
         if native_value is not None:
             value = native_value
@@ -5130,7 +5007,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             value = self.callable_code(callback, 0, capture="")
         elif call is None or (
             isinstance(callback, ast.Name)
-            and self.inf.var_of(callback, self.scope) is not None
+            and self.analysis.var_of(callback, self.scope) is not None
         ):
             value = self.cg(callback)
         else:
@@ -5138,9 +5015,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             receiver = None
             if (
                 isinstance(callback, ast.Attribute)
-                and self.inf.native_path(callback, self.scope) is None
+                and self.analysis.native_path(callback, self.scope) is None
             ):
-                if self.inf.class_ref(callback.value, self.scope) is None:
+                if self.analysis.class_ref(callback.value, self.scope) is None:
                     receiver = callback.value
                     name = self.new_tmp("receiver")
                     capture = (
@@ -5154,7 +5031,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             finally:
                 if receiver is not None:
                     del self.expr_overrides[id(receiver)]
-            if self.inf.expr_types[id(call)] == NONE:
+            if self.analysis.expr_types[id(call)] == NONE:
                 value = f"[{capture}]() {{ {body}; }}"
             else:
                 value = f"[{capture}]() {{ return {body}; }}"
@@ -5168,7 +5045,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if (
             path in SORTED_SLICE_FUNCS
         ):  # heapq.nsmallest/nlargest: emit as sorted(...)[:n]
-            return self.cg(self.inf.dunder_calls[id(e)])
+            return self.cg(self.analysis.dunder_calls[id(e)])
         if path == "sys.exit":
             if not e.args:
                 return "rt::Exit(0)"
@@ -5274,14 +5151,13 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         "str": "rt::Str(rt::ToStr(v_))",
         "bool": "rt::Truth(v_)",
         "len": "rt::Len(v_)",
-        "ord": "rt::Ord(v_)",
-        "chr": "rt::Chr(v_)",
+        **{
+            name: op.emit(op.callback_argument)
+            for name, op in UNARY_CONVERSIONS.items()
+        },
         "abs": "rt::Abs(v_)",
         "round": "rt::Round((double)(v_))",
         "repr": "rt::Str(rt::Repr(v_))",
-        "bin": 'rt::ToBase((int64_t)(v_), 2, "")',
-        "oct": 'rt::ToBase((int64_t)(v_), 8, "")',
-        "hex": 'rt::ToBase((int64_t)(v_), 16, "")',
         "list": "rt::ListCall(v_)",
         "sum": "rt::SumOf(rt::IterList(v_))",
         "max": "rt::Max(rt::IterList(v_))",
@@ -5298,14 +5174,14 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         ret_type: Type | None = None,
     ) -> str:
         """A C++ expression that can call function f (lambda, builtin, or def)."""
-        f = self.inf.eta_nodes.get(
+        f = self.analysis.eta_nodes.get(
             id(f), f
         )  # a function passed by name, rewritten to a lambda
         if (
             isinstance(f, ast.Attribute)
-            and self.inf.native_path(f.value, self.scope) is None
+            and self.analysis.native_path(f.value, self.scope) is None
         ):
-            ci = self.class_of(f.value) or self.inf.class_ref(
+            ci = self.class_of(f.value) or self.analysis.class_ref(
                 f.value, self.scope
             )
             if (
@@ -5317,7 +5193,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     f
                 )  # a function in a class attribute (or the bound expression)
         if isinstance(f, ast.Lambda):
-            cs = self.inf.comp_scopes[id(f)]
+            cs = self.analysis.comp_scopes[id(f)]
             params = [cs.vars[a.arg] for a in f.args.args]
             decl = ", ".join(
                 f"const {self.ct(p.ty, f, ': lambda argument ' + p.name)}& {self.cname(p)}"
@@ -5349,7 +5225,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             return f"[{capture}]({decl}) -> {ret} {{ {locals_decl}return {body}; }}"
         if isinstance(f, (ast.Attribute, ast.Call)) or (
             isinstance(f, ast.Name)
-            and (self.inf.native_path(f, self.scope) or "").startswith(
+            and (self.analysis.native_path(f, self.scope) or "").startswith(
                 "operator."
             )
         ):
@@ -5357,18 +5233,17 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 f, nargs
             )  # operator.add, add from `from operator import add`
         assert isinstance(f, ast.Name)
-        if self.inf.var_of(f, self.scope) is not None:
+        if self.analysis.var_of(f, self.scope) is not None:
             return self.cg(f)
-        nfi = self.inf.func_of(f.id, self.scope)
+        nfi = self.analysis.func_of(f.id, self.scope)
         if nfi is not None and nfi.parent is not None:
-            nfi.escapes = True
             return self.fcname(nfi)
-        native_path = self.inf.native_path(f, self.scope)
+        native_path = self.analysis.native_path(f, self.scope)
         if native_path is not None and native_path in LIBS.value_funcs:
             return LIBS.value_funcs[native_path][1]
         if (
             f.id == "range"
-            and self.inf.func_of(f.id, self.scope) is None
+            and self.analysis.func_of(f.id, self.scope) is None
             and nargs in (1, 2, 3)
         ):
             names = [f"v{i}_" for i in range(nargs)]
@@ -5384,9 +5259,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             names = [f"v{i}_" for i in range(nargs)]
             decl = ", ".join(f"const auto& {name}" for name in names)
             return f"[]({decl}) {{ return rt::{f.id.capitalize()}({', '.join(names)}); }}"
-        if f.id == "input" and self.inf.func_of(f.id, self.scope) is None:
+        if f.id == "input" and self.analysis.func_of(f.id, self.scope) is None:
             return "[]() { return rt::Input(); }"
-        if f.id == "print" and self.inf.func_of(f.id, self.scope) is None:
+        if f.id == "print" and self.analysis.func_of(f.id, self.scope) is None:
             names = [f"v{i}_" for i in range(nargs)]
             decl = ", ".join(f"const auto& {n}" for n in names)
             extra = "".join(f", {n}" for n in names)
@@ -5394,12 +5269,12 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 f'[]({decl}) {{ rt::Print(rt::Stdout(), rt::Str(" "), rt::Str("\\n"){extra}); '
                 f"return rt::NoneType{{}}; }}"
             )
-        if f.id == "exit" and self.inf.func_of(f.id, self.scope) is None:
+        if f.id == "exit" and self.analysis.func_of(f.id, self.scope) is None:
             names = [f"v{i}_" for i in range(nargs)]
             decl = ", ".join(f"const auto& {n}" for n in names)
             arg = f"rt::ToInt({names[0]})" if names else ""
             return f"[]({decl}) {{ rt::Exit({arg}); }}"
-        if f.id == "tuple" and self.inf.func_of(f.id, self.scope) is None:
+        if f.id == "tuple" and self.analysis.func_of(f.id, self.scope) is None:
             rt = unopt(ret_type) if ret_type is not None else None
             if isinstance(rt, TTuple):
                 return "[](const auto& v_) { return v_; }"
@@ -5410,13 +5285,13 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 "cannot determine the return type when a tuple is used as a function value",
                 f.lineno,
             )
-        fi = self.inf.func_of(f.id, self.scope)
+        fi = self.analysis.func_of(f.id, self.scope)
         if fi is not None:
             names = [f"a{i}_" for i in range(nargs)]
             decl = ", ".join(f"const auto& {n}" for n in names)
             args = [
                 f"std::decay_t<decltype({name})>({name})"
-                if self.borrows_parameter(fi, param)
+                if self.representation.borrows_parameter(fi, param)
                 else name
                 for name, param in zip(names, fi.params)
             ]
@@ -5449,16 +5324,16 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def method_callable_code(self, f: ast.expr, nargs: int) -> str:
         """Turn d.get, operator.add, or operator.itemgetter(1) into a callable C++ expression."""
         if isinstance(f, ast.Call):  # operator.itemgetter(i)
-            t = self.inf.fn_arg_types.get(id(f))
+            t = self.analysis.fn_arg_types.get(id(f))
             idx = self.cg(f.args[0])
             if isinstance(t, TTuple):
-                k = self.inf.const_index(f.args[0])
+                k = self.analysis.const_index(f.args[0])
                 assert k is not None
                 return f"[](const auto& x_) {{ return std::get<{k % len(t.elems)}>(x_); }}"
             if isinstance(t, TDict):
                 return f"[=](const auto& x_) {{ return rt::At(x_, {idx}); }}"
             return f"[=](const auto& x_) {{ return rt::At(x_, {self.as_int(idx, self.type_of(f.args[0]))}); }}"
-        path = self.inf.native_path(f, self.scope)
+        path = self.analysis.native_path(f, self.scope)
         if path in self.OP_FUNCS:
             return f"[](const auto& a_, const auto& b_) {{ return rt::{self.OP_FUNCS[path]}(a_, b_); }}"
         if path in self.OP_COMPARE:
@@ -5573,14 +5448,14 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if isinstance(t, TArray) and t.code == "range":
             print("RANGE ARRAY ASLIST", code, flush=True)
         if isinstance(t, TUnion):
-            return f"rt::UnionToList<{self.ct(self.inf.as_list_type(t).elem, None)}>({code})"  # type: ignore[union-attr]
+            return f"rt::UnionToList<{self.ct(self.analysis.as_list_type(t).elem, None)}>({code})"  # type: ignore[union-attr]
         return code if isinstance(t, TList) else f"rt::AsList({code})"
 
     def type_is_code(self, e: ast.Call) -> str:
         """type(x) is T: decide statically known types at transpile time; check subclasses and unions at runtime."""
         raw = self.type_of(e.args[0])
         st = unopt(raw)
-        kind, ref = self.inf.isinstance_specs(e.args[1], self.scope, e)[0]
+        kind, ref = self.analysis.isinstance_specs(e.args[1], self.scope, e)[0]
         if isinstance(st, TUnion):
             body = self.union_arm_test(
                 st, [(kind, ref)], True, isinstance(raw, TOpt)
@@ -5617,7 +5492,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 "tuple": isinstance(st, (TTuple, TVTuple)),
                 "slice": st == LIBS.slice_type(),
                 "range": isinstance(st, TRange),
-                "FunctionType": self.inf.is_python_function_type(st),
+                "FunctionType": self.analysis.is_python_function_type(st),
                 "GeneratorType": False,
             }[ref]
             body = "true" if ok else "false"
@@ -5631,7 +5506,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self, st: TUnion, specs, exact: bool, opt: bool = False
     ) -> str:
         """A C++ expression testing whether union value x_ is in the arms selected by specs (by arm index)."""
-        tests = self.inf.union_type_tests(st, specs, exact)
+        tests = self.analysis.union_type_tests(st, specs, exact)
         if any(r is None for r in tests):
             value = "(*x_)" if opt else "x_"
             checks = []
@@ -5684,7 +5559,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         raw = self.type_of(e.args[0])
         st = unopt(raw)
         checks: list[str] = []
-        specs = self.inf.isinstance_specs(e.args[1], self.scope, e)
+        specs = self.analysis.isinstance_specs(e.args[1], self.scope, e)
         if isinstance(st, TUnion):
             u = self.union_arm_test(st, specs, False, isinstance(raw, TOpt))
             if u != "false":
@@ -5736,7 +5611,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 "tuple": isinstance(st, (TTuple, TVTuple)),
                 "slice": st == LIBS.slice_type(),
                 "range": isinstance(st, TRange),
-                "FunctionType": self.inf.is_python_function_type(st),
+                "FunctionType": self.analysis.is_python_function_type(st),
             }[name]
             if match:
                 checks.append("true")
@@ -5755,7 +5630,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     ) -> str:
         a = e.args
         cgv = lambda x, exp=None: self.cgv(x, exp, name)  # noqa: E731
-        conv = self.inf.dunder_calls.get(id(e))
+        conv = self.analysis.dunder_calls.get(id(e))
         if conv is not None and name in (
             "max",
             "min",
@@ -5768,8 +5643,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             call = self.cg(conv)
             return f"static_cast<double>({call})" if name == "float" else call
         if name == "callable":
-            r = "true" if self.inf.callable_results.get(id(e)) else "false"
-            if self.inf.is_pure_ref(a[0]) or isinstance(a[0], ast.Name):
+            r = "true" if self.analysis.callable_results.get(id(e)) else "false"
+            if self.analysis.is_pure_ref(a[0]) or isinstance(a[0], ast.Name):
                 return r
             return f"(static_cast<void>({self.cg(a[0])}), {r})"
         if name == "type":
@@ -5816,7 +5691,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             self.kw(e, "end", 'rt::Str("\\n")')
             stderr = any(
                 k.arg == "file"
-                and self.inf.native_path(k.value, self.scope) == "sys.stderr"
+                and self.analysis.native_path(k.value, self.scope)
+                == "sys.stderr"
                 for k in e.keywords
             )
             # file= is evaluated in keyword order (sys.stdout and sys.stderr have no type or value)
@@ -5824,7 +5700,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 k
                 for k in e.keywords
                 if k.arg != "file"
-                or self.inf.native_path(k.value, self.scope) is None
+                or self.analysis.native_path(k.value, self.scope) is None
             ]
             exprs = [
                 x.value if isinstance(x, ast.Starred) else x for x in a
@@ -5899,7 +5775,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         ):  # e.g. int(Decimal)
             return LIBS.emit_unary(name, cgv(a[0]), self.type_v(a[0]))
         if name == "int":
-            base = self.inf.int_base_arg(e)
+            base = self.analysis.int_base_arg(e)
             if base is not None:
                 return self.ordered(
                     [a[0], base],
@@ -5924,13 +5800,12 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 [self.cg(x) for x in a],
                 lambda c: f"rt::Format({c[0]}, {c[1]})",
             )
-        if name in ("bin", "oct", "hex"):
-            base = {"bin": 2, "oct": 8, "hex": 16}[name]
-            return f'rt::ToBase({self.as_int(cgv(a[0]), self.type_v(a[0]))}, {base}, "")'
-        if name == "ord":
-            return f"rt::Ord({cgv(a[0])})"
-        if name == "chr":
-            return f"rt::Chr({self.as_int(cgv(a[0]), self.type_v(a[0]))})"
+        op = UNARY_CONVERSIONS.get(name)
+        if op is not None:
+            value = cgv(a[0])
+            if op.argument == INT:
+                value = self.as_int(value, self.type_v(a[0]))
+            return op.emit(value)
         if name == "repr":
             return f"rt::Str(rt::Repr({self.cg(a[0])}))"
         if name == "slice":
@@ -5973,7 +5848,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 )
             if isinstance(self.type_v(a[0]), TClass):
                 return self.mcall(
-                    self.inf.dunder(self.type_v(a[0]), "__len__"),
+                    self.analysis.dunder(self.type_v(a[0]), "__len__"),
                     [self.obj_code(a[0], "__len__")],
                 )
             return f"rt::Len({cgv(a[0])})"
@@ -6035,7 +5910,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     (k.value for k in e.keywords if k.arg == "start"), None
                 )
             )
-            lv = self.inf.as_list_type(self.type_v(a[0]))
+            lv = self.analysis.as_list_type(self.type_v(a[0]))
             if lv is not None and isinstance(
                 lv.elem, TUnion
             ):  # sum of list[union]
@@ -6057,7 +5932,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             src = a[0]
             code = self.as_list_code(cgv(src), self.type_v(src))
             key = next((k.value for k in e.keywords if k.arg == "key"), None)
-            if key is not None and self.inf.is_cmp_key(key, self.scope):
+            if key is not None and self.analysis.is_cmp_key(key, self.scope):
                 return f"rt::SortedCmp({code}, {self.callable_code(key.args[0], 2)}, {self.kw(e, 'reverse', 'false')})"  # type: ignore[attr-defined]
             if key is not None and not (
                 isinstance(key, ast.Constant) and key.value is None
@@ -6123,7 +5998,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 return cgv(a[0])
             assert isinstance(t, TVTuple)
             src = self.as_list_code(cgv(a[0]), self.type_v(a[0]))
-            lv = self.inf.as_list_type(unopt(self.type_v(a[0])))
+            lv = self.analysis.as_list_type(unopt(self.type_v(a[0])))
             if (
                 isinstance(t.elem, TUnion)
                 and lv is not None
@@ -6185,7 +6060,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 )
                 source = cgv(a[0], exp)
                 code = source if fresh_range else f"rt::ListOf({source})"
-                src_elem = self.inf.as_list_type(unopt(self.type_v(a[0]))).elem  # type: ignore[union-attr]
+                src_elem = self.analysis.as_list_type(
+                    unopt(self.type_v(a[0]))
+                ).elem  # type: ignore[union-attr]
                 if (
                     exp is None
                     and isinstance(expected, TList)
@@ -6203,7 +6080,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 return self.as_list_code(cgv(a[0]), self.type_v(a[0]))
             if isinstance(self.type_v(a[0]), TIter):
                 code = f"rt::AsList({cgv(a[0])})"
-                src_elem = self.inf.as_list_type(unopt(self.type_v(a[0]))).elem  # type: ignore[union-attr]
+                src_elem = self.analysis.as_list_type(
+                    unopt(self.type_v(a[0]))
+                ).elem  # type: ignore[union-attr]
                 if (
                     isinstance(expected, TList)
                     and is_complete(expected)
@@ -6275,7 +6154,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 else self.as_list_code(cgv(x), self.type_v(x))
                 for x in a[1:]
             ]
-            rt = self.inf.as_list_type(unopt(self.type_v(e)))
+            rt = self.analysis.as_list_type(unopt(self.type_v(e)))
             fn = self.callable_code(
                 a[0], len(srcs), ret_type=rt.elem if rt is not None else None
             )
@@ -6288,7 +6167,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 )
                 return f"rt::MapIterN({c[0]}, {', '.join(args)})"
 
-            if need_order(list(a), self.inf.expr_types):
+            if OrderPlan.operands(a, self.analysis).temporaries:
                 names = [self.new_tmp("map") for _ in a]
                 decls = " ".join(
                     f"auto {n} = {c};" for n, c in zip(names, [fn, *srcs])
@@ -6345,7 +6224,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def cg_method(self, e: ast.Call, as_stmt: bool) -> str:
         f = e.func
         assert isinstance(f, ast.Attribute)
-        if self.inf.is_dict_fromkeys(
+        if self.analysis.is_dict_fromkeys(
             e, self.scope
         ):  # dict.fromkeys(keys, value)
             result = self.type_of(e)
@@ -6364,7 +6243,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if (
             isinstance(f.value, ast.Name)
             and f.value.id == "int"
-            and self.inf.var_of(f.value, self.scope) is None
+            and self.analysis.var_of(f.value, self.scope) is None
             and f.attr in ("bit_length", "bit_count")
             and len(e.args) == 1
         ):
@@ -6374,7 +6253,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         code = self.cg_class_call(e, as_stmt)
         if code is not None:
             return code
-        dunder = self.inf.dunder_calls.get(id(e))
+        dunder = self.analysis.dunder_calls.get(id(e))
         if (
             dunder is not None
         ):  # x.__repr__(), x.__add__(y), etc.: emit repr(x), x + y, etc.
@@ -6394,7 +6273,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 ],
                 lambda c: f"rt::{fn}({c[0]}, {c[1]})",
             )
-        kwargs_pop = self.inf.kwargs_pops.get(id(e))
+        kwargs_pop = self.analysis.kwargs_pops.get(id(e))
         if kwargs_pop is not None and len(e.args) == 2:
             if isinstance(rt, TDict) and isinstance(rt.val, TUnion):
                 recv = self.recv_code(f, mutable=True)
@@ -6428,7 +6307,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 check_rt = rt
             for i, x in enumerate(a):
                 want = self.method_arg_expected(check_rt, n, i)
-                have = self.inf.expr_types.get(id(x))
+                have = self.analysis.expr_types.get(id(x))
                 if (
                     want is not None
                     and have is not None
@@ -6508,7 +6387,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 key = next(
                     (k.value for k in e.keywords if k.arg == "key"), None
                 )
-                if key is not None and self.inf.is_cmp_key(key, self.scope):
+                if key is not None and self.analysis.is_cmp_key(
+                    key, self.scope
+                ):
                     return f"rt::SortCmp({recv}, {self.callable_code(key.args[0], 2)}, {kwmap.get('reverse', 'false')})"  # type: ignore[attr-defined]
                 if key is not None and not (
                     isinstance(key, ast.Constant) and key.value is None

@@ -6,6 +6,7 @@ import ast
 from pathlib import Path
 
 from . import provenance
+from .analysis import AnalysisResult
 from .codegen import CodeGen
 from .errors import CompileError, Diagnostics
 from .infer import Infer
@@ -62,9 +63,10 @@ def compile_source(
     inf = Infer(tree, diag, facts)
     inf.int_overflow = int_overflow
     inf.run()
+    analysis = AnalysisResult.seal(inf)
     try:
         cpp = CodeGen(
-            inf, diag, int_overflow, bounds_check, compact=compact
+            analysis, diag, int_overflow, bounds_check, compact=compact
         ).generate()
     except ValueError as e:  # type inference could not determine the expression type (not convertible to C++)
         raise CompileError(f"an expression has no type: {e}") from e

@@ -29,7 +29,6 @@ from .types import (
     STR,
     JoinError,
     TClass,
-    TClassObj,
     TFunc,
     TList,
     TUnion,
@@ -44,8 +43,8 @@ from .types import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from .analysis import AnalysisResult
     from .codegen import Emitter
-    from .infer import Infer
     from .passes_facts import PassFacts
 
 BINOP_DUNDERS = {
@@ -297,6 +296,16 @@ class ClassInfer:
             error: str,
             note: str = "",
         ) -> Type: ...
+        def class_ref(self, e: ast.expr, scope) -> ClassInfo | None: ...
+        def dunder(self, t: Type, name: str) -> FuncInfo | None: ...
+        def descendants(self, ci: ClassInfo) -> list[ClassInfo]: ...
+        def cv_overriders(
+            self, ci: ClassInfo, attr: str
+        ) -> list[ClassInfo]: ...
+        def family_of(self, fi: FuncInfo) -> list[FuncInfo]: ...
+        def binop_method(
+            self, op, lt: Type, rt: Type
+        ) -> tuple[FuncInfo, Type] | tuple[None, None]: ...
         def mark_changed(self) -> None: ...
         def join_var(self, var: Var, t: Type, node: ast.AST) -> None: ...
         def call_user(
@@ -528,20 +537,6 @@ class ClassInfer:
                 ci.field_defaults[name] = ci.class_vars[name]
 
     # ------------------------------------------------------------ references
-    def class_ref(self, e: ast.expr, scope) -> ClassInfo | None:
-        """If the expression refers to the class itself (class name or classmethod cls), that class."""
-        if isinstance(e, ast.Name):
-            v = self.var_of(e, scope)
-            if v is None:
-                return self.classes.get(e.id)
-            if isinstance(v.ty, TClassObj):
-                return self.classes[v.ty.name]
-        return None
-
-    def dunder(self, t: Type, name: str):
-        if isinstance(t, TClass):
-            return self.classes[t.name].methods.get(name)
-        return None
 
     def field_var(self, target: ast.Attribute, scope):
         """The instance attribute variable that `obj.attr` refers to, or None."""
@@ -574,22 +569,6 @@ class ClassInfer:
                     )
             return ret
         return self.use_method_one(fi, arg_types, node, skip)
-
-    def descendants(self, ci: ClassInfo) -> list[ClassInfo]:
-        out: list[ClassInfo] = []
-        for c in ci.children:
-            out.append(c)
-            out += self.descendants(c)
-        return out
-
-    def cv_overriders(self, ci: ClassInfo, attr: str) -> list[ClassInfo]:
-        """Derived classes of ci that newly redefine class variable attr."""
-        return [d for d in self.descendants(ci) if attr in d.own_class_vars]
-
-    def family_of(self, fi: FuncInfo) -> list[FuncInfo]:
-        """The override family of a method (the root and all overrides), or just the method if it is not overridden."""
-        root = fi.virtual_root or fi
-        return [root] + list(root.overrides)
 
     def use_method_one(
         self, fi, arg_types: list[Type], node, skip: int = 1
@@ -861,27 +840,6 @@ class ClassInfer:
         return self.call_user(fi, e, scope, skip=1)
 
     # ------------------------------------------------------------ operators
-    def binop_method(self, op, lt: Type, rt: Type):
-        """The method called by binary operation `lt op rt` and its argument type (excluding self): (method, argument type), or (None, None).
-
-        If the left side is a class and has a forward method (__add__, etc.), use it. Otherwise, when the right side is a class, use the right class's reflected method
-        (__radd__, etc.) with the right side as self and the left side as other. Reflected methods are used only when the left side is int, float, bool, or a class
-        (other left-side types may involve Python-specific behavior before trying their own operation, so they are not handled).
-        """
-        name = BINOP_DUNDERS.get(type(op))
-        if name is None:
-            return None, None
-        if isinstance(lt, TClass):
-            fi = self.classes[lt.name].methods.get(name)
-            if fi is not None:
-                return fi, rt
-        if isinstance(rt, TClass) and (
-            isinstance(lt, TClass) or lt in (INT, FLOAT, BOOL)
-        ):
-            fi = self.classes[rt.name].methods.get("__r" + name[2:])
-            if fi is not None:
-                return fi, lt
-        return None, None
 
     def class_binop(self, op, lt: Type, rt: Type, node) -> Type:
         fi, arg = self.binop_method(op, lt, rt)
@@ -1039,7 +997,7 @@ class ClassCodegen:
     """Class code generation mixed into CodeGen."""
 
     if TYPE_CHECKING:
-        inf: Infer
+        analysis: AnalysisResult
         em: Emitter
         scope: Scope
         cur_func: FuncInfo | None
@@ -1072,10 +1030,10 @@ class ClassCodegen:
         """Classes to emit. Classes never instantiated (__init__ not analyzed) with undecidable attribute types are not emitted."""
         return [
             ci
-            for ci in self.inf.classes.values()
+            for ci in self.analysis.classes.values()
             if ci.live
             or all(
-                is_complete(self.inf.resolve_funcs(v.ty))
+                is_complete(self.analysis.resolve_funcs(v.ty))
                 for v in ci.fields.values()
             )
         ]
@@ -1313,7 +1271,7 @@ class ClassCodegen:
         """Whether this method is overridden or overrides another, and thus called; calls go through virtual functions."""
         if fi is None or fi.kind != "method":
             return False
-        family = self.inf.family_of(fi)
+        family = self.analysis.family_of(fi)
         return len(family) > 1 and any(m.called for m in family)
 
     @staticmethod
@@ -1328,7 +1286,7 @@ class ClassCodegen:
             for i, p in enumerate(root.params[1:])
         )
         ret = BOTTOM
-        members = self.inf.family_of(root)
+        members = self.analysis.family_of(root)
         real = [m for m in members if not m.stub] or members
         for m in real:
             try:
@@ -1395,15 +1353,15 @@ class ClassCodegen:
 
     def class_of(self, e: ast.expr):
         t = self.type_of(e)
-        return self.inf.classes[t.name] if isinstance(t, TClass) else None
+        return self.analysis.classes[t.name] if isinstance(t, TClass) else None
 
     # ------------------------------------------------------------ attributes
     def cg_class_attr(self, e: ast.Attribute) -> str | None:
-        ci = self.inf.class_ref(e.value, self.scope)
+        ci = self.analysis.class_ref(e.value, self.scope)
         if ci is not None:
             if (
                 isinstance(e.value, ast.Name)
-                and self.inf.var_of(e.value, self.scope) is not None
+                and self.analysis.var_of(e.value, self.scope) is not None
                 and self.cv_virtual(ci, e.attr)
             ):  # cls.x (classmethod cls is the defining class, not the called class)
                 raise CompileError(
@@ -1452,7 +1410,7 @@ class ClassCodegen:
             t = self.type_of(e)
             if (
                 isinstance(t, TFunc)
-                and id(e) in self.inf.bound_class_attributes
+                and id(e) in self.analysis.bound_class_attributes
             ):
                 ft = self.fill(t, e, ": bound class attribute")
                 return (
@@ -1465,7 +1423,7 @@ class ClassCodegen:
 
     def cv_in_family(self, ci: ClassInfo, attr: str) -> bool:
         """Whether the definition of class variable attr participates in an override relation (overrides a base variable or is overridden by a derived class)."""
-        return bool(self.inf.cv_overriders(ci, attr)) or (
+        return bool(self.analysis.cv_overriders(ci, attr)) or (
             ci.base is not None and attr in ci.base.class_vars
         )
 
@@ -1475,20 +1433,20 @@ class ClassCodegen:
         while top.base is not None and attr in top.base.class_vars:
             top = top.base
         t = top.class_vars[attr].ty
-        for d in self.inf.cv_overriders(top, attr):
+        for d in self.analysis.cv_overriders(top, attr):
             t = join(t, d.class_vars[attr].ty)
         return self.ct(t, top.node, f": class variable {top.name}.{attr}")
 
     def cv_virtual(self, ci: ClassInfo, attr: str) -> bool:
         """Whether a class variable read from an instance is overridden in a derived class."""
-        return bool(self.inf.cv_overriders(ci, attr))
+        return bool(self.analysis.cv_overriders(ci, attr))
 
     @staticmethod
     def cvname(attr: str) -> str:
         return f"cvget_{attr}"
 
     def assign_class_attr(self, target: ast.Attribute, value: str) -> bool:
-        ci = self.inf.class_ref(target.value, self.scope)
+        ci = self.analysis.class_ref(target.value, self.scope)
         if ci is not None:
             self.em.emit(f"{ci.name}::cv_{target.attr} = {value};")
             return True
@@ -1526,7 +1484,7 @@ class ClassCodegen:
         return True
 
     def class_attr_type(self, t: ast.Attribute):
-        ci = self.inf.class_ref(t.value, self.scope)
+        ci = self.analysis.class_ref(t.value, self.scope)
         if ci is not None:
             v = ci.class_vars.get(t.attr)
             return v.ty if v is not None else None
@@ -1537,7 +1495,7 @@ class ClassCodegen:
 
     # ------------------------------------------------------------ calls
     def cg_class_new(self, ci: ClassInfo, e: ast.Call) -> str:
-        bound = self.inf.bound[id(e)]
+        bound = self.analysis.calls[e].arguments()
         init = ci.methods.get("__init__")
         if init is None and ci.is_exc:
             codes = [f"rt::MakeExcArg({self.cg(a)})" for a in bound]
@@ -1557,7 +1515,7 @@ class ClassCodegen:
     def cg_class_call(self, e: ast.Call, as_stmt: bool) -> str | None:
         f = e.func
         assert isinstance(f, ast.Attribute)
-        ci = self.inf.class_ref(f.value, self.scope)
+        ci = self.analysis.class_ref(f.value, self.scope)
         via_class = ci is not None
         if ci is None:
             if self.type_of(f.value) == NONE:
@@ -1578,7 +1536,7 @@ class ClassCodegen:
         if fi is None and (name in ci.fields or name in ci.class_vars):
             return self.cg_value_call(e, as_stmt)
         assert fi is not None
-        bound = self.inf.bound[id(e)]
+        bound = self.analysis.calls[e].arguments()
         skip = 0 if fi.kind == "static" else 1
         codes = [self.cg(a, p.ty) for a, p in zip(bound, fi.params[skip:])]
         returns_none = fi.ret == NONE
@@ -1606,10 +1564,10 @@ class ClassCodegen:
 
     # ------------------------------------------------------------ operators
     def class_binop_code(self, op, left: str, lt, right: str, rt) -> str:
-        fi, _ = self.inf.binop_method(op, lt, rt)
+        fi, _ = self.analysis.binop_method(op, lt, rt)
         assert fi is not None
         name = BINOP_DUNDERS[type(op)]
-        if isinstance(lt, TClass) and fi is self.inf.classes[
+        if isinstance(lt, TClass) and fi is self.analysis.classes[
             lt.name
         ].methods.get(name):
             if isinstance(fi.params[1].ty, TUnion):
@@ -1624,14 +1582,14 @@ class ClassCodegen:
     def class_inplace_code(self, op, lt):
         name = BINOP_DUNDERS.get(type(op))
         return (
-            self.inf.classes[lt.name].methods.get("__i" + name[2:])
+            self.analysis.classes[lt.name].methods.get("__i" + name[2:])
             if name
             else None
         )
 
     def class_unary_code(self, op, x: str, t) -> str:
         return self.mcall(
-            self.inf.classes[t.name].methods[UNARY_DUNDERS[type(op)]], [x]
+            self.analysis.classes[t.name].methods[UNARY_DUNDERS[type(op)]], [x]
         )
 
     def class_compare_code(self, op, a: str, at, b: str, bt) -> str | None:
@@ -1648,7 +1606,9 @@ class ClassCodegen:
             return res if isinstance(op, ast.Is) else f"(!{res})"
         if isinstance(op, (ast.In, ast.NotIn)):
             if isinstance(bt, TClass):
-                res = self.mcall(self.inf.dunder(bt, "__contains__"), [b, a])
+                res = self.mcall(
+                    self.analysis.dunder(bt, "__contains__"), [b, a]
+                )
                 return res if isinstance(op, ast.In) else f"(!{res})"
             return None
         name = COMPARE_DUNDERS[type(op)]
@@ -1665,7 +1625,7 @@ class ClassCodegen:
                 )
             return None  # use generated operator== / operator!= (pointer comparison without __eq__)
         if isinstance(at, TClass):
-            fi = self.inf.dunder(at, name)
+            fi = self.analysis.dunder(at, name)
             if fi is not None:
                 return self.mcall(fi, [a, b])
         opposite = {
@@ -1674,13 +1634,17 @@ class ClassCodegen:
             "__ge__": "__le__",
             "__le__": "__ge__",
         }[name]
-        fi = self.inf.dunder(bt, opposite) if isinstance(bt, TClass) else None
+        fi = (
+            self.analysis.dunder(bt, opposite)
+            if isinstance(bt, TClass)
+            else None
+        )
         if fi is not None:
             return self.mcall(fi, [b, a])
         return None
 
     def class_truth(self, code: str, t) -> str:
-        ci = self.inf.classes[t.name]
+        ci = self.analysis.classes[t.name]
         b, n = ci.methods.get("__bool__"), ci.methods.get("__len__")
         if self.called(b):
             return self.mcall(b, [code])
@@ -1689,12 +1653,12 @@ class ClassCodegen:
         return f"({code} != nullptr)"
 
     def class_iter_code(self, code: str, t) -> str:
-        fi = self.inf.classes[t.name].methods["__iter__"]
+        fi = self.analysis.classes[t.name].methods["__iter__"]
         return f"rt::IterList({self.mcall(fi, [code])})"
 
     # ------------------------------------------------------------ class body
     def st_ClassDef(self, s: ast.ClassDef) -> None:
-        ci = self.inf.classes[s.name]
+        ci = self.analysis.classes[s.name]
         if (
             ci not in self.live_classes()
         ):  # do not emit class-variable assignments for classes not emitted

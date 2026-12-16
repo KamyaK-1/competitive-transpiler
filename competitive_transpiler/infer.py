@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import ast
 import copy
-from typing import Literal, TypeGuard
+from typing import Literal
 
 from .ast_utils import is_const_expr, is_main_guard
+from .builtin_ops import UNARY_CONVERSIONS
 from .calls import (
     BUILTIN,
     CLASS,
@@ -35,8 +36,6 @@ from .calls import (
 from .classes import (
     BINOP_DUNDERS,
     COMPARE_DUNDERS,
-    EXC_ALIASES,
-    EXC_NAMES,
     SYMBOLS,
     ClassInfer,
     ClassInfo,
@@ -44,10 +43,12 @@ from .classes import (
 from .errors import CompileError, Diagnostics
 from .inference_model import FuncInfo, Scope, Var
 from .iowrap import rebinds_standard_stream
+from .iterable_types import iterable_type
 from .libs import LIBS
 from .libs.memoryview_lib import MEMORYVIEW
 from .libs.sys_lib import STDIO_METHOD_RECEIVERS, STREAM_SLOTS
 from .passes_facts import PassFacts
+from .queries import Queries
 from .scopes import stmt_lists
 from .stdlib import (
     BUILTINS,
@@ -112,7 +113,6 @@ from .types import (
     is_intlike,
     is_numeric,
     is_shared_ref,
-    is_subclass,
     is_unhashable,
     join,
     opt_of,
@@ -319,7 +319,11 @@ def has_value_return(stmts: list[ast.stmt]) -> bool:
     return False
 
 
-class Infer(ClassInfer, StrInfer, UnionInfer):
+class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
+    @property
+    def _indexes(self):
+        return self
+
     int_overflow = (
         "check"  # --int-overflow (set by the compiler before running)
     )
@@ -388,6 +392,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         self.static_conds: dict[
             int, bool
         ] = {}  # results for statically decided if/conditional conditions (untaken sides are neither checked nor emitted)
+        self.aug_results: dict[ast.AugAssign, Type] = {}
         self.aug_extend: dict[
             int, ast.stmt
         ] = {}  # statements replacing `x += iterable` (x is a list) with x.extend(...)
@@ -405,6 +410,8 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         self.module_stmts: list[ast.stmt] = []
         self.comp_scopes: dict[int, Scope] = {}
         self.expr_types: dict[int, Type] = {}
+        self.call_targets: dict[ast.Call, CallTarget] = {}
+        self.argument_vars: dict[ast.Name, Var] = {}
         self.changed = False
         self.final = False
         self.cur_func: FuncInfo | None = None
@@ -435,6 +442,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             int, Type
         ] = {}  # operator.itemgetter(...) call (id) -> type of the value passed
         self.star_arg_counts: dict[int, tuple[int, bool]] = {}
+        self.star_receivers: dict[ast.Call, ast.expr] = {}
         self.star_seq_nodes: dict[
             int, ast.expr
         ] = {}  # call (id) -> synthesized list(...) expr for an iterator starred argument
@@ -464,26 +472,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         }  # names from imports/aliases -> standard-library path (e.g. "math.sqrt")
         self.collect()
         self.split_variables()
-
-    def func_of(self, name: str, scope: Scope | None) -> FuncInfo | None:
-        """The function a name refers to, searched from inner to outer functions, then module functions."""
-        sc = scope
-        while sc is not None:
-            if name in sc.local_funcs:
-                return sc.local_funcs[name]
-            if name in sc.cond_funcs:
-                return sc.cond_funcs[name][0]
-            sc = sc.parent
-        return self.funcs.get(name)
-
-    def var_of(
-        self, node: ast.Name, scope: Scope, store: bool = False
-    ) -> Var | None:
-        """The variable a Name node refers to. Split variables are decided per position (node)."""
-        v = (self.store_var if store else self.load_var).get(id(node))
-        if v is not None:
-            return v
-        return scope.lookup(node.id)
 
     def split_variables(self) -> None:
         """Split variables into webs per function and at module level."""
@@ -791,73 +779,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         ):  # chained assignments like `a = b = bisect_left` also become aliases
             self.native[t.id] = path  # type: ignore[attr-defined]
         return True
-
-    def is_open_stdin(self, e: ast.Call, scope: Scope | None) -> bool:
-        """Whether this is `open(0)` (opening stdin)."""
-        f = e.func
-        path = self.native_path(f, scope)
-        if path != "builtins.open":
-            if path is not None or not (
-                isinstance(f, ast.Name)
-                and f.id == "open"
-                and f.id not in self.funcs
-            ):
-                return False
-            if scope is not None and self.var_of(f, scope) is not None:
-                return False
-        a = e.args[0] if len(e.args) == 1 and not e.keywords else None
-        if isinstance(a, ast.NamedExpr) and isinstance(
-            a.target, ast.Name
-        ):  # open(x := 0): assign 0 to x and open stdin
-            a = a.value
-        return (
-            isinstance(a, ast.Constant)
-            and a.value == 0
-            and type(a.value) is int
-        )
-
-    def native_path(self, e: ast.expr, scope: Scope | None) -> str | None:
-        """The path if the expression refers to a standard-library name (`math.sqrt`, `sys.stdin.readline`, `gcd`, etc.)."""
-        if isinstance(e, ast.Name):
-            if e.id not in self.native or e.id in self.funcs:
-                return None
-            if scope is not None and self.var_of(e, scope) is not None:
-                return None  # a user variable with the same name exists
-            return self.native[e.id]
-        if isinstance(e, ast.Attribute):
-            if isinstance(e.value, ast.Name) and e.value.id == "self":
-                cls = self.class_of_scope(scope)
-                path = (
-                    self.module_fields.get((cls, e.attr))
-                    if cls is not None
-                    else None
-                )
-                if path is not None:
-                    return path
-            if isinstance(e.value, ast.Call) and self.is_open_stdin(
-                e.value, scope
-            ):
-                base: str | None = "sys.__stdin__"
-            else:
-                base = self.native_path(e.value, scope)
-            if base is not None and base in MODULE_PATHS:
-                return f"{base}.{e.attr}"
-        return None
-
-    def class_of_scope(self, scope: Scope | None) -> str | None:
-        while scope is not None:
-            name = self.scope_class.get(id(scope))
-            if name is not None:
-                return name
-            scope = scope.parent
-        return None
-
-    def is_module_field(self, e: ast.Attribute, scope: Scope | None) -> bool:
-        return (
-            isinstance(e.value, ast.Name)
-            and e.value.id == "self"
-            and (self.class_of_scope(scope), e.attr) in self.module_fields
-        )
 
     def add_cond_func(
         self, scope: Scope, parent: FuncInfo | None, nd: ast.FunctionDef
@@ -1876,6 +1797,8 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         )
         if t is None:
             t = self.binop_ty(s.op, lt, rt, s)
+        if self.final:
+            self.aug_results[s] = t
         self.assign_target(s.target, t, scope, s)
 
     # ---- statically decided conditions ----
@@ -1896,15 +1819,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         else:
             self.static_conds[id(node)] = r
         return r
-
-    @staticmethod
-    def is_pure_ref(e: ast.expr) -> bool:
-        """An expression with no side effects that can be skipped without changing the result (names, attribute chains, constants)."""
-        if isinstance(e, ast.Constant):
-            return True
-        if isinstance(e, ast.Name):
-            return True
-        return isinstance(e, ast.Attribute) and Infer.is_pure_ref(e.value)
 
     def static_truth(self, test: ast.expr, scope: Scope) -> bool | None:
         """The truth value of test if types alone decide it, or None (undecidable or side effects cannot be removed).
@@ -2007,102 +1921,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 else None
             )
         return self.type_test(st, raw, specs, exact)
-
-    def union_type_tests(
-        self, st: TUnion, specs, exact: bool
-    ) -> list[bool | None]:
-        """Return the isinstance result per union arm, or None for inheritance."""
-        return [self.type_test(a, a, specs, exact, arm=True) for a in st.arms]
-
-    def is_python_function_type(self, t: Type) -> bool:
-        """Whether t is the type of a Python-level function (types.FunctionType), not a builtin or a bound method."""
-        if not isinstance(t, TFunc) or not t.refs:
-            return False
-        for r in t.refs:
-            if isinstance(r, BoundFuncRef):
-                return False
-            if isinstance(r.node, (ast.FunctionDef, ast.Lambda)):
-                continue
-            if isinstance(r.node, ast.Name):
-                fi = self.func_of(r.node.id, r.scope)
-                if fi is None or fi.cls is not None:
-                    return False
-                continue
-            return False
-        return True
-
-    def type_test(
-        self, st: Type, raw: Type, specs, exact: bool, arm: bool = False
-    ) -> bool | None:
-        results: list[bool | None] = []
-        for kind, ref in specs:
-            if kind == "class":
-                if not isinstance(st, TClass):
-                    results.append(
-                        False
-                    )  # a non-class value is not an instance of a class
-                elif (
-                    exact
-                    and st.name != ref.name
-                    and not is_subclass(ref.name, st.name)
-                ):
-                    results.append(False)
-                elif (
-                    exact
-                    and st.name == ref.name
-                    and not ref.children
-                    and not st.nullable
-                ):
-                    results.append(True)
-                elif (
-                    not exact
-                    and is_subclass(st.name, ref.name)
-                    and not st.nullable
-                ):
-                    results.append(True)
-                elif (
-                    not exact
-                    and not is_subclass(st.name, ref.name)
-                    and not is_subclass(ref.name, st.name)
-                ):
-                    results.append(False)
-                else:
-                    results.append(
-                        None
-                    )  # inheritance and nullness are decided at runtime
-                continue
-            if isinstance(st, TClass):
-                results.append(False)
-                continue
-            if (
-                ref == "GeneratorType"
-            ):  # only generator-backed iterators are generators; decided at runtime
-                results.append(None if isinstance(st, TIter) else False)
-                continue
-            m = {
-                "int": st == INT or (not exact and st == BOOL),
-                "float": st == FLOAT,
-                "str": st == STR,
-                "bool": st == BOOL,
-                "bytes": st == BYTES,
-                "list": isinstance(st, TList)
-                and not isinstance(st, TArray)
-                or (not exact and isinstance(st, TArray)),
-                "dict": isinstance(st, TDict),
-                "set": isinstance(st, TSet),
-                "tuple": isinstance(st, (TTuple, TVTuple)),
-                "slice": st == LIBS.slice_type(),
-                "range": isinstance(st, TRange),
-                "FunctionType": self.is_python_function_type(st),
-            }[ref]
-            results.append(bool(m))
-        if isinstance(
-            raw, TOpt
-        ):  # Optional can be true only with a value: decide only when false is certain
-            return False if all(r is False for r in results) else None
-        if any(r is True for r in results):
-            return True
-        return False if all(r is False for r in results) else None
 
     def st_If(self, s: ast.If, scope: Scope) -> None:
         if is_main_guard(s):
@@ -2407,43 +2225,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             f"return type conflict for {fi.name}",
         )
 
-    def terminates(self, s: ast.stmt, scope: Scope) -> bool:
-        """Whether execution cannot continue after statement s (return, raise, sys.exit, non-terminating loop, etc.)."""
-        if isinstance(s, (ast.Return, ast.Raise)):
-            return True
-        if isinstance(s, ast.Expr) and isinstance(s.value, ast.Call):
-            return self.native_path(s.value.func, scope) == "sys.exit"
-        if isinstance(s, ast.If):
-            return (
-                bool(s.orelse)
-                and not self.can_fall_through(s.body, scope)
-                and not self.can_fall_through(s.orelse, scope)
-            )
-        if isinstance(s, ast.Try):
-            # Whether the body and else finish and every except finishes, or finally finishes
-            body_ends = not self.can_fall_through(s.body + s.orelse, scope)
-            handlers_end = all(
-                not self.can_fall_through(h.body, scope) for h in s.handlers
-            )
-            return (body_ends and handlers_end) or (
-                bool(s.finalbody)
-                and not self.can_fall_through(s.finalbody, scope)
-            )
-        if isinstance(s, ast.While):
-            always = isinstance(s.test, ast.Constant) and bool(s.test.value)
-            has_break = any(
-                isinstance(n, ast.Break)
-                for st in s.body
-                for n in ast.walk(st)
-                if not isinstance(n, (ast.For, ast.While))
-            )
-            return always and not has_break
-        return False
-
-    def can_fall_through(self, stmts: list[ast.stmt], scope: Scope) -> bool:
-        """Whether execution of a statement list can reach the point after it (for a function, fall through to an implicit None)."""
-        return not any(self.terminates(s, scope) for s in stmts)
-
     def alias_back(
         self, value: ast.expr, target: ast.expr, t: Type, scope: Scope
     ) -> None:
@@ -2536,34 +2317,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 f"using function {e.id} as a value is not supported", e.lineno
             )
         raise CompileError(f"name {e.id} is not defined", e.lineno)
-
-    # Builtins usable as values (fn_ret can decide the call result type)
-    FUNC_BUILTINS = {
-        "int",
-        "float",
-        "str",
-        "bool",
-        "len",
-        "ord",
-        "chr",
-        "round",
-        "bin",
-        "oct",
-        "hex",
-        "repr",
-        "abs",
-        "max",
-        "min",
-        "sum",
-        "any",
-        "all",
-        "list",
-        "tuple",
-        "input",
-        "print",
-        "exit",
-        "range",
-    }
 
     def ty_Lambda(self, e: ast.Lambda, scope: Scope) -> Type:
         """Use a lambda as a value. Argument types are decided at call sites."""
@@ -2734,28 +2487,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                         f"{t} cannot be used with a format spec", e.lineno
                     )
         return STR
-
-    @staticmethod
-    def has_nested_spec(spec: ast.expr | None) -> TypeGuard[ast.expr]:
-        """Whether an f-string format spec contains nested `{}` (the {n} in f"{x:0{n}b}")."""
-        return isinstance(spec, ast.JoinedStr) and any(
-            isinstance(x, ast.FormattedValue) for x in spec.values
-        )
-
-    @staticmethod
-    def format_spec_text(spec: ast.expr | None) -> str:
-        """The f-string format spec text (".2f" for `:.2f`); use has_nested_spec for specs containing nested `{}`."""
-        if spec is None:
-            return ""
-        if isinstance(spec, ast.JoinedStr) and all(
-            isinstance(x, ast.Constant) and isinstance(x.value, str)
-            for x in spec.values
-        ):
-            return "".join(x.value for x in spec.values)  # type: ignore[attr-defined]
-        raise CompileError(
-            "nested {} in a format spec is not supported",
-            getattr(spec, "lineno", None),
-        )
 
     def ty_UnaryOp(self, e: ast.UnaryOp, scope: Scope) -> Type:
         t = (
@@ -3535,61 +3266,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             return bt.elem
         raise CompileError(f"subscription of {bt} is not supported", e.lineno)
 
-    @staticmethod
-    def const_tuple_slice(node: ast.AST, length: int) -> range | None:
-        if isinstance(node, ast.Slice):
-            parts = [node.lower, node.upper, node.step]
-        elif (
-            isinstance(node, ast.Call)
-            and not node.keywords
-            and 1 <= len(node.args) <= 3
-        ):
-            parts = (
-                [None, node.args[0], None]
-                if len(node.args) == 1
-                else [
-                    node.args[0],
-                    node.args[1],
-                    node.args[2] if len(node.args) == 3 else None,
-                ]
-            )
-        else:
-            return None
-        values = []
-        for part in parts:
-            if part is None or (
-                isinstance(part, ast.Constant) and part.value is None
-            ):
-                values.append(None)
-            else:
-                try:
-                    value = ast.literal_eval(part)
-                except (ValueError, TypeError):
-                    return None
-                if not isinstance(value, int):
-                    return None
-                values.append(value)
-        if values[2] == 0:
-            return None
-        return range(*slice(*values).indices(length))
-
-    @staticmethod
-    def const_index(sl: ast.expr) -> int | None:
-        if (
-            isinstance(sl, ast.Constant)
-            and isinstance(sl.value, int)
-            and not isinstance(sl.value, bool)
-        ):
-            return sl.value
-        if (
-            isinstance(sl, ast.UnaryOp)
-            and isinstance(sl.op, ast.USub)
-            and isinstance(sl.operand, ast.Constant)
-            and isinstance(sl.operand.value, int)
-        ):
-            return -sl.operand.value
-        return None
-
     def ty_Attribute(self, e: ast.Attribute, scope: Scope) -> Type:
         if e.attr in ("start", "stop", "step"):
             bt = unopt(self.ty(e.value, scope))
@@ -3723,6 +3399,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             and it.func.id in ("range", "enumerate", "zip")
         ):
             # Record the types of these calls themselves for nested iterators (e.g. enumerate(zip(...)))
+            self.call_targets[it] = NamedTarget(BUILTIN, it.func.id)
             if it.func.id == "range":
                 self.expr_types[id(it)] = TRange()
             else:
@@ -3775,44 +3452,7 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
 
     def as_list_type(self, t: Type) -> TList | None:
         """The type as a list of elements when the type is iterable, or None."""
-        t = unopt(t)
-        if isinstance(t, TUnion):
-            return self.union_list_type(
-                t
-            )  # list of the union of arm element types (non-iterable numeric arms raise TypeError at runtime)
-        if isinstance(t, TClass):
-            return self.class_iter(t)
-        if isinstance(t, TRange):
-            return TList(INT)
-        if isinstance(t, TList):
-            return (
-                TList(t.elem) if isinstance(t, TArray) else t
-            )  # iterating an array or sorted(array) yields a list
-        if isinstance(t, (TSet, TDeque, TVTuple, TIter)):
-            return TList(t.elem)
-        if isinstance(t, TDict):
-            return TList(t.key)
-        if t == STR:
-            return TList(STR)
-        if t in LIBS.iterables:
-            return TList(
-                LIBS.iterables[t]
-            )  # e.g. file objects (rt::AsList makes a list in C++)
-        if t == BYTES:
-            return TList(INT)  # iterating bytes yields int
-        if isinstance(t, TTuple) and t.elems:
-            if all(e == t.elems[0] for e in t.elems):
-                return TList(
-                    t.elems[0]
-                )  # a uniform tuple is iterable like a list
-            known = [e for e in t.elems if e != BOTTOM]
-            if len(known) < len(t.elems) and (
-                not known or all(e == known[0] for e in known)
-            ):
-                return TList(
-                    known[0] if known else BOTTOM
-                )  # some elements are not typed yet (mid-inference)
-        return None
+        return iterable_type(t, self.class_iter)
 
     # ------------------------------------------------------------ calls
     def use_path(self, path: str, e: ast.Call) -> None:
@@ -4000,6 +3640,16 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         ):
             e.args[1]._float_elems = True  # type: ignore[attr-defined]  # array("d", [1, 2.5]) unifies initial elements to float
         target = self.resolve_call(e, scope)
+        if self.final:
+            self.call_targets[e] = target
+            if (
+                target.kind == METHOD
+                and e.args
+                and isinstance(e.args[-1], ast.Starred)
+                and isinstance(e.func, ast.Attribute)
+                and self.class_ref(e.func.value, scope) is None
+            ):
+                self.star_receivers[e] = e.func.value
         if target.kind == CLASS:
             return self.construct(target.ref, e, scope)
         if target.kind == NATIVE:
@@ -4016,6 +3666,18 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if target.kind == USER:
             return self.call_user(target.ref, e, scope)
         if target.kind == BUILTIN:
+            op = UNARY_CONVERSIONS.get(target.ref)
+            if op is not None:
+                self.args_exact(e, 1, target.ref)
+                t = self.tyv(e.args[0], scope)
+                if op.argument == INT:
+                    self.expect_int(t, e.args[0])
+                elif t not in (BOTTOM, op.argument):
+                    raise CompileError(
+                        f"{target.ref}({t}) is not supported (only a single-character str)",
+                        e.lineno,
+                    )
+                return op.result
             return getattr(self, "bi_" + target.ref)(e, scope)
         if target.kind == VALUE:
             return self.call_value(e, scope)
@@ -4024,28 +3686,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         if target.kind == SUPER:
             return self.call_super(e, scope, target.ref)
         return self.call_method(e, scope)
-
-    def exc_class(self, e: ast.expr, scope: Scope):
-        """The user-defined exception class if the name refers to one."""
-        if isinstance(e, ast.Name) and self.var_of(e, scope) is None:
-            ci = self.classes.get(e.id)
-            if ci is not None and ci.is_exc:
-                return ci
-        return None
-
-    def exc_name(self, e: ast.expr, scope: Scope) -> str | None:
-        """The built-in exception type name if the name refers to one (aliases map to the canonical name)."""
-        if self.native_path(e, scope) == "io.UnsupportedOperation":
-            return "UnsupportedOperation"
-        if (
-            isinstance(e, ast.Name)
-            and e.id in EXC_NAMES
-            and self.var_of(e, scope) is None
-            and e.id not in self.funcs
-            and e.id not in self.classes
-        ):
-            return EXC_ALIASES.get(e.id, e.id)
-        return None
 
     def call_exception(self, e: ast.Call, scope: Scope) -> Type:
         """Creation of a built-in exception such as ValueError("msg", 1). Arguments are numbers, strings, or None."""
@@ -4327,64 +3967,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
             self.ref_sigs[ref] = new
             self.mark_changed()
 
-    def ref_sig(self, ref: FuncRef) -> tuple[tuple | None, Type]:
-        """Argument and return types of ref (call records combined with the def declaration)."""
-        params, ret = self.ref_sigs.get(ref, (None, BOTTOM))
-        node = ref.node
-        fi = (
-            self.func_of(node.id, ref.scope)
-            if isinstance(node, ast.Name)
-            else None
-        )
-        if fi is not None:
-            declared = tuple(p.ty for p in fi.params)
-            try:
-                params = (
-                    declared
-                    if params is None
-                    else tuple(join(a, b) for a, b in zip(params, declared))
-                )
-                ret = join(ret, fi.ret)
-            except JoinError:
-                pass
-        return params, ret
-
-    def resolve_funcs(self, t: Type) -> Type:
-        """Reflect the parameter and return types of all candidate functions into TFunc before converting to C++."""
-        if isinstance(t, TFunc):
-            params, ret = t.params, t.ret
-            for ref in t.refs:
-                p, r = self.ref_sig(
-                    ref.function if isinstance(ref, BoundFuncRef) else ref
-                )
-                if p is not None and isinstance(ref, BoundFuncRef):
-                    p = p[1:]
-                try:
-                    if p is not None:
-                        params = (
-                            p
-                            if params is None
-                            else tuple(join(a, b) for a, b in zip(params, p))
-                        )
-                    ret = join(ret, r)
-                except JoinError:
-                    pass
-            return TFunc(t.refs, params, ret)
-        if isinstance(t, TFrozenSet):
-            return TFrozenSet(self.resolve_funcs(t.elem))
-        for kind in (TList, TSet, TDeque, TIter, TVTuple):
-            if isinstance(t, kind):
-                return kind(self.resolve_funcs(t.elem))
-        if isinstance(t, TOpt):
-            return TOpt(self.resolve_funcs(t.inner))
-        if isinstance(t, TDict):
-            return TDict(
-                self.resolve_funcs(t.key), self.resolve_funcs(t.val), t.kind
-            )
-        if isinstance(t, TTuple):
-            return TTuple(tuple(self.resolve_funcs(e) for e in t.elems))
-        return t
-
     def call_reduce(self, e: ast.Call, scope: Scope) -> Type:
         if e.keywords or not 2 <= len(e.args) <= 3:
             raise CompileError(
@@ -4449,12 +4031,8 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         "str": STR,
         "bool": BOOL,
         "len": INT,
-        "ord": INT,
-        "chr": STR,
+        **{name: op.result for name, op in UNARY_CONVERSIONS.items()},
         "round": INT,
-        "bin": STR,
-        "oct": STR,
-        "hex": STR,
         "repr": STR,
     }
 
@@ -4605,17 +4183,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 v.cname = f"{arg.arg}_c{self.comp_counter}"
                 cs.vars[arg.arg] = v
         return cs
-
-    def is_cmp_key(
-        self, f: ast.expr, scope: Scope | None
-    ) -> TypeGuard[ast.Call]:
-        """Whether this is a `cmp_to_key(comparison_function)` key."""
-        return (
-            isinstance(f, ast.Call)
-            and len(f.args) == 1
-            and not f.keywords
-            and self.native_path(f.func, scope) == "functools.cmp_to_key"
-        )
 
     def fn_ret(
         self, f: ast.expr, arg_types: list[Type], scope: Scope, node: ast.Call
@@ -5600,6 +5167,10 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         self.bound[id(e)] = bound
         for a, p in zip(bound, fi.params[skip:]):
             at = self.ty(a, scope)
+            if self.final and isinstance(a, ast.Name):
+                var = self.var_of(a, scope)
+                if var is not None:
+                    self.argument_vars[a] = var
             if fi.kwarg is not None and p is fi.kwarg:
                 if isinstance(p.raw, TDict) and isinstance(at, TDict):
                     try:
@@ -5764,35 +5335,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 )
         return STR
 
-    def _base_conv(self, e: ast.Call, scope: Scope, name: str) -> Type:
-        self.args_exact(e, 1, name)
-        self.expect_int(self.tyv(e.args[0], scope), e.args[0])
-        return STR
-
-    def bi_bin(self, e: ast.Call, scope: Scope) -> Type:
-        return self._base_conv(e, scope, "bin")
-
-    def bi_oct(self, e: ast.Call, scope: Scope) -> Type:
-        return self._base_conv(e, scope, "oct")
-
-    def bi_hex(self, e: ast.Call, scope: Scope) -> Type:
-        return self._base_conv(e, scope, "hex")
-
-    def bi_ord(self, e: ast.Call, scope: Scope) -> Type:
-        self.args_exact(e, 1, "ord")
-        t = self.tyv(e.args[0], scope)
-        if t not in (BOTTOM, STR):
-            raise CompileError(
-                f"ord({t}) is not supported (only a single-character str)",
-                e.lineno,
-            )
-        return INT
-
-    def bi_chr(self, e: ast.Call, scope: Scope) -> Type:
-        self.args_exact(e, 1, "chr")
-        self.expect_int(self.tyv(e.args[0], scope), e.args[0])
-        return STR
-
     def bi_repr(self, e: ast.Call, scope: Scope) -> Type:
         self.args_exact(e, 1, "repr")
         self.text_of(e.args[0], scope, e.lineno)
@@ -5842,18 +5384,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 a, scope, e.lineno
             )  # convert the prompt with str() and write it to stdout
         return STR
-
-    def int_base_arg(self, e: ast.Call) -> ast.expr | None:
-        """The base of int(s, base) (positional or base=), or None."""
-        if len(e.args) == 2 and not e.keywords:
-            return e.args[1]
-        if (
-            len(e.args) == 1
-            and len(e.keywords) == 1
-            and e.keywords[0].arg == "base"
-        ):
-            return e.keywords[0].value
-        return None
 
     def bi_int(self, e: ast.Call, scope: Scope) -> Type:
         base = self.int_base_arg(e)
@@ -6621,55 +6151,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
         self.args_exact(e, 1, "__nn")
         return self.tyv(e.args[0], scope)
 
-    # built-in type names allowed as the second isinstance argument
-    ISINSTANCE_BUILTINS = {
-        "int",
-        "float",
-        "str",
-        "bool",
-        "list",
-        "dict",
-        "set",
-        "tuple",
-        "bytes",
-        "slice",
-        "range",
-        "GeneratorType",
-        "FunctionType",
-    }
-
-    def isinstance_specs(
-        self, spec: ast.expr, scope: Scope, node: ast.AST
-    ) -> list[tuple[str, object]]:
-        """Turn the second isinstance argument (class name, built-in type name, or tuple of them) into ('class', ClassInfo) / ('builtin', name) items."""
-        items = spec.elts if isinstance(spec, ast.Tuple) else [spec]
-        out: list[tuple[str, object]] = []
-        for it in items:
-            if (
-                isinstance(it, ast.Name)
-                and it.id in self.classes
-                and self.var_of(it, scope) is None
-            ):
-                out.append(("class", self.classes[it.id]))
-            elif (
-                isinstance(it, ast.Name)
-                and it.id in self.ISINSTANCE_BUILTINS
-                and self.var_of(it, scope) is None
-                and it.id not in self.classes
-            ):
-                out.append(("builtin", it.id))
-            elif isinstance(it, ast.Attribute) and self.native_path(
-                it, scope
-            ) in ("types.GeneratorType", "types.FunctionType"):
-                out.append(("builtin", it.attr))
-            else:
-                raise CompileError(
-                    "isinstance second argument must be a class name or int / float / str / bool / list / dict / set / tuple / bytes / slice, "
-                    "or a tuple of them",
-                    getattr(node, "lineno", None),
-                )
-        return out
-
     def bi___type_is(self, e: ast.Call, scope: Scope) -> Type:
         """type(x) is T: exact type match (unlike isinstance, bool is not int and a derived class is not its base)."""
         self.args_exact(e, 2, "type")
@@ -6937,33 +6418,6 @@ class Infer(ClassInfer, StrInfer, UnionInfer):
                 comparators=[arg],
             )
         )
-
-    def is_dict_fromkeys(self, e: ast.Call, scope: Scope) -> bool:
-        f = e.func
-        if not (isinstance(f, ast.Attribute) and f.attr == "fromkeys"):
-            return False
-        v = f.value
-        builtin_dict = "dict" not in self.funcs and "dict" not in self.classes
-        if isinstance(v, ast.Name):
-            return (
-                v.id == "dict"
-                and self.var_of(v, scope) is None
-                and builtin_dict
-            )
-        if isinstance(v, ast.Dict) and not v.keys:
-            # `dict()` is rewritten to an empty dict literal.
-            return builtin_dict
-        if isinstance(v, ast.Call):
-            # dict().fromkeys(...) also builds a fresh dict.
-            return (
-                isinstance(v.func, ast.Name)
-                and v.func.id == "dict"
-                and not v.args
-                and not v.keywords
-                and self.var_of(v.func, scope) is None
-                and builtin_dict
-            )
-        return False
 
     def dict_fromkeys(self, e: ast.Call, scope: Scope) -> Type:
         """dict.fromkeys(iterable, value): a dict whose keys all share the same value object."""

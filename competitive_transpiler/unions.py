@@ -634,22 +634,6 @@ class UnionInfer:
         )
 
     # ------------------------------------------------------------ iteration
-    def union_list_type(self, t: TUnion) -> TList | None:
-        """Element types from iterating a union (the union of the arms' element types). Non-iterable arms are allowed only as numbers (runtime TypeError)."""
-        elem: Type = BOTTOM
-        for a in t.arms:
-            lv = self.as_list_type(a)
-            if lv is None:
-                if lacks(a, "__iter__"):
-                    continue  # non-iterable type (e.g. a number): runtime TypeError
-                return None
-            elem = lv.elem if elem == BOTTOM else union_merge(elem, lv.elem)
-        return (
-            None
-            if elem == BOTTOM and all(lacks(a, "__iter__") for a in t.arms)
-            else TList(elem)
-        )
-
     # ------------------------------------------------------------ item assignment
     def union_store_child(self, s: ast.stmt, scope: Scope) -> ast.expr | None:
         if (

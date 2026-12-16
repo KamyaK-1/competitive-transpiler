@@ -312,7 +312,7 @@ class Registry:
         """Runtime files selected by declarations (not selected by name)."""
         return frozenset(f for files in self.runtime.values() for f in files)
 
-    def runtime_for(self, libs: set[str]) -> list[str]:
+    def runtime_for(self, libs: set[str] | frozenset[str]) -> list[str]:
         """Runtime files emitted by the used libraries."""
         return sorted({f for lib in libs for f in self.runtime.get(lib, ())})
 
@@ -445,7 +445,7 @@ class Registry:
 
         def arg_code(x: ast.expr, n: str) -> str:
             if kinds[n].natives:
-                p = gen.inf.native_path(x, gen.scope)
+                p = gen.analysis.native_path(x, gen.scope)
                 if p in kinds[n].natives:
                     return p  # type: ignore[return-value]
             if kinds[n] in (INT_KIND, INT_FULL_KIND):

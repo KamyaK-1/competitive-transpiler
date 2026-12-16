@@ -35,7 +35,7 @@ from .types import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from .infer import Infer
+    from .analysis import AnalysisResult
     from .inference_model import Scope
 
 # Argument kinds: s = str, i = int, oi = int or None, ns = str or None, S = str or a tuple of str, b = bool
@@ -593,7 +593,7 @@ class StrGen:
     """str method and format code generation mixed into CodeGen."""
 
     if TYPE_CHECKING:
-        inf: Infer
+        analysis: AnalysisResult
         int_overflow: str
 
         def type_of(self, e: ast.expr) -> Type: ...
@@ -680,13 +680,14 @@ class StrGen:
             src = e.args[0]
             raw = self.type_of(src)
             code = self.cg(
-                src, None if id(src) in self.inf.union_applied else TList(STR)
+                src,
+                None if id(src) in self.analysis.union_applied else TList(STR),
             )  # build a union-element list as-is; read as str later
             if isinstance(raw, TOpt):
                 code = self.unwrap(
                     code, "TypeError", "can only join an iterable"
                 )
-            lv = self.inf.as_list_type(unopt(raw))
+            lv = self.analysis.as_list_type(unopt(raw))
             if (
                 isinstance(unopt(raw), TIter)
                 and lv is not None
@@ -705,7 +706,7 @@ class StrGen:
                 [recv, code],
                 lambda c: f"rt::Join({c[0]}, {c[1]})",
             )
-        pos, kinds = self.inf.str_args[id(e)]
+        pos, kinds = self.analysis.str_args[id(e)]
         _, _, _, _, defaults = STR_SPECS[n]
         present = [x for x in pos if x is not None]
         codes = [
@@ -769,7 +770,7 @@ class StrGen:
     def str_format_code(self, e: ast.Call) -> str:
         from .codegen import cpp_str
 
-        plan = self.inf.format_plans[id(e)]
+        plan = self.analysis.format_plans[id(e)]
         if plan.star_types is not None:
             seq = self.cg(plan.args[0])
             if plan.star_list:
@@ -847,7 +848,7 @@ class StrGen:
     def percent_code(self, e: ast.BinOp) -> str:
         from .codegen import cpp_str
 
-        items, args = self.inf.percent_plans[id(e)]
+        items, args = self.analysis.percent_plans[id(e)]
         names, decls, types = [], [], []
         for a in args:
             n = self.new_tmp("p")

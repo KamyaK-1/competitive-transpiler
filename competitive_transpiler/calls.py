@@ -1,8 +1,7 @@
 """Resolution result for what a call (`Call` node) invokes.
 
-Type inference and code generation both branch on the same `Infer.resolve_call` result. Keeping the decision
-conditions (class name, standard library, user function, builtin, method) in one place prevents one side from
-changing without the other.
+Infer.resolve_call classifies each call. AnalysisResult.seal replaces mutable
+function and class references with stable identifiers for code generation.
 """
 
 from __future__ import annotations

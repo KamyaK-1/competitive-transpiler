@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .builtin_ops import UNARY_CONVERSIONS
 from .libs import LIBS
 
 SUPPORTED_MODULES = (
@@ -61,8 +62,7 @@ BUILTINS = {
     "input",
     "pow",
     "repr",
-    "ord",
-    "chr",
+    *UNARY_CONVERSIONS,
     "format",
     "filter",
     "tuple",
@@ -71,9 +71,6 @@ BUILTINS = {
     "next",
     "divmod",
     "__nn",
-    "bin",
-    "oct",
-    "hex",
     "int",
     "float",
     "str",
