@@ -763,26 +763,27 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
 
     def is_native_alias(self, s: ast.stmt, bindings: dict[str, int]) -> bool:
         """If this assigns an alias of a standard-library function (e.g. `input = sys.stdin.readline`), register it and return True."""
-        if not (
-            isinstance(s, ast.Assign)
-            and all(isinstance(t, ast.Name) for t in s.targets)
-        ):
+        if not isinstance(s, ast.Assign):
             return False
+        names: list[str] = []
+        for t in s.targets:
+            if not isinstance(t, ast.Name):
+                return False
+            names.append(t.id)
         path = self.native_path(s.value, None)
         if path is None or not is_known(path) or path in DECORATOR_ONLY:
             return False
         # A name bound elsewhere (including inside module-level control flow)
         # becomes a real variable, so its initial alias assignment must run.
-        if any(bindings.get(t.id, 0) != 1 for t in s.targets):
+        if any(bindings.get(name, 0) != 1 for name in names):
             return False
         if self.rebinds_stdio and (
             path in STDIO_METHOD_RECEIVERS or path in STREAM_SLOTS
         ):
             return False
-        for t in (
-            s.targets
-        ):  # chained assignments like `a = b = bisect_left` also become aliases
-            self.native[t.id] = path  # type: ignore[attr-defined]
+        # Chained assignments like `a = b = bisect_left` also become aliases.
+        for name in names:
+            self.native[name] = path
         return True
 
     def add_cond_func(
