@@ -126,6 +126,18 @@ struct PyException {
   }
 };
 
+template <void (*Flush)()>
+bool FlushAtExit() {
+  try {
+    Flush();
+    return true;
+  } catch (const PyException& e) {
+    std::fprintf(stderr, "Exception ignored while flushing: %s: %s\n",
+                 e.type.c_str(), e.Str().c_str());
+    return false;
+  }
+}
+
 // An exception nothing caught: print "<type>: <message>" and end with status 1,
 // like Python.
 [[noreturn]] inline void ReportUncaught(const PyException& e) {

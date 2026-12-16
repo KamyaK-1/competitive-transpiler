@@ -272,6 +272,12 @@ inline void FlushStdio() {
     StreamFlush(OriginalStderr());
 }
 
+template <typename F>
+F StreamCallback(const std::optional<F>& callback) {
+  if (!callback) Fatal("TypeError", "'NoneType' object is not callable");
+  return *callback;
+}
+
 inline Str StreamGetvalue(const TextStream& stream) {
   const auto& getvalue = RequireTextStream(stream, "getvalue").getvalue;
   if (!getvalue) Fatal("AttributeError", "stream has no attribute 'getvalue'");

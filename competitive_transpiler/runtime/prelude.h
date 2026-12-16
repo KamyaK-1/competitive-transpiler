@@ -85,12 +85,15 @@ inline bool operator!=(const ClassRef& lhs, const ClassRef& rhs) {
 }
 
 inline void (*run_exit_handlers)() = nullptr;
+inline bool (*flush_at_exit)() = nullptr;
 inline bool running_exit_handlers = false;
 
 [[noreturn]] inline void ExitProcess(int status) {
-  if (run_exit_handlers != nullptr && !running_exit_handlers) {
+  if (!running_exit_handlers) {
     running_exit_handlers = true;
-    run_exit_handlers();
+    if (run_exit_handlers) run_exit_handlers();
+    // Handlers can write to or replace sys.stdout. Flush the final stream.
+    if (flush_at_exit && !flush_at_exit()) status = 120;
   }
   std::fflush(stdout);
   std::_Exit(status);
