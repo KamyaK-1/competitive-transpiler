@@ -85,7 +85,7 @@ def classify_result(path: Path) -> dict[str, str] | None:
 
 def fmt_seconds(sec: float) -> str:
     sec = int(sec)
-    return f"{sec // 60} 分 {sec % 60:02d} 秒" if sec >= 60 else f"{sec} 秒"
+    return f"{sec // 60}m {sec % 60:02d}s" if sec >= 60 else f"{sec}s"
 
 
 def say(text: str) -> None:
@@ -110,7 +110,7 @@ def main(names: list[str]) -> int:
         "-v",
     ]
     started = time.time()
-    say(f"検証を開始します（詳細なログ: {verbose.relative_to(ROOT)}）")
+    say(f"starting verification (verbose log: {verbose.relative_to(ROOT)})")
     try:
         proc = subprocess.Popen(
             cmd,
@@ -128,7 +128,7 @@ def main(names: list[str]) -> int:
         )
     except OSError as e:
         say(
-            f"エラー: {cmd[0]} を起動できません（{e}）。README の「準備」で、competitive-verifier を入れてください"
+            f"error: cannot run {cmd[0]} ({e}). Install competitive-verifier as described in README under Setup"
         )
         return 1
 
@@ -151,7 +151,7 @@ def main(names: list[str]) -> int:
             ln = ANSI.sub("", raw.rstrip("\n"))
             if m := ALL.search(ln):
                 total = len(m.group(1).split())
-                say(f"{total} 問を検証します")
+                say(f"verifying {total} problems")
             elif m := START.search(ln):
                 current = m.group(1)
                 index += 1
@@ -161,7 +161,7 @@ def main(names: list[str]) -> int:
                 announced_phase = ""
                 slowest = ""
                 source_error = ""
-                say(f"[{index}/{total}] {current}: 開始")
+                say(f"[{index}/{total}] {current}: start")
             elif current is None:
                 continue
             elif m := SOURCE_ERROR.search(ln):
@@ -171,21 +171,19 @@ def main(names: list[str]) -> int:
                 gen_total += int(m.group(1))
                 if announced_phase != "gen":
                     announced_phase = "gen"
-                    say(f"[{index}/{total}] {current}: テストケースを生成中")
+                    say(f"[{index}/{total}] {current}: generating test cases")
             elif CASE.search(ln):
                 cases += 1
                 if announced_phase != "judge":
                     announced_phase = "judge"
-                    say(f"[{index}/{total}] {current}: 判定中")
+                    say(f"[{index}/{total}] {current}: judging")
                 if cases % PROGRESS_STEP == 0:
                     shown = f"{cases}/{gen_total}" if gen_total else str(cases)
-                    say(
-                        f"[{index}/{total}] {current}: {shown} ケースを判定済み"
-                    )
+                    say(f"[{index}/{total}] {current}: {shown} cases judged")
             elif m := SLOWEST.search(ln):
-                slowest = f"最大 {float(m.group(1)):.1f} 秒（{m.group(2)}）"
+                slowest = f"slowest {float(m.group(1)):.1f}s ({m.group(2)})"
             elif m := COMPILE_FAIL.search(ln):
-                results[m.group(1)] = "変換またはビルドのエラー" + (
+                results[m.group(1)] = "transpile or build error" + (
                     f": {source_error}" if source_error else ""
                 )
                 details[m.group(1)] = {
@@ -196,10 +194,10 @@ def main(names: list[str]) -> int:
                     "seconds": time.time() - t_current,
                 }
                 say(
-                    f"[{index}/{total}] {current}: {results[current]}（{fmt_seconds(time.time() - t_current)}）"
+                    f"[{index}/{total}] {current}: {results[current]} ({fmt_seconds(time.time() - t_current)})"
                 )
             elif m := SUCCESS.search(ln):
-                results[current] = f"AC（{m.group(1)} ケース）"
+                results[current] = f"AC ({m.group(1)} cases)"
                 details[current] = {
                     "name": current,
                     "status": "AC",
@@ -208,7 +206,7 @@ def main(names: list[str]) -> int:
                     "seconds": time.time() - t_current,
                 }
                 say(
-                    f"[{index}/{total}] {current}: {results[current]}、{slowest}（{fmt_seconds(time.time() - t_current)}）"
+                    f"[{index}/{total}] {current}: {results[current]}, {slowest} ({fmt_seconds(time.time() - t_current)})"
                 )
             elif m := FAILURE.search(ln):
                 results[current] = m.group(1)
@@ -220,7 +218,7 @@ def main(names: list[str]) -> int:
                     "seconds": time.time() - t_current,
                 }
                 say(
-                    f"[{index}/{total}] {current}: 失敗: {results[current]}、{slowest}（{fmt_seconds(time.time() - t_current)}）"
+                    f"[{index}/{total}] {current}: FAIL: {results[current]}, {slowest} ({fmt_seconds(time.time() - t_current)})"
                 )
     code = proc.wait()
     outcomes = classify_result(WORK / "result.json")
@@ -248,7 +246,7 @@ def main(names: list[str]) -> int:
 
     if total == 0 or len(results) < total or (code != 0 and not results):
         say(
-            f"エラー: 検証が完了していません（{total} 問中 {len(results)} 問、終了コード {code}）。詳細なログの最後の 40 行:"
+            f"error: verification did not finish ({len(results)} of {total} problems, exit code {code}). Last 40 lines of the verbose log:"
         )
         tail = verbose.read_text(
             encoding="utf-8", errors="replace"
@@ -261,22 +259,22 @@ def main(names: list[str]) -> int:
     tle = [n for n, d in details.items() if d["status"] == "TLE"]
     ng = [n for n, d in details.items() if d["status"] not in ("AC", "TLE")]
     say(
-        f"終了: {total} 問中 AC {len(ok)}、時間切れ {len(tle)}、失敗 {len(ng)}（所要 {fmt_seconds(time.time() - started)}、終了コード {code}）"
+        f"finished: AC {len(ok)}, timeout {len(tle)}, failed {len(ng)} of {total} problems (took {fmt_seconds(time.time() - started)}, exit code {code})"
     )
     for n in tle:
-        say(f"  時間切れ: {n}: {results[n]}")
+        say(f"  timeout: {n}: {results[n]}")
     for n in ng:
-        say(f"  失敗: {n}: {results[n]}")
+        say(f"  failed: {n}: {results[n]}")
     if outcomes is None:
         say(
-            f"エラー: {WORK / 'result.json'} を読めないため、検証の結果を確認できません"
+            f"error: cannot read {WORK / 'result.json'}, so the verification result cannot be confirmed"
         )
         return 1
     if ng:
         return 1
     if code != 0 and not tle:
         # The verifier failed without recording a WA, RE, MLE, or TLE testcase.
-        say(f"エラー: competitive-verifier が終了コード {code} で終了しました")
+        say(f"error: competitive-verifier exited with code {code}")
         return 1
     return 0
 

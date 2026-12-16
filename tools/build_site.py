@@ -124,9 +124,7 @@ def build_editor_bundle() -> None:
     src = SOURCE / "editor"
     npm = shutil.which("npm")
     if npm is None:
-        raise SystemExit(
-            "npm が見つかりません: エディタのバンドルには Node.js が必要です"
-        )
+        raise SystemExit("npm not found: bundling the editor requires Node.js")
     subprocess.run(
         [npm, "ci", "--ignore-scripts", "--no-fund", "--no-audit"],
         cwd=src,
@@ -134,7 +132,7 @@ def build_editor_bundle() -> None:
     )
     dest = OUTPUT / "vendor" / "codemirror.js"
     subprocess.run(["node", "build.js"], cwd=src, check=True)
-    print(f"build/site/vendor/codemirror.js: {dest.stat().st_size} バイト")
+    print(f"build/site/vendor/codemirror.js: {dest.stat().st_size} bytes")
 
 
 def main() -> int:
@@ -150,7 +148,7 @@ def main() -> int:
     args = ap.parse_args()
     assemble_site()
     size = build_zip(OUTPUT / "competitive_transpiler.zip")
-    print(f"build/site/competitive_transpiler.zip: {size} バイト")
+    print(f"build/site/competitive_transpiler.zip: {size} bytes")
     build_editor_bundle()
     if args.pyodide:
         dest = OUTPUT / "pyodide"

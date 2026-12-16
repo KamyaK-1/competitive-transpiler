@@ -16,13 +16,13 @@ D = DECIMAL
 
 # Decimal(value): int, bool, float (exact value), str, Decimal
 NEW_KIND = Kind(
-    "int、bool、float、str、Decimal",
+    "int, bool, float, str, Decimal",
     lambda t: t in (INT, BOOL, FLOAT, STR, D),
     lambda gen, e, code, t: gen.as_int(code, t),
 )
 # arithmetic operands (int is treated as an exact Decimal)
 OPERAND_KIND = Kind(
-    "int、Decimal",
+    "int, Decimal",
     lambda t: t == D or t in (INT, BOOL),
     lambda gen, e, code, t: gen.as_int(code, t),
 )

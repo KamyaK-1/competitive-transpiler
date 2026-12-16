@@ -56,10 +56,10 @@ def load_timings(path: Path) -> dict[str, float]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as e:
-        raise ValueError(f"タイミングを読めません: {path}: {e}") from e
+        raise ValueError(f"cannot read timings: {path}: {e}") from e
     if not isinstance(data, dict):
         raise ValueError(
-            f"タイミングは、問題名をキーにした JSON オブジェクトにしてください: {path}"
+            f"timings must be a JSON object mapping problem names to seconds: {path}"
         )
     timings: dict[str, float] = {}
     for name, seconds in data.items():
@@ -71,7 +71,7 @@ def load_timings(path: Path) -> dict[str, float]:
             or seconds <= 0
         ):
             raise ValueError(
-                f"タイミングの値が不正です（正の秒数にしてください）: {path}: {name!r}: {seconds!r}"
+                f"invalid timing value (must be a positive number of seconds): {path}: {name!r}: {seconds!r}"
             )
         timings[name] = float(seconds)
     return timings
@@ -112,21 +112,21 @@ def split(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Library Checker の検証を、時間が均等になるようにジョブへ分ける"
+        description="Split the Library Checker verification into jobs of even duration"
     )
     parser.add_argument(
         "--chunks",
         type=int,
-        help=f"ジョブの数（既定は min(問題数, {MAX_SHARDS})）",
+        help=f"number of jobs (default: min(number of problems, {MAX_SHARDS}))",
     )
     parser.add_argument(
         "--timings",
         type=Path,
         default=DEFAULT_TIMINGS,
-        help=f"問題ごとの秒数の JSON（既定: {DEFAULT_TIMINGS.name}）",
+        help=f"JSON mapping problem names to seconds (default: {DEFAULT_TIMINGS.name})",
     )
     parser.add_argument(
-        "names", nargs="*", help="検証する問題名（省略すると全件）"
+        "names", nargs="*", help="problems to verify (default: all)"
     )
     args = parser.parse_args()
 
@@ -137,10 +137,13 @@ def main() -> int:
     names = list(dict.fromkeys(args.names)) or available
     unknown = [n for n in names if n not in available]
     if unknown:
-        print(f"solutions/ にない問題: {' '.join(unknown)}", file=sys.stderr)
+        print(
+            f"problems not under solutions/: {' '.join(unknown)}",
+            file=sys.stderr,
+        )
         return 1
     if not names:
-        print("検証する問題がありません", file=sys.stderr)
+        print("no problems to verify", file=sys.stderr)
         return 1
 
     try:

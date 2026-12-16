@@ -55,7 +55,7 @@ def _stream_emit(gen, e: ast.expr, code: str, t: Type) -> str:
 
 # stream: sys.stdout, sys.stderr, None (stdout), io.StringIO
 STREAM_KIND = Kind(
-    "sys.stdout、sys.stderr、StringIO",
+    "sys.stdout, sys.stderr, StringIO",
     lambda t: t in (NONE, STRINGIO),
     _stream_emit,
     natives=("sys.stdout", "sys.stderr"),

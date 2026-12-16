@@ -72,7 +72,7 @@ def select_cases(
     selected: dict[str, list[str]] = {}
     for problem, cases in sorted(data.items()):
         if problem in excludes:
-            print(f"除外: {problem}", file=sys.stderr)
+            print(f"excluded: {problem}", file=sys.stderr)
             continue
         ac = sorted(
             (
@@ -83,7 +83,7 @@ def select_cases(
             reverse=True,
         )
         if not ac:
-            print(f"AC ケースがありません: {problem}", file=sys.stderr)
+            print(f"no AC cases: {problem}", file=sys.stderr)
             continue
         selected[problem] = [case for _, case in ac[:count]]
     return selected
@@ -91,29 +91,31 @@ def select_cases(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Library Checker の verbose ログから、bench 用のケース表を作る"
+        description="Build the benchmark case table from the Library Checker verbose logs"
     )
     parser.add_argument(
-        "root", type=Path, help="verbose-* を展開したディレクトリ"
+        "root",
+        type=Path,
+        help="directory containing the extracted verbose-* logs",
     )
     parser.add_argument(
         "output",
         type=Path,
         nargs="?",
         default=Path(__file__).resolve().parent / "bench_cases.json",
-        help="出力する JSON（既定: bench_cases.json）",
+        help="JSON file to write (default: bench_cases.json)",
     )
     parser.add_argument(
         "--cases",
         type=int,
         default=DEFAULT_CASES,
-        help=f"問題あたりのケース数（既定: {DEFAULT_CASES}）",
+        help=f"cases per problem (default: {DEFAULT_CASES})",
     )
     parser.add_argument(
         "--exclude",
         nargs="*",
         default=list(DEFAULT_EXCLUDES),
-        help="bench から除外する問題名",
+        help="problem names to exclude from the benchmark",
     )
     args = parser.parse_args()
 
@@ -122,13 +124,13 @@ def main() -> int:
     data = parse_logs(args.root)
     if not data:
         print(
-            f"ログから問題を見つけられませんでした: {args.root}",
+            f"no problems found in the logs: {args.root}",
             file=sys.stderr,
         )
         return 1
     selected = select_cases(data, args.cases, set(args.exclude))
     if not selected:
-        print("bench 用のケースを選べませんでした", file=sys.stderr)
+        print("could not select any cases for the benchmark", file=sys.stderr)
         return 1
     args.output.write_text(
         json.dumps(selected, ensure_ascii=False, indent=1, sort_keys=True)
@@ -136,7 +138,7 @@ def main() -> int:
         encoding="utf-8",
     )
     print(
-        f"{len(selected)} 問、{sum(len(c) for c in selected.values())} ケースを書き出しました: {args.output}"
+        f"wrote {len(selected)} problems and {sum(len(c) for c in selected.values())} cases: {args.output}"
     )
     return 0
 

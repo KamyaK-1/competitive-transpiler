@@ -33,16 +33,18 @@ def environments(root: Path) -> list[tuple[int, dict]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Library Checker の結果をまとめる"
+        description="Summarize the Library Checker results"
     )
     parser.add_argument(
-        "root", type=Path, help="summary*.json のあるディレクトリ"
+        "root", type=Path, help="directory containing summary*.json"
     )
     parser.add_argument(
-        "output", nargs="?", help="まとめた結果を書き出す JSON のパス"
+        "output", nargs="?", help="JSON path to write the summarized results to"
     )
     parser.add_argument(
-        "--timings", type=Path, help="問題ごとの秒数を書き出す JSON のパス"
+        "--timings",
+        type=Path,
+        help="JSON path to write the per-problem seconds to",
     )
     args = parser.parse_args()
 
@@ -57,10 +59,10 @@ def main() -> int:
         )
 
     if not rows:
-        print("## Library Checker の検証結果")
+        print("## Library Checker verification results")
         print()
         print(
-            "**結果が 0 件です。** `verify` ジョブが、検証の前に失敗した可能性があります。`verify` ジョブのログと、成果物 `verbose-*` を確認してください。"
+            "**No results.** The `verify` job may have failed before verification. Check the `verify` job log and the `verbose-*` artifacts."
         )
         return 1
     if args.timings:
@@ -71,7 +73,7 @@ def main() -> int:
         if len(verified) != solutions:
             # A partial run would overwrite the complete table used for balancing.
             print(
-                f"タイミングは全件の結果があるときだけ書き出します（{len(verified)}/{solutions} 問）",
+                f"writing timings only when every problem has a result ({len(verified)}/{solutions})",
                 file=sys.stderr,
             )
         else:
@@ -104,22 +106,22 @@ def main() -> int:
     tle = [r for r in rows if r["status"] == "TLE"]
     ng = [r for r in rows if r["status"] not in ("AC", "TLE")]
     total_seconds = sum(r.get("seconds", 0) for r in rows)
-    print("## Library Checker の検証結果")
+    print("## Library Checker verification results")
     print()
-    print(f"- 問題数: {len(rows)}")
+    print(f"- Problems: {len(rows)}")
     print(f"- AC: {len(ok)}")
-    print(f"- 失敗: {len(ng)}")
+    print(f"- Failed: {len(ng)}")
     if tle:
-        print(f"- 時間切れ: {len(tle)}")
+        print(f"- Timed out: {len(tle)}")
     print(
-        f"- 実行時間の合計（ジョブの並列を含まない）: {total_seconds / 3600:.2f} 時間"
+        f"- Total run time (summed over jobs, not wall time): {total_seconds / 3600:.2f} hours"
     )
     print()
     envs = environments(root)
     if envs:
-        print("### 実行環境")
+        print("### Environment")
         print()
-        print("| ジョブ数 | ランナー | 仮想マシン | CPU | vCPU | OS | g++ |")
+        print("| Jobs | Runner | VM | CPU | vCPUs | OS | g++ |")
         print("|---:|---|---|---|---:|---|---|")
         for count, env in envs:
             runner = env.get("provider") or "—"
@@ -148,24 +150,24 @@ def main() -> int:
             )
         print()
     if ng:
-        print("### 失敗した問題")
+        print("### Failed problems")
         print()
-        print("| 問題 | 結果 | 最大ケース |")
+        print("| Problem | Result | Slowest case |")
         print("|---|---|---|")
         for r in ng:
             print(f"| `{r['name']}` | {r['result']} | {r.get('slowest', '')} |")
         print()
     if tle:
-        print("### 時間切れの問題")
+        print("### Problems that timed out")
         print()
-        print("| 問題 | 結果 | 最大ケース |")
+        print("| Problem | Result | Slowest case |")
         print("|---|---|---|")
         for r in tle:
             print(f"| `{r['name']}` | {r['result']} | {r.get('slowest', '')} |")
         print()
-    print("<details><summary>すべての問題</summary>")
+    print("<details><summary>All problems</summary>")
     print()
-    print("| 問題 | 結果 | 最大ケース | 時間（秒） |")
+    print("| Problem | Result | Slowest case | Time (s) |")
     print("|---|---|---|---|")
     for r in rows:
         print(

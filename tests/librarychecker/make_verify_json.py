@@ -57,7 +57,7 @@ def main(names: list[str]) -> int:
             "\n".join(src.read_text(encoding="utf-8").splitlines()[:5])
         )
         if not m:
-            print(f"PROBLEM の行がありません: {src.name}", file=sys.stderr)
+            print(f"no PROBLEM line: {src.name}", file=sys.stderr)
             continue
         build = WORK / "build" / src.stem
         rel = src.relative_to(HERE).as_posix()
@@ -93,7 +93,7 @@ def main(names: list[str]) -> int:
         json.dumps({"files": files}, ensure_ascii=False, indent=1),
         encoding="utf-8",
     )
-    print(f"{len(files)} 件: {out}")
+    print(f"{len(files)} files: {out}")
     return 0
 
 

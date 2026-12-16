@@ -18,7 +18,7 @@ LIBS.register_type(FRACTION, numeric=True, unionable=True)
 F = FRACTION
 ARG_OK = (INT, BOOL, FLOAT, STR, F)
 FRAC_ARG = Kind(
-    "int、bool、float、str、Fraction",
+    "int, bool, float, str, Fraction",
     lambda t: t in ARG_OK,
     lambda gen, e, code, t: gen.as_int(code, t),
 )

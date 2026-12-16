@@ -18,22 +18,18 @@ Verify each tests/features/*.py file separately, in this order
   moved to the same area under features/). The reason may be
   noted in a comment.
 - A pending test may declare its expected failure kind with a
-  leading "# Expected failure: <kind>" comment (the Japanese
-  "# 期待する失敗: <kind>" form is also accepted). When present, a
+  leading "# Expected failure: <kind>" comment. When present, a
   mismatch in failure kind is reported as a failure (to catch,
   e.g., an expected transpilation error becoming a g++ failure).
-  Kinds are transpilation error (変換エラー, the transpiler
-  raises CompileError), build failure (ビルド失敗, g++ cannot
-  compile the generated C++), internal error (内部エラー, an
-  exception in the transpiler), output mismatch (出力の差,
-  stdout, exit code, or the last stderr line differs from
-  CPython), or timeout (時間切れ). In directives, use the English
-  kind names; the Japanese names are also accepted. Without a
-  declaration, any failure kind counts as expected.
+  Kinds are conversion error (the transpiler raises CompileError),
+  build failure (g++ cannot compile the generated C++), internal
+  error (an exception in the transpiler), output mismatch (stdout,
+  exit code, or the last stderr line differs from CPython), or
+  timeout. Without a declaration, any failure kind counts as
+  expected.
 
 - A leading comment in the first ten lines such as
-  "# Transpiler option: --int-overflow=promote" (the Japanese
-  "# 変換のオプション: ..." form is also accepted) transpiles only
+  "# Transpiler option: --int-overflow=promote" transpiles only
   that test with that value (overriding --int-overflow on the
   command line). Use it for tests that fail under the default
   (check), such as arbitrary-precision integer tests.
@@ -142,34 +138,24 @@ def is_pending(path: Path) -> bool:
 
 
 EXPECTED_FAILURE_RE = re.compile(
-    r"^#\s*(?:期待する失敗|Expected failure):\s*([^\n(]+?)\s*(?:\(.*\))?\s*$",
+    r"^#\s*Expected failure:\s*([^\n(]+?)\s*(?:\(.*\))?\s*$",
     re.M,
 )
 FAILURE_KINDS = (
-    "変換エラー",
-    "ビルド失敗",
-    "内部エラー",
-    "出力の差",
-    "時間切れ",
+    "conversion error",
+    "build failure",
+    "internal error",
+    "output mismatch",
+    "timeout",
 )
-# English directive kind names mapped to the internal Japanese kind labels.
-_FAILURE_KIND_ALIASES = {
-    "conversion error": "変換エラー",
-    "build failure": "ビルド失敗",
-    "internal error": "内部エラー",
-    "output mismatch": "出力の差",
-    "timeout": "時間切れ",
-}
 
 
 OPTION_RE = re.compile(
-    r"^#\s*(?:変換のオプション|Transpiler option):\s*"
+    r"^#\s*Transpiler option:\s*"
     r"--int-overflow=(check|wrap|promote)",
     re.M,
 )
-COMPACT_RE = re.compile(
-    r"^#\s*(?:変換のオプション|Transpiler option):.*--compact\b", re.M
-)
+COMPACT_RE = re.compile(r"^#\s*Transpiler option:.*--compact\b", re.M)
 
 
 def int_overflow_of(path: Path) -> str:
@@ -191,8 +177,7 @@ def expected_failure(path: Path) -> str | None:
     m = EXPECTED_FAILURE_RE.search(head)
     if not m:
         return None
-    kind = m.group(1).strip()
-    return _FAILURE_KIND_ALIASES.get(kind, kind)
+    return m.group(1).strip()
 
 
 class Job:
@@ -242,18 +227,18 @@ def settle(job: Job) -> tuple[bool, str]:
         if ok:  # Passed although failure was expected
             return (
                 False,
-                "通るようになりました。pending/ から出して、features/ の同じ領域へ移してください",
+                "it now passes. Move it out of pending/ into the same area under features/",
             )
         want = expected_failure(path)
         if want is not None and want not in FAILURE_KINDS:
             return (
                 False,
-                f"「期待する失敗」の種類が不明です: {want}（{'、'.join(FAILURE_KINDS)} のどれか）",
+                f"unknown expected failure kind: {want} (use one of: {', '.join(FAILURE_KINDS)})",
             )
         if want is not None and want != kind:
             return (
                 False,
-                f"期待した失敗は {want} ですが、実際は {kind} でした:\n{msg}",
+                f"expected {want}, but got {kind}:\n{msg}",
             )
         with STATE_LOCK:
             PENDING_FAILED.add(rel_name(path))
@@ -268,16 +253,16 @@ def guarded(stage, job: Job) -> None:
     except subprocess.TimeoutExpired as e:
         job.result = (
             False,
-            f"時間切れ: {e.cmd[0] if e.cmd else ''}",
-            "時間切れ",
+            f"timeout: {e.cmd[0] if e.cmd else ''}",
+            "timeout",
         )
     except Exception:  # Report runner bugs as one test failure
         import traceback
 
         job.result = (
             False,
-            "ランナーの例外:\n" + traceback.format_exc(),
-            "ランナーの例外",
+            "runner exception:\n" + traceback.format_exc(),
+            "runner exception",
         )
 
 
@@ -287,7 +272,7 @@ def build_errors(stderr: str) -> str:
         for ln in stderr.splitlines()
         if "error" in ln or "undefined reference" in ln
     ][:6]
-    return "g++ に失敗:\n  " + "\n  ".join(errs)
+    return "g++ failed:\n  " + "\n  ".join(errs)
 
 
 def stage_convert(job: Job) -> None:
@@ -303,8 +288,8 @@ def stage_convert(job: Job) -> None:
     except CompileError as e:
         job.result = (
             False,
-            "変換に失敗: " + e.format(job.path.name),
-            "変換エラー",
+            "conversion failed: " + e.format(job.path.name),
+            "conversion error",
         )
         return
     except Exception:  # Bug in the transpiler itself
@@ -312,11 +297,11 @@ def stage_convert(job: Job) -> None:
 
         job.result = (
             False,
-            "コンパイラの内部エラー:\n" + traceback.format_exc(),
-            "内部エラー",
+            "transpiler internal error:\n" + traceback.format_exc(),
+            "internal error",
         )
         return
-    job.times["変換"] = time.perf_counter() - t0
+    job.times["convert"] = time.perf_counter() - t0
 
 
 def stage_compile(job: Job) -> None:
@@ -332,7 +317,7 @@ def stage_compile(job: Job) -> None:
     )
     job.times["g++"] = time.perf_counter() - t0
     if r.returncode != 0:
-        job.result = (False, build_errors(r.stderr), "ビルド失敗")
+        job.result = (False, build_errors(r.stderr), "build failure")
 
 
 def stage_link(job: Job) -> None:
@@ -344,9 +329,9 @@ def stage_link(job: Job) -> None:
         capture_output=True,
         text=True,
     )
-    job.times["リンク"] = time.perf_counter() - t0
+    job.times["link"] = time.perf_counter() - t0
     if r.returncode != 0:
-        job.result = (False, build_errors(r.stderr), "ビルド失敗")
+        job.result = (False, build_errors(r.stderr), "build failure")
 
 
 def stage_run(job: Job) -> None:
@@ -373,52 +358,52 @@ def stage_run(job: Job) -> None:
         timeout=RUN_TIMEOUT,
     )
     t3 = time.perf_counter()
-    job.times["C++ の実行"] = t2 - t1
-    job.times["CPython の実行"] = t3 - t2
+    job.times["C++ run"] = t2 - t1
+    job.times["CPython run"] = t3 - t2
     with TIMES_LOCK:
         TIMES[rel_name(job.path)] = {
-            "変換": job.times["変換"],
+            "convert": job.times["convert"],
             "g++": job.times["g++"],
-            "リンク": job.times["リンク"],
-            "C++ の実行": job.times["C++ の実行"],
-            "CPython の実行": job.times["CPython の実行"],
+            "link": job.times["link"],
+            "C++ run": job.times["C++ run"],
+            "CPython run": job.times["CPython run"],
         }
 
     problems = []
     if mine.stdout != ref.stdout:
-        problems.append("標準出力が異なります")
+        problems.append("stdout differs")
         a, b = mine.stdout.splitlines(), ref.stdout.splitlines()
         for i in range(max(len(a), len(b))):
-            x = a[i] if i < len(a) else "<なし>"
-            y = b[i] if i < len(b) else "<なし>"
+            x = a[i] if i < len(a) else "<missing>"
+            y = b[i] if i < len(b) else "<missing>"
             if x != y:
                 problems.append(
-                    f"  {i + 1} 行目\n    competitive_transpiler : {x}\n    CPython: {y}"
+                    f"  line {i + 1}\n    competitive_transpiler : {x}\n    CPython: {y}"
                 )
                 break
     if mine.returncode != ref.returncode:
         problems.append(
-            f"終了コードが異なります: competitive_transpiler={mine.returncode} CPython={ref.returncode}"
+            f"exit code differs: competitive_transpiler={mine.returncode} CPython={ref.returncode}"
         )
     stderr = mine.stderr
     if job.sanitize == "address":
         stderr = without_sanitizer_warnings(stderr)
     if ref.returncode != 0 and last_line(stderr) != last_line(ref.stderr):
         problems.append(
-            f"エラーの最終行が異なります\n    competitive_transpiler : {last_line(stderr)}\n    CPython: {last_line(ref.stderr)}"
+            f"last line of stderr differs\n    competitive_transpiler : {last_line(stderr)}\n    CPython: {last_line(ref.stderr)}"
         )
     job.result = (
         not problems,
         "\n".join(problems),
-        "" if not problems else "出力の差",
+        "" if not problems else "output mismatch",
     )
 
 
 STAGES = (
-    ("変換", stage_convert),
-    ("コンパイル", stage_compile),
-    ("リンク", stage_link),
-    ("実行", stage_run),
+    ("convert", stage_convert),
+    ("compile", stage_compile),
+    ("link", stage_link),
+    ("run", stage_run),
 )
 
 
@@ -510,23 +495,23 @@ def ref_only(files: list[Path], verbose: bool) -> int:
         if a.returncode != 0:
             nonzero.append((rel_name(f), last_line(a.stderr)))
         if verbose:
-            print(f"--- {rel_name(f)}（終了コード {a.returncode}）")
+            print(f"--- {rel_name(f)} (exit code {a.returncode})")
             print(
                 a.stdout,
                 end="" if a.stdout.endswith("\n") or not a.stdout else "\n",
             )
             if a.returncode != 0:
                 print("stderr:", last_line(a.stderr))
-    print(f"CPython だけで {len(files)} 件を実行しました")
+    print(f"ran {len(files)} tests under CPython only")
     if unstable:
         print(
-            "\n出力が毎回は同じにならないテスト（テストとして不適切です。時刻、乱数、アドレスなどを使っていないか確認してください）:"
+            "\nTests whose output is not reproducible (unsuitable as tests; check for time, random numbers, addresses, and the like):"
         )
         for n in unstable:
             print("  ", n)
     if nonzero:
         print(
-            "\n終了コードが 0 以外のテスト（実行時エラーを確かめるテストなら、意図どおりです）:"
+            "\nTests with a non-zero exit code (expected if the test checks a runtime error):"
         )
         for n, msg in nonzero:
             print(f"   {n}: {msg}")
@@ -536,52 +521,54 @@ def ref_only(files: list[Path], verbose: bool) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument(
-        "names", nargs="*", help="テスト名に含まれる文字列（省略すると全件）"
+        "names",
+        nargs="*",
+        help="substring of the test name (default: all tests)",
     )
     ap.add_argument("-j", type=int, default=6)
     ap.add_argument(
         "--keep-going",
         action="store_true",
-        help="失敗しても止めず、全件を実行する（既定は、最初の失敗で止める）",
+        help="keep going after a failure (default: stop at the first failure)",
     )
-    ap.add_argument("-v", action="store_true", help="成功したテストも表示する")
+    ap.add_argument("-v", action="store_true", help="show passing tests too")
     ap.add_argument(
         "--ref-only",
         action="store_true",
-        help="CPython だけで実行する（変換器は使わない）",
+        help="run under CPython only (no transpiler)",
     )
     ap.add_argument(
         "--int-overflow",
         choices=("check", "wrap", "promote"),
         default="check",
-        help="変換器の --int-overflow（wrap のとき、桁あふれするテストは CPython と一致しない）",
+        help="transpiler --int-overflow (with wrap, overflowing tests do not match CPython)",
     )
     ap.add_argument(
         "--bounds-check",
         choices=("check", "off"),
         default="check",
-        help="変換器の --bounds-check（off のとき、IndexError を期待するテストは CPython と一致しない）",
+        help="transpiler --bounds-check (with off, tests expecting IndexError do not match CPython)",
     )
     ap.add_argument(
         "--compact",
         action="store_true",
-        help="変換器の --compact（出力 C++ を最小化する）",
+        help="transpiler --compact (minimize the output C++)",
     )
     ap.add_argument(
         "--no-pending",
         action="store_true",
-        help="pending/ のテストを除く（pending/ は、check での期待する失敗を持つので、promote などでは、除く）",
+        help="skip pending/ tests (they declare expected failures for check mode, so skip them in promote and similar modes)",
     )
     ap.add_argument(
         "--timing",
         action="store_true",
-        help="段階（変換、g++、実行）ごとの所要時間を表示する",
+        help="show the time of each stage (convert, g++, run)",
     )
     ap.add_argument(
         "--sanitize",
         choices=("none", "address", "undefined"),
         default="address",
-        help="g++ のサニタイザー（既定は address。none で無効。perf/ は常に none）",
+        help="g++ sanitizer (default: address; none disables it; perf/ always uses none)",
     )
     args = ap.parse_args()
 
@@ -591,7 +578,7 @@ def main() -> int:
     if args.no_pending:
         files = [f for f in files if not is_pending(f)]
     if not files:
-        print("テストが見つかりません")
+        print("no tests found")
         return 1
 
     if args.ref_only:
@@ -622,25 +609,23 @@ def main() -> int:
     if args.timing and TIMES:
         phases = list(next(iter(TIMES.values())))
         print(
-            f"全体の実時間（real）: {wall:.1f} 秒（-j {args.j}）。次はテスト {len(TIMES)} 件の、段階ごとの合計（並列分を足した値）"
+            f"total wall time (real): {wall:.1f}s (-j {args.j}). Next, the per-stage totals over {len(TIMES)} tests (summed across parallel runs)"
         )
         total = sum(sum(t.values()) for t in TIMES.values())
         for p in phases:
             s = sum(t[p] for t in TIMES.values())
             print(
-                f"  {p:14s} {s:8.1f} 秒  {100 * s / total:5.1f}%  （1 件あたり平均 {s / len(TIMES):.2f} 秒）"
+                f"  {p:14s} {s:8.1f}s  {100 * s / total:5.1f}%  (mean {s / len(TIMES):.2f}s per test)"
             )
-        print("  g++ が遅い順:")
+        print("  slowest g++ first:")
         for n, t in sorted(TIMES.items(), key=lambda kv: -kv[1]["g++"])[:5]:
-            print(f"    {t['g++']:.2f} 秒 {n}")
-        print("  実行が遅い順（C++ / CPython の合計）:")
+            print(f"    {t['g++']:.2f}s {n}")
+        print("  slowest run first (C++ + CPython):")
         for n, t in sorted(
             TIMES.items(),
-            key=lambda kv: -(kv[1]["C++ の実行"] + kv[1]["CPython の実行"]),
+            key=lambda kv: -(kv[1]["C++ run"] + kv[1]["CPython run"]),
         )[:5]:
-            print(
-                f"    {t['C++ の実行']:.2f} / {t['CPython の実行']:.2f} 秒 {n}"
-            )
+            print(f"    {t['C++ run']:.2f} / {t['CPython run']:.2f}s {n}")
         print()
 
     failed = 0
@@ -660,17 +645,19 @@ def main() -> int:
                 print("   ", ln)
     notes = []
     if PENDING_FAILED:
-        notes.append(f"{len(PENDING_FAILED)} 件は pending/ で、期待どおり失敗")
-    note = f"（うち {'、'.join(notes)}）" if notes else ""
+        notes.append(
+            f"{len(PENDING_FAILED)} tests are in pending/ and failed as expected"
+        )
+    note = f" ({'; '.join(notes)})" if notes else ""
     if skipped:
         print(
-            f"\n最初の失敗で止めました（{skipped} 件は、実行していません。全件の失敗を見るには --keep-going）"
+            f"\nstopped at the first failure ({skipped} tests were not run; use --keep-going to see all failures)"
         )
         print(
-            f"{len(files) - failed - skipped}/{len(files)} 件が成功、{failed} 件が失敗{note}"
+            f"{len(files) - failed - skipped}/{len(files)} passed, {failed} failed{note}"
         )
         return 1
-    print(f"\n{len(files) - failed}/{len(files)} 件が成功{note}")
+    print(f"\n{len(files) - failed}/{len(files)} passed{note}")
     return 1 if failed else 0
 
 

@@ -44,7 +44,7 @@ class Progress:
         eta = el / self.done * (self.total - self.done) if self.done else 0.0
         line = (
             f"[{self.label}] {self.done}/{self.total} ({100 * self.done // self.total}%)"
-            f"  経過 {el:.0f} 秒  残り約 {eta:.0f} 秒  失敗 {self.bad}"
+            f"  elapsed {el:.0f}s  remaining ~{eta:.0f}s  failed {self.bad}"
         )
         if self.tty:
             sys.stderr.write(
