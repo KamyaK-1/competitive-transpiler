@@ -1238,6 +1238,12 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         m = getattr(self, "st_" + type(s).__name__)
         m(s)
 
+    def emit_union_switch(self, child: ast.expr, u: str, code: str) -> None:
+        # A lookup may borrow from a container destroyed before the switch.
+        bind = "const auto&" if isinstance(child, ast.Name) else "auto"
+        self.em.emit(f"{bind} {u} = {code};")
+        self.em.emit(f"switch ({u}.index()) {{")
+
     def cg_dispatch_stmt(self, ud) -> None:
         u = self.new_tmp("u")
         code = self.cg(ud.child)
@@ -1249,8 +1255,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             )
         self.em.emit("{")
         self.em.level += 1
-        self.em.emit(f"auto&& {u} = {code};")
-        self.em.emit(f"switch ({u}.index()) {{")
+        self.emit_union_switch(ud.child, u, code)
         for i, arm in enumerate(ud.arms):
             self.em.emit(f"case {i}: {{")
             self.em.level += 1
@@ -4309,7 +4314,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             if indices is not None:
                 tmp = self.new_tmp("tuple")
                 items = ", ".join(f"std::get<{i}>({tmp})" for i in indices)
-                return f"([&]() {{ auto&& {tmp} = {base}; return std::make_tuple({items}); }})()"
+                return f"([](const auto& {tmp}) {{ return std::make_tuple({items}); }})({base})"
             if isinstance(result, TVTuple):
                 base = f"rt::ToVTuple<{self.ct(result.elem, e)}>({base})"
                 if isinstance(sl, ast.Slice):
@@ -4456,8 +4461,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             )
 
         def build() -> None:
-            self.em.emit(f"auto&& {u} = {code};")
-            self.em.emit(f"switch ({u}.index()) {{")
+            self.emit_union_switch(ud.child, u, code)
             for i, arm in enumerate(ud.arms):
                 self.em.emit(f"case {i}: {{")
                 self.em.level += 1
