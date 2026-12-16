@@ -5063,7 +5063,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             return self.cg(self.analysis.dunder_calls[id(e)])
         if path == "sys.exit":
             if not e.args:
-                return "rt::Exit(0)"
+                return "rt::Exit()"
             t = self.type_of(e.args[0])
             arg = e.args[0]
             code = (
@@ -5071,11 +5071,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 if isinstance(arg, ast.Call) and t == NONE
                 else self.cg(arg)
             )
-            if t == STR:
-                return f"rt::ExitMessage({code})"
             if t == NONE:
-                return f"({code}, rt::Exit(0))"  # evaluate a void-like call (e.g. main()) and exit with 0
-            return f"rt::Exit({self.as_int(code, t)})"
+                return f"({code}, rt::Exit())"  # Evaluate void calls such as main() first.
+            return f"rt::Exit({code})"
         if path == OS_GETENV:
             if len(e.args) == 1:
                 return f"rt::GetEnv({self.cg(e.args[0])})"
@@ -5287,7 +5285,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         if f.id == "exit" and self.analysis.func_of(f.id, self.scope) is None:
             names = [f"v{i}_" for i in range(nargs)]
             decl = ", ".join(f"const auto& {n}" for n in names)
-            arg = f"rt::ToInt({names[0]})" if names else ""
+            arg = names[0] if names else ""
             return f"[]({decl}) {{ rt::Exit({arg}); }}"
         if f.id == "tuple" and self.analysis.func_of(f.id, self.scope) is None:
             rt = unopt(ret_type) if ret_type is not None else None
