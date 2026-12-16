@@ -49,7 +49,7 @@ from .libs.memoryview_lib import MEMORYVIEW
 from .libs.sys_lib import STDIO_METHOD_RECEIVERS, STREAM_SLOTS
 from .passes_facts import PassFacts
 from .queries import Queries
-from .scopes import stmt_lists
+from .scopes import module_binding_counts, stmt_lists
 from .stdlib import (
     BUILTINS,
     COPYFUNCS,
@@ -589,6 +589,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
 
     # ------------------------------------------------------------ collection
     def collect(self) -> None:
+        bindings = module_binding_counts(self.tree)
         for n in ast.walk(self.tree):
             if isinstance(n, ast.Await):
                 raise CompileError("await is not supported", n.lineno)
@@ -622,7 +623,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
                 self.func_by_node[id(s)] = self.funcs[s.name]
             elif isinstance(s, (ast.Import, ast.ImportFrom)):
                 self.collect_import(s)
-            elif self.is_native_alias(s):
+            elif self.is_native_alias(s, bindings):
                 continue
             elif is_typevar_decl(s):
                 continue  # `T = TypeVar("T")`: used only in annotations, so skip it
@@ -760,7 +761,7 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
                 raise CompileError(f"{path} is not supported", s.lineno)
             self.native[a.asname or a.name] = path
 
-    def is_native_alias(self, s: ast.stmt) -> bool:
+    def is_native_alias(self, s: ast.stmt, bindings: dict[str, int]) -> bool:
         """If this assigns an alias of a standard-library function (e.g. `input = sys.stdin.readline`), register it and return True."""
         if not (
             isinstance(s, ast.Assign)
@@ -769,6 +770,10 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
             return False
         path = self.native_path(s.value, None)
         if path is None or not is_known(path) or path in DECORATOR_ONLY:
+            return False
+        # A name bound elsewhere (including inside module-level control flow)
+        # becomes a real variable, so its initial alias assignment must run.
+        if any(bindings.get(t.id, 0) != 1 for t in s.targets):
             return False
         if self.rebinds_stdio and (
             path in STDIO_METHOD_RECEIVERS or path in STREAM_SLOTS
