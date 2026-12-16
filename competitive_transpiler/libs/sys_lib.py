@@ -51,6 +51,10 @@ LIBS.const(
 )
 
 TEXT_STREAM = LIBS.opaque_type("text stream", "rt::TextStream", unionable=True)
+BINARY_STREAM = LIBS.opaque_type(
+    "binary stream", "rt::BinaryStream", unionable=True
+)
+LIBS.iterable(BINARY_STREAM, BYTES)
 
 
 def _lines_code(gen, e, code, t):
@@ -144,13 +148,27 @@ for name, cpp, _, param in STREAM_METHODS:
     wrapper, returns = (
         ("BytesList", TList(BYTES)) if name == "readlines" else ("Bytes", BYTES)
     )
+    params = [P(param, OPT_INT_KIND, "std::nullopt")]
+    LIBS.method(
+        BINARY_STREAM,
+        name,
+        params,
+        returns,
+        f"rt::{wrapper}(rt::{cpp}({{self}}, {{{param}}}))",
+    )
     LIBS.func(
         method,
-        [P(param, OPT_INT_KIND, "std::nullopt")],
+        params,
         returns,
         f"rt::{wrapper}(rt::{cpp}({receiver}, {{{param}}}))",
         callable_params=(),
     )
+LIBS.const(
+    "sys.stdin.buffer",
+    BINARY_STREAM,
+    "rt::BinaryStream(rt::StreamBuffer(rt::Stdin(), rt::OriginalStdin()))",
+)
+LIBS.method(BINARY_STREAM, "fileno", [], INT, "rt::StreamFileno({self})")
 receiver = "rt::StreamBuffer(rt::Stdout(), rt::OriginalStdout())"
 STDIO_METHOD_RECEIVERS["sys.stdout.buffer.write"] = receiver
 LIBS.func(

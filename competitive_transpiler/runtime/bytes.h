@@ -8,12 +8,22 @@
 #include "conversion.h"
 #include "dict.h"
 #include "list.h"
+#include "io.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
 #endif
 
 namespace pyrt {
+
+// A binary view of a standard input stream (sys.stdin.buffer). The underlying
+// input stores bytes, so reading through the text stream yields them unchanged.
+struct BinaryStream {
+  TextStream stream;
+  BinaryStream() = default;
+  explicit BinaryStream(TextStream s) : stream(std::move(s)) {}
+  operator const TextStream&() const { return stream; }
+};
 
 inline std::string BytesRepr(const std::string& s) {
   const bool has_single = s.find('\'') != std::string::npos,
@@ -89,6 +99,10 @@ inline List<Bytes> BytesList(const List<Str>& parts) {
   List<Bytes> result;
   for (const auto& p : parts.vec()) result.vec().push_back(Bytes(p));
   return result;
+}
+
+inline List<Bytes> AsList(const BinaryStream& stream) {
+  return BytesList(StreamReadlines(stream.stream));
 }
 
 inline Bytes BytesJoin(const Bytes& sep, const List<Bytes>& parts) {
