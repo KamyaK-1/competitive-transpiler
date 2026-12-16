@@ -1265,8 +1265,10 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
             if name not in ci.methods:
                 if name in ci.fields:
                     f = ci.fields[name]
-                    if isinstance(f.ty, TFunc):
-                        refs = f.ty.refs
+                    field_type = f.ty
+                    ft = unopt(field_type)
+                    if isinstance(ft, TFunc):
+                        refs = ft.refs
                         lam = next(
                             (
                                 r
@@ -1277,17 +1279,20 @@ class Infer(Queries, ClassInfer, StrInfer, UnionInfer):
                             None,
                         )
                         if lam is not None:
-                            n = (
-                                len(f.ty.params)
-                                if f.ty.params is not None
-                                else 0
-                            )
-                            args = []
-                            if n:
-                                args.append(STR if name == "write" else INT)
+                            # Only supply missing parameter types. Bound methods
+                            # such as BytesIO.write already have a signature.
+                            default = STR if name == "write" else INT
+                            args = [
+                                default if p == BOTTOM else p
+                                for p in ft.params or ()
+                            ]
                             ret = self.lambda_ty(lam.node, args, lam.scope)
-                            ref = next(iter(refs))
-                            f.raw = TFunc(frozenset({ref}), tuple(args), ret)
+                            callback = TFunc(refs, tuple(args), ret)
+                            f.raw = (
+                                opt_of(callback)
+                                if isinstance(field_type, TOpt)
+                                else callback
+                            )
                     found = True
                 continue
             fi = ci.methods[name]

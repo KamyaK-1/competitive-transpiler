@@ -1006,6 +1006,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         out.append("    rt::SetArgv(argc, argv);")
         out.append("    std::ios::sync_with_stdio(false);")
         out.append("    std::cin.tie(nullptr);")
+        out.append("    rt::flush_at_exit = rt::FlushAtExit;")
         # Deep recursion and freeing long chains of class objects (linked lists, etc.) use a lot of stack
         uses_limit = bool(self.analysis.classes) or any(
             isinstance(n, ast.Call)
@@ -1023,9 +1024,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             if uses_limit
             else "        user::py_module_main();"
         )
-        out.append("        rt::FlushStdio();")
         out.append("    } catch (const rt::PyException& e) {")
-        out.append("        rt::FlushStdio();")
         out.append("        rt::ReportUncaught(e);  // uncaught exception")
         out.append("    }")
         # Flush output and exit without running destructors (avoid stack overflow while freeing long chains at exit)
@@ -1723,10 +1722,16 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 n = max(fi.n_pos - 1, 0)
                 return f"{self.fcname(fi)}({obj}{', ' if n and args else ''}{', '.join(args[:n])})"
             if name in ci.fields:
-                var = ci.fields[name]
-                params = var.ty.params if isinstance(var.ty, TFunc) else None
+                ty = ci.fields[name].ty
+                ft = unopt(ty)
+                if not isinstance(ft, TFunc):
+                    return None
+                params = ft.params
                 n = len(args) if params is None else min(len(params), len(args))
-                return f"{obj}->{name}({', '.join(args[:n])})"
+                callback = f"{obj}->{name}"
+                if isinstance(ty, TOpt):
+                    callback = f"rt::StreamCallback({callback})"
+                return f"{callback}({', '.join(args[:n])})"
             return None
 
         read = member("read", ["n.value_or(-1)"])
@@ -3754,6 +3759,16 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         ):  # condition statically decided: do not emit the untaken side
             return self.cg(e.body if live else e.orelse, expected)
         t = self.raw_type_of(e)
+        # A lambda's return type can be inferred from uses of the destination
+        # after the conditional itself was typed. Preserve it in both casts.
+        if (
+            isinstance(t, TOpt)
+            and isinstance(t.inner, TFunc)
+            and t.inner.ret == BOTTOM
+            and isinstance(expected, TOpt)
+            and isinstance(expected.inner, TFunc)
+        ):
+            t = expected
         ct = self.ct(t, e)
         return f"({self.cond(e.test)} ? ({ct})({self.cg(e.body, t)}) : ({ct})({self.cg(e.orelse, t)}))"
 
