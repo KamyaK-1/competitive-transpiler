@@ -18,6 +18,7 @@ class Iter {
   struct State;
 
  public:
+  using Elem = T;
   using Slot = typename Storage<T>::Type;
 
   Iter() : state_(std::make_shared<State>()) {}
@@ -72,6 +73,29 @@ class Iter {
   static Iter FromPull(F pull) {
     Iter it;
     it.state_->pull = std::move(pull);
+    return it;
+  }
+
+  // A generator whose body is an iterator: `body` is called at the first
+  // next() and returns the iterator whose items the generator yields. An
+  // exception from the body or that iterator closes the generator.
+  template <typename F>
+  static Iter FromGeneratorPull(F body) {
+    Iter it;
+    State* raw = it.state_.get();
+    raw->gen_backed = true;
+    raw->pull = [raw, body = std::move(body),
+                 inner =
+                     std::optional<Iter>()]() mutable -> std::optional<Slot> {
+      try {
+        if (!inner) inner.emplace(static_cast<Iter>(body()));
+        if (!inner->HasNext()) return std::nullopt;
+        return static_cast<Slot>(inner->Next());
+      } catch (...) {
+        raw->finished = true;
+        throw;
+      }
+    };
     return it;
   }
 
@@ -150,6 +174,14 @@ class Iter {
 template <typename T, typename F>
 Iter<T> Generate(F body) {
   return Iter<T>::Generate(std::move(body));
+}
+
+// A pull-based generator. `body` is stored in the iterator and runs at the
+// first next(), not when the generator is created. It returns the iterator
+// whose items are yielded. send() is not available on a pull-based generator.
+template <typename T, typename F>
+Iter<T> PullGenerator(F body) {
+  return Iter<T>::FromGeneratorPull(std::move(body));
 }
 
 template <typename T>

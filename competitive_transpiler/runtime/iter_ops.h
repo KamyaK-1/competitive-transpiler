@@ -103,6 +103,27 @@ auto MapIter(const Iter<T>& it, F f) {
   });
 }
 
+// yield from <expr> for each item of an iterator: `mapper` is called lazily
+// for one item only after the iterator it returned is exhausted.
+template <typename T, typename F>
+auto FlatMapIter(const Iter<T>& outer, F mapper) {
+  using Inner = std::decay_t<decltype(mapper(std::declval<T>()))>;
+  using R = typename Inner::Elem;
+  using Slot = typename Iter<R>::Slot;
+  return Iter<R>::FromPull(
+      [outer, mapper = std::move(mapper),
+       inner = std::optional<Inner>()]() mutable -> std::optional<Slot> {
+        for (;;) {
+          if (inner) {
+            if (inner->HasNext()) return static_cast<Slot>(inner->Next());
+            inner.reset();
+          }
+          if (!outer.HasNext()) return std::nullopt;
+          inner.emplace(mapper(outer.Next()));
+        }
+      });
+}
+
 template <typename F, typename... Ts>
 auto MapIterN(F f, const Iter<Ts>&... iters) {
   return MapIter(ZipIter(iters...), [f](const std::tuple<Ts...>& values) {

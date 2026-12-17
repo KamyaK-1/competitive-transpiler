@@ -25,7 +25,7 @@ from .golf import golf_stream
 from .inference_model import FuncInfo, Scope, Var
 from .libs import LIBS
 from .libs.memoryview_lib import MEMORYVIEW
-from .libs.sys_lib import STDIO_METHOD_RECEIVERS, STREAM_SLOTS
+from .libs.sys_lib import BINARY_STREAM, STDIO_METHOD_RECEIVERS, STREAM_SLOTS
 from .optional import OptGen
 from .order import OrderPlan
 from .representation import Representation
@@ -253,6 +253,12 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self.bounds_check = bounds_check
         self.compact = compact
         self.analysis = analysis
+        # Generator handles can escape through aliases. Keep the coroutine ABI
+        # when a caller may resume one with a value rather than next().
+        self.uses_send = any(
+            isinstance(n, ast.Attribute) and n.attr == "send"
+            for n in ast.walk(analysis.tree)
+        )
         self.representation = Representation.for_functions(analysis.func_order)
         self.diag = diag
         self.em = Emitter()
@@ -1097,15 +1103,136 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def func_signature(self, fi: FuncInfo) -> str:
         return f"{self.ret_ctype(fi)} {self.fcname(fi)}({self.params_decl(fi)})"
 
+    def pull_plan(
+        self, fi: FuncInfo
+    ) -> tuple[ast.For | None, ast.YieldFrom | ast.Yield] | None:
+        """Recognize a single delegation, map or flat map with no continuation."""
+        if self.uses_send or fi.children:
+            return None
+        body = [
+            s
+            for s in fi.node.body
+            if not (
+                isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant)
+            )
+        ]
+        if len(body) != 1:
+            return None
+        loop = body[0] if isinstance(body[0], ast.For) else None
+        if loop:
+            if loop.orelse:
+                return None
+            body = loop.body
+        if len(body) != 1 or not isinstance(body[0], ast.Expr):
+            return None
+        op = body[0].value
+        if not isinstance(op, ast.YieldFrom) and not (
+            loop and isinstance(op, ast.Yield)
+        ):
+            return None
+        # Nested suspension points and rebinding across the factory/mapper
+        # boundary require a shared frame.
+        if any(
+            isinstance(n, (ast.Yield, ast.YieldFrom, ast.NamedExpr))
+            and n is not op
+            for n in ast.walk(loop or op)
+        ):
+            return None
+        return loop, op
+
+    def pull_builtin(self, name: str, args: list[ast.expr]) -> str:
+        if name == "zip":
+            return self.ordered(
+                args,
+                [self.pull_source(a) for a in args],
+                lambda c: f"rt::ZipIter({', '.join(c)})",
+            )
+        assert name == "enumerate"
+        source = self.pull_source(args[0])
+        if len(args) == 1:
+            return f"rt::EnumerateIter({source}, 0)"
+        start = self.as_int(self.cgv(args[1], None, name), self.type_v(args[1]))
+        return self.ordered(
+            args,
+            [source, start],
+            lambda c: f"rt::EnumerateIter({c[0]}, {c[1]})",
+        )
+
+    def pull_source(self, src: ast.expr) -> str:
+        # In an iterable context zip/enumerate must not first build a list:
+        # the source can grow between yields, or be a very large range.
+        if isinstance(src, ast.Call) and src.args:
+            plan = self.analysis.calls.get(src)
+            if (
+                plan
+                and plan.target.kind == BUILTIN
+                and plan.target.ref in ("zip", "enumerate")
+            ):
+                return self.pull_builtin(plan.target.ref, src.args)
+        t = self.type_of(src)
+        code = self.cg(src)
+        if isinstance(t, TOpt):
+            code = self.unwrap(
+                code, "TypeError", "'NoneType' object is not iterable"
+            )
+            t = unopt(t)
+        if isinstance(t, TIter):
+            return code
+        if isinstance(t, TRange):
+            return f"rt::RangeIter({code})"
+        if isinstance(t, TClass):
+            method = self.analysis.classes[t.name].methods["__iter__"]
+            if isinstance(method.ret, TIter):
+                return self.mcall(method, [code])
+        if is_text_stream_type(t) or t == BINARY_STREAM:
+            return f"rt::StreamLineIter({code})"
+        return f"rt::MapInput({self.as_list_code(code, t)})"
+
+    def emit_pull_body(
+        self, loop: ast.For | None, op: ast.YieldFrom | ast.Yield, elem: Type
+    ) -> None:
+        if loop is None:
+            assert isinstance(op, ast.YieldFrom)
+            self.em.emit(f"return {self.pull_source(op.value)};")
+            return
+        item = self.new_tmp("item")
+        outer = self.pull_source(loop.iter)
+        ty = self.ct(elem, op)
+        method, ret = (
+            ("FlatMapIter", f"rt::Iter<{ty}>")
+            if isinstance(op, ast.YieldFrom)
+            else ("MapIter", ty)
+        )
+        self.em.emit(
+            f"return rt::{method}({outer}, [=](const auto& {item}) mutable -> {ret} {{"
+        )
+        self.em.level += 1
+        self.assign_loop_var(
+            loop.target, item, self.elem_of_source(loop.iter), loop
+        )
+        value = (
+            self.pull_source(op.value)
+            if isinstance(op, ast.YieldFrom)
+            else self.cg(op.value or ast.Constant(value=None), elem)
+        )
+        self.em.emit(f"return {value};")
+        self.em.level -= 1
+        self.em.emit("});")
+
     def emit_function_body(self, fi: FuncInfo) -> None:
         """Local declarations, nested-function declarations, body, and checks for falling off without a return value."""
+        plan = self.pull_plan(fi) if fi.is_gen else None
         if fi.is_gen:
-            # A generator returns an iterator running the body as a coroutine (arguments are captured by value)
             assert isinstance(fi.ret, TIter)
-            self.em.emit(
-                f"return rt::Generate<{self.ct(fi.ret.elem, fi.node, f': yield of {fi.name}')}>"
-                "([=](auto& yield_) mutable {"
-            )
+            ty = self.ct(fi.ret.elem, fi.node, f": yield of {fi.name}")
+            if plan:
+                self.em.emit(
+                    f"return rt::PullGenerator<{ty}>([=]() mutable -> rt::Iter<{ty}> {{"
+                )
+            else:
+                self.em.emit(
+                    f"return rt::Generate<{ty}>([=](auto& yield_) mutable {{"
+                )
             self.em.level += 1
         live = self.live_names(fi.node.body)
         guards: list[ast.stmt] = []
@@ -1158,7 +1285,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self.stmts(guards)
         for declaration in deferred:
             self.em.emit(declaration)
-        self.stmts(fi.node.body[len(guards) :])
+        if plan:
+            assert isinstance(fi.ret, TIter)
+            self.emit_pull_body(*plan, fi.ret.elem)
+        else:
+            self.stmts(fi.node.body[len(guards) :])
         if fi.is_gen:
             self.em.level -= 1
             self.em.emit("});")
@@ -6189,27 +6320,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 args.append("1")
             return f"rt::MakeRange({', '.join(args)})"
         if name in ("zip", "enumerate") and isinstance(self.type_of(e), TIter):
-            # With iterators, use a lazy iterator (so infinite generators also terminate)
-            def as_iter(x: ast.expr) -> str:
-                t = self.type_v(x)
-                return (
-                    cgv(x)
-                    if isinstance(t, TIter)
-                    else f"rt::IterOf({self.as_list_code(cgv(x), t)})"
-                )
-
-            if name == "zip":
-                return self.ordered(
-                    list(a),
-                    [as_iter(x) for x in a],
-                    lambda c: f"rt::ZipIter({', '.join(c)})",
-                )
-            start = (
-                self.as_int(cgv(a[1]), self.type_v(a[1]))
-                if len(a) == 2
-                else "0"
-            )
-            return f"rt::EnumerateIter({as_iter(a[0])}, {start})"
+            return self.pull_builtin(name, a)
         if name == "zip":
             return self.ordered(
                 list(a),

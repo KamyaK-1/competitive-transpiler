@@ -9,6 +9,7 @@
 #include "dict.h"
 #include "list.h"
 #include "io.h"
+#include "iterators.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
@@ -62,6 +63,17 @@ struct Bytes : std::string {
   Bytes(std::string&& s) : std::string(std::move(s)) {}  // NOLINT
   Bytes(const char* s, size_t n) : std::string(s, n) {}
 };
+
+// Iterating a binary stream yields its lines as bytes, lazily, each ending in
+// "\n" except possibly the last.
+inline Iter<Bytes> StreamLineIter(const BinaryStream& stream) {
+  return Iter<Bytes>::FromPull([stream]() -> std::optional<Bytes> {
+    Str line =
+        RequireOpenTextStream(stream.stream, "readline").readline(std::nullopt);
+    if (line.empty()) return std::nullopt;
+    return Bytes(line);
+  });
+}
 
 inline std::string ToStr(const Bytes& b) { return BytesRepr(b); }
 inline std::string Repr(const Bytes& b) { return BytesRepr(b); }
