@@ -130,10 +130,8 @@ inline std::string BytesHex(const Bytes& b) {
 
 inline Int ToInt(const Bytes& b) {
   int64_t value;
-  const char* begin = b.data();
-  const char* end = begin + b.size();
-  const auto parsed = std::from_chars(begin, end, value);
-  if (parsed.ec == std::errc{} && parsed.ptr == end) return value;
+  if (TryParsePlainInt(std::string_view(b.data(), b.size()), &value))
+    return value;
   Str digits(b);
   size_t i = 0;
   while (i < digits.size() &&

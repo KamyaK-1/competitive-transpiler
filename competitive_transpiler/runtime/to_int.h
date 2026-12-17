@@ -5,6 +5,8 @@
 #include "prelude.h"
 #include "conversion.h"
 #include "to_str.h"
+#include "io.h"
+#include "list.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
@@ -18,6 +20,15 @@ inline int64_t ToInt(const Bool8& x) { return static_cast<bool>(x) ? 1 : 0; }
 
 inline Int ToInt(double x) { return DoubleToInt(x); }
 
+// Parses a plain signed decimal number that fills the whole range and fits
+// int64_t. Other spellings go through the general parser.
+inline bool TryParsePlainInt(std::string_view text, int64_t* value) {
+  if (text.empty()) return false;
+  const auto parsed =
+      std::from_chars(text.data(), text.data() + text.size(), *value);
+  return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
+}
+
 // Reads decimal digits from s at *pos, allowing single underscores between
 // digits ("1_000"), like Python's numeric literals. Appends the digits (without
 // underscores) to *out. Returns false if no digit was read.
@@ -25,10 +36,7 @@ inline Int ToInt(double x) { return DoubleToInt(x); }
 inline Int ToInt(const Str& original) {
 #ifndef COMPETITIVE_TRANSPILER_INT_PROMOTE
   int64_t fast_value;
-  const char* begin = original.data();
-  const char* end = begin + original.size();
-  const auto parsed = std::from_chars(begin, end, fast_value);
-  if (parsed.ec == std::errc{} && parsed.ptr == end) return fast_value;
+  if (TryParsePlainInt(original, &fast_value)) return fast_value;
 #endif
   const Str s = Strip(original);
   size_t i = 0;
@@ -62,24 +70,32 @@ inline Int ToInt(const Str& original) {
   return static_cast<int64_t>(negative ? 0 - value : value);
 }
 
-// A fresh split result can be scanned on demand. Own the text and store
-// offsets, not pointers: moving the cursor may relocate a short string.
-template <typename Text, typename Item>
+inline std::string_view SplitTextView(const std::string& text) { return text; }
+inline std::string_view SplitTextView(const LineView& view) {
+  return view.view();
+}
+
+// A fresh split result can be scanned on demand. Own the source and store
+// offsets, not pointers: moving the cursor may relocate a short string. The
+// element type is separate from the source because a LineView yields owned
+// Str or Bytes fields.
+template <typename Text, typename Item, typename Source = Text>
 class SplitCursor {
  public:
   using Elem = Item;
 
-  explicit SplitCursor(Text text) : text_(std::move(text)) {}
-  SplitCursor(Text text, Text sep)
-      : text_(std::move(text)), sep_(std::move(sep)) {
+  explicit SplitCursor(Source source) : source_(std::move(source)) {}
+  SplitCursor(Source source, Text sep)
+      : source_(std::move(source)), sep_(std::move(sep)) {
     if (sep_->empty()) Fatal("ValueError", "empty separator");
   }
 
   std::optional<Elem> operator()() {
-    const size_t n = text_.size();
-    if (pos_ == Text::npos) return std::nullopt;
+    const std::string_view text = SplitTextView(source_);
+    const size_t n = text.size();
+    if (done_) return std::nullopt;
     if (!sep_) {
-      while (pos_ < n && IsSpace(text_[pos_])) ++pos_;
+      while (pos_ < n && IsSpace(text[pos_])) ++pos_;
       if (pos_ == n) return std::nullopt;
     }
     const size_t begin = pos_;
@@ -87,32 +103,34 @@ class SplitCursor {
     if (sep_) {
       // The separator itself may contain digits. Delimit first and preserve
       // empty fields, including one after a trailing separator.
-      const size_t match = text_.find(*sep_, begin);
-      if (match == Text::npos) {
-        pos_ = Text::npos;
+      const size_t match = text.find(*sep_, begin);
+      if (match == std::string_view::npos) {
+        done_ = true;
       } else {
         end = match;
         pos_ = match + sep_->size();
       }
     }
-    const char* start = text_.data() + begin;
     if constexpr (std::is_same_v<Elem, Int>) {
-      // For whitespace splitting, parse and find the boundary in one pass.
-      int64_t value;
-      const char* limit = text_.data() + end;
-      const auto parsed = std::from_chars(start, limit, value);
-      if (!sep_) pos_ = static_cast<size_t>(parsed.ptr - text_.data());
-      if (parsed.ec == std::errc{} &&
-          (parsed.ptr == limit || (!sep_ && IsSpace(*parsed.ptr))))
-        return Int(value);
+      if (begin < end) {
+        // For whitespace splitting, parse and find the boundary in one pass.
+        int64_t value;
+        const char* start = text.data() + begin;
+        const char* limit = text.data() + end;
+        const auto parsed = std::from_chars(start, limit, value);
+        if (!sep_) pos_ = static_cast<size_t>(parsed.ptr - text.data());
+        if (parsed.ec == std::errc{} &&
+            (parsed.ptr == limit || (!sep_ && IsSpace(*parsed.ptr))))
+          return Int(value);
+      }
     }
     if (!sep_) {
-      while (pos_ < n && !IsSpace(text_[pos_])) ++pos_;
+      while (pos_ < n && !IsSpace(text[pos_])) ++pos_;
       end = pos_;
     }
     // Consume the field before ToInt can raise. Preserve the original type
     // for syntax, overflow handling and the error message.
-    Text field(start, end - begin);
+    Text field = end > begin ? Text(text.data() + begin, end - begin) : Text();
     if constexpr (std::is_same_v<Elem, Int>) {
       return ToInt(field);
     } else {
@@ -121,9 +139,10 @@ class SplitCursor {
   }
 
  private:
-  Text text_;
+  Source source_;
   std::optional<Text> sep_;
   size_t pos_ = 0;
+  bool done_ = false;
 };
 
 template <typename Text>
@@ -144,6 +163,62 @@ SplitCursor<Text, Int> SplitInts(Text text) {
 template <typename Text>
 SplitCursor<Text, Int> SplitInts(Text text, Text sep) {
   return SplitCursor<Text, Int>(std::move(text), std::move(sep));
+}
+
+// Splits a borrowed line view into owned Str or Bytes fields. The cursor owns
+// a copy of the source, so the fields remain valid after the source expires.
+template <typename Text>
+SplitCursor<Text, Text, LineView> SplitView(LineView view) {
+  return SplitCursor<Text, Text, LineView>(std::move(view));
+}
+
+template <typename Text>
+SplitCursor<Text, Text, LineView> SplitView(LineView view, Text sep) {
+  return SplitCursor<Text, Text, LineView>(std::move(view), std::move(sep));
+}
+
+template <typename Text>
+SplitCursor<Text, Int, LineView> SplitInts(LineView view) {
+  return SplitCursor<Text, Int, LineView>(std::move(view));
+}
+
+template <typename Text>
+SplitCursor<Text, Int, LineView> SplitInts(LineView view, Text sep) {
+  return SplitCursor<Text, Int, LineView>(std::move(view), std::move(sep));
+}
+
+// Materializes the fields of a split cursor as the cursor's owned element type.
+template <typename Cursor>
+List<typename Cursor::Elem> CollectSplit(Cursor cursor) {
+  List<typename Cursor::Elem> result;
+  for (;;) {
+    auto item = cursor();
+    if (!item) break;
+    result.vec().push_back(std::move(*item));
+  }
+  return result;
+}
+
+// int(line view): parse a plain decimal with surrounding whitespace in place.
+// Anything else is converted to the owning type and passed to ToInt so the
+// full syntax, overflow handling and error message stay shared with the
+// owning string/bytes parser.
+template <typename Text>
+Int ToIntView(const LineView& view) {
+  const std::string_view text = view.view();
+  size_t begin = 0;
+  size_t end = text.size();
+  while (begin < end && IsSpace(text[begin])) ++begin;
+  while (end > begin && IsSpace(text[end - 1])) --end;
+  if (begin < end) {
+    int64_t value;
+    const auto parsed =
+        std::from_chars(text.data() + begin, text.data() + end, value);
+    if (parsed.ec == std::errc{} && parsed.ptr == text.data() + end)
+      return Int(value);
+  }
+  const Text original = text.empty() ? Text() : Text(text.data(), text.size());
+  return ToInt(original);
 }
 
 // int(s, base): digits in the given base (2..36, or 0 to follow the prefix), an

@@ -30,53 +30,129 @@ struct TextStreamOps {
 
 using TextStream = std::shared_ptr<const TextStreamOps>;
 
+// A view of a line read from a stream. The bytes are kept alive by shared
+// ownership of the string they belong to, so copies and moves are safe and
+// views that point into the same block share its storage.
+class LineView {
+ public:
+  LineView() = default;
+  explicit LineView(Str line)
+      : owner_(std::make_shared<const Str>(std::move(line))),
+        length_(owner_->size()) {}
+
+  std::string_view view() const {
+    if (!owner_) return {};
+    return std::string_view(owner_->data() + offset_, length_);
+  }
+
+  // The first length bytes of this view. A length past the end is clamped.
+  LineView Prefix(size_t length) const {
+    return LineView(owner_, offset_, std::min(length, length_));
+  }
+
+ private:
+  friend struct StdinBuffer;
+
+  LineView(std::shared_ptr<const Str> owner, size_t offset, size_t length)
+      : owner_(std::move(owner)), offset_(offset), length_(length) {}
+
+  std::shared_ptr<const Str> owner_;
+  size_t offset_ = 0;
+  size_t length_ = 0;
+};
+
+// Buffered input of the original standard input. Blocks come from the
+// descriptor directly, so a read returns as soon as the operating system has
+// some bytes instead of waiting for a whole block. All reads of the original
+// standard input share this state.
+struct StdinBuffer {
+  static constexpr size_t kBlockSize = 1 << 16;
+
+  std::shared_ptr<Str> block;
+  size_t pos = 0;
+
+  bool Ensure() {
+    if (block && pos < block->size()) return true;
+    // A suspended iterator may still hold a line from the previous block.
+    if (block.use_count() != 1) block = std::make_shared<Str>();
+    block->resize(kBlockSize);
+    ssize_t n;
+    do {
+      n = ::read(0, block->data(), block->size());
+    } while (n < 0 && errno == EINTR);
+    block->resize(n > 0 ? static_cast<size_t>(n) : 0);
+    pos = 0;
+    return n > 0;
+  }
+
+  static size_t Limit(StreamSize size) {
+    return size && *size >= 0 ? static_cast<size_t>(*size)
+                              : std::numeric_limits<size_t>::max();
+  }
+
+  Str Read(StreamSize size) {
+    const size_t limit = Limit(size);
+    Str result;
+    while (result.size() < limit && Ensure()) {
+      const size_t take = std::min(block->size() - pos, limit - result.size());
+      result.append(block->data() + pos, take);
+      pos += take;
+    }
+    return result;
+  }
+
+  LineView ReadLine(StreamSize size) {
+    const size_t limit = Limit(size);
+    Str result;
+    while (result.size() < limit && Ensure()) {
+      const size_t capacity =
+          std::min(block->size() - pos, limit - result.size());
+      const char* begin = block->data() + pos;
+      const char* newline =
+          static_cast<const char*>(std::memchr(begin, '\n', capacity));
+      size_t take = capacity;
+      if (newline) take = static_cast<size_t>(newline - begin) + 1;
+      pos += take;
+      if (result.empty() && (newline || take == limit))
+        return LineView(block, pos - take, take);
+      result.append(begin, take);
+      if (newline) break;
+    }
+    if (result.empty()) return {};
+    return LineView(std::move(result));
+  }
+};
+
+inline StdinBuffer& OriginalStdinBuffer() {
+  static StdinBuffer buffer;
+  return buffer;
+}
+
 inline bool Truth(const TextStream& stream) { return bool(stream); }
 
 inline const TextStream& OriginalStdin() {
   static const auto stream = [] {
     auto closed = std::make_shared<bool>(false);
-    return TextStream(std::make_shared<TextStreamOps>(
-        TextStreamOps{[](StreamSize size) {
-                        if (size.value_or(-1) < 0) {
-                          return Str(std::istreambuf_iterator<char>(std::cin),
-                                     std::istreambuf_iterator<char>());
-                        }
-                        Str result;
-                        for (int64_t i = 0; i < *size; ++i) {
-                          const auto ch = std::cin.get();
-                          if (ch == std::char_traits<char>::eof()) break;
-                          result.push_back(static_cast<char>(ch));
-                        }
-                        return result;
-                      },
-                      [](StreamSize size) {
-                        Str line;
-                        if (size.value_or(-1) < 0) {
-                          if (!std::getline(std::cin, line)) return line;
-                          if (!std::cin.eof()) line.push_back('\n');
-                        } else {
-                          while (line.size() < static_cast<size_t>(*size)) {
-                            const auto ch = std::cin.get();
-                            if (ch == std::char_traits<char>::eof()) break;
-                            line.push_back(static_cast<char>(ch));
-                            if (ch == '\n') break;
-                          }
-                        }
-                        return line;
-                      },
-                      {},
-                      [] {},
-                      {},
-                      nullptr,
-                      [] { return int64_t{0}; },
-                      [closed] {
-                        if (!*closed) {
-                          *closed = true;
-                          ::close(0);
-                        }
-                      },
-                      [closed] { return *closed; },
-                      true}));
+    return TextStream(std::make_shared<TextStreamOps>(TextStreamOps{
+        [](StreamSize size) { return OriginalStdinBuffer().Read(size); },
+        [](StreamSize size) {
+          const auto line = OriginalStdinBuffer().ReadLine(size);
+          const auto view = line.view();
+          return view.empty() ? Str() : Str(view);
+        },
+        {},
+        [] {},
+        {},
+        nullptr,
+        [] { return int64_t{0}; },
+        [closed] {
+          if (!*closed) {
+            *closed = true;
+            ::close(0);
+          }
+        },
+        [closed] { return *closed; },
+        true}));
   }();
   return stream;
 }
@@ -230,6 +306,17 @@ inline Str StreamReadline(const TextStream& stream,
   const auto& read = RequireOpenTextStream(stream, "readline").readline;
   if (!read) Fatal("OSError", "not readable");
   return read(size);
+}
+
+// readline() for line iteration. The line keeps its trailing newline and an
+// empty view means the end of the stream. The original standard input is read
+// through the shared block buffer; other streams use their readline method.
+inline LineView ReadLineView(const TextStream& stream) {
+  const auto& ops = RequireOpenTextStream(stream, "readline");
+  if (stream.get() == OriginalStdin().get())
+    return OriginalStdinBuffer().ReadLine(std::nullopt);
+  if (!ops.readline) Fatal("OSError", "not readable");
+  return LineView(ops.readline(std::nullopt));
 }
 
 inline List<Str> StreamReadlines(const TextStream& stream,
