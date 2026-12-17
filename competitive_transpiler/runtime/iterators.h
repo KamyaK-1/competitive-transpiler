@@ -285,6 +285,24 @@ inline Iter<Str> StreamLineIter(const TextStream& stream) {
   return BoxCursor(StreamLineCursor<Str>(stream));
 }
 
+// A cursor over the lines of a stream, yielding views that keep the shared
+// input storage alive. An empty view marks the end of the stream.
+class StreamLineViewCursor {
+ public:
+  using Elem = LineView;
+
+  explicit StreamLineViewCursor(const TextStream& stream) : stream_(stream) {}
+
+  std::optional<LineView> operator()() {
+    LineView line = ReadLineView(stream_);
+    if (line.view().empty()) return std::nullopt;
+    return line;
+  }
+
+ private:
+  TextStream stream_;
+};
+
 template <typename T>
 typename Iter<T>::Slot Send(const Iter<T>& it,
                             const typename Iter<T>::Slot& value) {

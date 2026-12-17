@@ -11,15 +11,20 @@
 
 namespace pyrt {
 
-inline Str Input(const Str& prompt = "") {
+inline LineView InputLineView(const Str& prompt = "") {
   if (!Stdin()) Fatal("RuntimeError", "input(): lost sys.stdin");
   if (!Stdout()) Fatal("RuntimeError", "input(): lost sys.stdout");
   if (!prompt.empty()) StreamWrite(Stdout(), prompt);
   StreamFlush(Stdout());
-  Str line = StreamReadline(Stdin());
-  if (line.empty()) Fatal("EOFError", "EOF when reading a line");
-  if (line.back() == '\n') line.pop_back();
+  LineView line = ReadLineView(Stdin());
+  if (line.view().empty()) Fatal("EOFError", "EOF when reading a line");
+  if (line.view().back() == '\n') return line.Prefix(line.view().size() - 1);
   return line;
+}
+
+inline Str Input(const Str& prompt = "") {
+  const auto line = InputLineView(prompt);
+  return Str(line.view());
 }
 }  // namespace pyrt
 

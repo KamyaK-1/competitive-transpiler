@@ -23,13 +23,20 @@ from .errors import CompileError, Diagnostics
 from .flow import compatible, emitted, mismatch
 from .golf import golf_stream
 from .inference_model import FuncInfo, Scope, Var
+from .join_builder import plan_join_builders
 from .libs import LIBS
 from .libs.memoryview_lib import MEMORYVIEW
-from .libs.sys_lib import BINARY_STREAM, STDIO_METHOD_RECEIVERS, STREAM_SLOTS
+from .libs.sys_lib import (
+    BINARY_STREAM,
+    STDIO_METHOD_RECEIVERS,
+    STREAM_SLOTS,
+    TEXT_STREAM,
+)
 from .optional import OptGen
 from .order import OrderPlan
 from .representation import Representation
 from .runtime_lib import runtime_text, select
+from .scopes import count_binds
 from .stdlib import (
     COPYFUNCS,
     CTORS,
@@ -285,6 +292,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self.tmp = 0
         self.bindings = Bindings()
         self.expr_overrides: dict[int, str] = {}
+        self.join_plans = plan_join_builders(analysis)
+        self.line_views: dict[ast.expr, str] = {}
 
     # ------------------------------------------------------------ helpers
     def new_tmp(self, prefix: str = "t") -> str:
@@ -1140,9 +1149,38 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             return None
         return loop, op
 
-    def split_cursor(
-        self, src: ast.expr, *, integers: bool = False
-    ) -> str | None:
+    def input_view(self, text: ast.expr) -> str | None:
+        """Read one owned slice, without changing ordinary Python string locals."""
+        if text in self.line_views:
+            return self.line_views[text]
+        if not isinstance(text, ast.Call) or text.keywords:
+            return None
+        if id(text) in self.expr_overrides:
+            return None
+        plan = self.analysis.calls.get(text)
+        if not plan or plan.star is not None:
+            return None
+        target = plan.target
+        if target.kind == BUILTIN and target.ref == "input":
+            if text.args:
+                return f"rt::InputLineView(rt::ToStr({self.cg(text.args[0])}))"
+            return "rt::InputLineView()"
+        if text.args:
+            return None
+        if target.kind == NATIVE and target.ref.endswith(".readline"):
+            receiver = STDIO_METHOD_RECEIVERS.get(target.ref)
+            if receiver:
+                return f"rt::ReadLineView({receiver})"
+        f = text.func
+        if (
+            isinstance(f, ast.Attribute)
+            and f.attr == "readline"
+            and self.analysis.expr_types.get(id(f.value)) == TEXT_STREAM
+        ):
+            return f"rt::ReadLineView({self.cg(f.value)})"
+        return None
+
+    def split_receiver(self, src: ast.expr) -> ast.expr | None:
         # Only a fresh split result can be replaced: an aliased list may be
         # mutated between calls to next().
         if not (
@@ -1153,18 +1191,40 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             and self.analysis.expr_types.get(id(src.func.value)) in (STR, BYTES)
             and not src.keywords
             and len(src.args) <= 1
+            and (
+                not src.args
+                or is_none(src.args[0])
+                or self.analysis.expr_types.get(id(src.args[0]))
+                == self.type_of(src.func.value)
+            )
         ):
             return None
-        method = "SplitInts" if integers else "SplitView"
-        text = src.func.value
-        if not src.args or is_none(src.args[0]):
-            return f"rt::{method}({self.cg(text)})"
-        sep = src.args[0]
-        if self.type_of(sep) != self.type_of(text):
+        return src.func.value
+
+    def split_cursor(
+        self,
+        src: ast.expr,
+        *,
+        integers: bool = False,
+        require_view: bool = False,
+    ) -> str | None:
+        text = self.split_receiver(src)
+        if text is None:
             return None
+        assert isinstance(src, ast.Call)
+        method = "SplitInts" if integers else "SplitView"
+        view = self.input_view(text)
+        if view:
+            method += f"<{self.ct(self.type_of(text), text)}>"
+        elif require_view:
+            return None
+        code = view or self.cg(text)
+        if not src.args or is_none(src.args[0]):
+            return f"rt::{method}({code})"
+        sep = src.args[0]
         return self.ordered(
             [text, sep],
-            [self.cg(text), self.cg(sep)],
+            [code, self.cg(sep)],
             lambda c: f"rt::{method}({c[0]}, {c[1]})",
         )
 
@@ -1277,6 +1337,42 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             return f"rt::StreamLineCursor<{line}>({code})"
         return f"rt::Cursor({self.as_list_code(code, t)})"
 
+    def stream_split_use(self, loop: ast.For) -> ast.Name | None:
+        """Keep a stream line as a slice only when split is its sole use."""
+        fi = self.cur_func
+        if not fi or fi.children or not isinstance(loop.target, ast.Name):
+            return None
+        if self.analysis.expr_types.get(id(loop.iter)) not in (
+            TEXT_STREAM,
+            BINARY_STREAM,
+        ):
+            return None
+        if self.lookup(loop.target, store=True).kind != "local":
+            return None
+        # A loop variable is still observable after break or exhaustion.
+        nodes = list(ast.walk(fi.node))
+        if count_binds(nodes, loop.target.id) != 1:
+            return None
+        uses = [
+            n
+            for n in nodes
+            if isinstance(n, ast.Name)
+            and n.id == loop.target.id
+            and n is not loop.target
+        ]
+        if len(uses) != 1:
+            return None
+        for stmt in loop.body:
+            for n in ast.walk(stmt):
+                if isinstance(n, (ast.Lambda, ast.GeneratorExp, ast.ClassDef)):
+                    return None
+                if (
+                    isinstance(n, ast.Call)
+                    and self.split_receiver(n) is uses[0]
+                ):
+                    return uses[0]
+        return None
+
     def emit_pull_body(
         self, loop: ast.For | None, op: ast.YieldFrom | ast.Yield, elem: Type
     ) -> None:
@@ -1285,7 +1381,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             self.em.emit(f"return {self.pull_source(op.value)};")
             return
         item = self.new_tmp("item")
-        outer = self.pull_source(loop.iter)
+        use = self.stream_split_use(loop)
+        if use:
+            outer = f"rt::StreamLineViewCursor({self.cg(loop.iter)})"
+        else:
+            outer = self.pull_source(loop.iter)
         ty = self.ct(elem, op)
         method, ret = (
             ("FlatMapCursor", "auto")
@@ -1296,14 +1396,19 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             f"return rt::{method}({outer}, [=](const auto& {item}) mutable -> {ret} {{"
         )
         self.em.level += 1
-        self.assign_loop_var(
-            loop.target, item, self.elem_of_source(loop.iter), loop
-        )
+        if use:
+            self.line_views[use] = item
+        else:
+            self.assign_loop_var(
+                loop.target, item, self.elem_of_source(loop.iter), loop
+            )
         value = (
             self.pull_source(op.value)
             if isinstance(op, ast.YieldFrom)
             else self.cg(op.value or ast.Constant(value=None), elem)
         )
+        if use:
+            del self.line_views[use]
         self.em.emit(f"return {value};")
         self.em.level -= 1
         self.em.emit("});")
@@ -1349,6 +1454,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 v.kind == "local"
                 and not self.dead_only(v, live)
                 and id(v) not in self.const_ref_vars
+                and id(v) not in self.join_plans.variables
             ):
                 declaration = f"{self.ct(v.ty, fi.node, f': variable {v.name} of {fi.name}')} {self.cname(v)}{{}};"
                 if (
@@ -1575,7 +1681,19 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 return TTuple(tuple(parts))  # type: ignore[arg-type]
         return None
 
+    def emit_join_builder(self, s: ast.Assign | ast.AnnAssign) -> bool:
+        sep = self.join_plans.initializers.get(s)
+        if sep is None:
+            return False
+        target = s.targets[0] if isinstance(s, ast.Assign) else s.target
+        assert isinstance(target, ast.Name)
+        v = self.lookup(target, store=True)
+        self.em.emit(f"rt::JoinBuilder {self.cname(v)}({self.cg(sep, STR)});")
+        return True
+
     def st_Assign(self, s: ast.Assign) -> None:
+        if self.emit_join_builder(s):
+            return
         if (
             len(s.targets) == 1
             and isinstance(s.targets[0], ast.Attribute)
@@ -1612,6 +1730,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             )  # the value was built for the first target; convert it to other target types (e.g. unions)
 
     def st_AnnAssign(self, s: ast.AnnAssign) -> None:
+        if self.emit_join_builder(s):
+            return
         if s.value is None:
             return
         exp = self.target_type(s.target)
@@ -1722,6 +1842,14 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         return reads
 
     def st_AugAssign(self, s: ast.AugAssign) -> None:
+        if s in self.join_plans.extensions:
+            target = s.target
+            assert isinstance(target, ast.Name)
+            v = self.lookup(target, store=True)
+            code = self.cg(s.value, TList(STR))
+            items = self.as_list_code(code, self.type_of(s.value))
+            self.em.emit(f"{self.cname(v)}.Extend({items});")
+            return
         if id(s) in self.analysis.aug_extend:  # list += iterable
             self.stmt(self.analysis.aug_extend[id(s)])
             return
@@ -2445,6 +2573,23 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         self.loop_with_else(s, gen)
 
     def st_For(self, s: ast.For) -> None:
+        use = self.stream_split_use(s)
+        if use:
+            cursor, line = self.new_tmp("lines"), self.new_tmp("line")
+
+            def gen() -> None:
+                self.em.emit(
+                    f"for (auto {cursor} = rt::StreamLineViewCursor({self.cg(s.iter)}); auto {line} = {cursor}();) {{"
+                )
+                self.em.level += 1
+                self.line_views[use] = f"*{line}"
+                self.stmts(s.body)
+                del self.line_views[use]
+                self.em.level -= 1
+                self.em.emit("}")
+
+            self.loop_with_else(s, gen)
+            return
         self.loop_with_else(
             s,
             lambda: self.gen_for(
@@ -6031,6 +6176,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                     [cgv(a[0]), self.as_int(cgv(base), self.type_v(base))],
                     lambda c: f"rt::ToIntBase({c[0]}, {c[1]})",
                 )
+            view = self.input_view(a[0])
+            if view:
+                return f"rt::ToIntView<{self.ct(self.type_of(a[0]), a[0])}>({view})"
             return f"rt::ToInt({cgv(a[0])})"
         if name == "complex":
             if a and isinstance(a[0], ast.Starred):
@@ -6443,6 +6591,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
     def cg_method(self, e: ast.Call, as_stmt: bool) -> str:
         f = e.func
         assert isinstance(f, ast.Attribute)
+        action = self.join_plans.calls.get(e)
+        if action is not None:
+            return self.cg_join_call(e, action)
         if self.analysis.is_dict_fromkeys(
             e, self.scope
         ):  # dict.fromkeys(keys, value)
@@ -6508,6 +6659,10 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 [self.recv_code(f), self.cg(e.args[0], rt.elem)],
                 lambda c: f"rt::Send({c[0]}, {c[1]})",
             )
+        if f.attr == "split" and rt in (STR, BYTES):
+            cursor = self.split_cursor(e, require_view=True)
+            if cursor:
+                return f"rt::CollectSplit({cursor})"
         if rt == STR:
             return self.cg_str_method(e)
         if rt == BYTES:
@@ -6557,6 +6712,28 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             [recv] + codes + kwcodes,
             lambda c: self.method_code(e, rt, c[0], c[1 : 1 + na], c[1 + na :]),
         )
+
+    def cg_join_call(self, e: ast.Call, action: str) -> str:
+        f = e.func
+        assert isinstance(f, ast.Attribute)
+        if action == "join":
+            arg = e.args[0]
+            assert isinstance(arg, ast.Name)
+            v = self.lookup(arg)
+            return f"{self.cname(v)}.Finish()"
+        receiver = f.value
+        assert isinstance(receiver, ast.Name)
+        name = self.cname(self.lookup(receiver))
+        if action == "clear":
+            return f"{name}.Clear()"
+        if action == "append":
+            arg = e.args[0]
+            return f"{name}.Append({self.cg(arg, STR)})"
+        arg = e.args[0]
+        raw = self.type_of(arg)
+        code = self.cg(arg, TList(STR))
+        items = self.as_list_code(code, raw)
+        return f"{name}.Extend({items})"
 
     def method_code(
         self,

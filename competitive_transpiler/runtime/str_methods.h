@@ -65,6 +65,47 @@ inline Str Join(const Str& sep, const List<Str>& parts) {
   return result;
 }
 
+// Builds a joined string incrementally. The element count is tracked
+// separately from the text so len, truthiness, and empty separators match a
+// list of strings even when elements are empty.
+class JoinBuilder {
+ public:
+  explicit JoinBuilder(const Str& sep) : sep_(sep) {}
+
+  void Append(const Str& part) {
+    if (count_ != 0) data_ += sep_;
+    data_ += part;
+    ++count_;
+  }
+
+  void Extend(const List<Str>& parts) {
+    for (const Str& part : parts.vec()) Append(part);
+  }
+
+  void Clear() {
+    data_.clear();
+    count_ = 0;
+  }
+
+  int64_t Length() const { return static_cast<int64_t>(count_); }
+
+  bool Truth() const { return count_ != 0; }
+
+  Str Finish() {
+    count_ = 0;
+    return std::move(data_);
+  }
+
+ private:
+  Str sep_;
+  Str data_;
+  size_t count_ = 0;
+};
+
+inline bool Truth(const JoinBuilder& value) { return value.Truth(); }
+
+inline int64_t Len(const JoinBuilder& value) { return value.Length(); }
+
 inline Str Upper(Str s) {
   for (auto& c : s)
     c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
