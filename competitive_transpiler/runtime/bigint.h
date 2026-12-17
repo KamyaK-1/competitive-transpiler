@@ -605,7 +605,7 @@ inline Mag ShrMag(const Mag& a, uint64_t n) {  // truncating
 }
 
 // ------------------------------------------------------------------
-// Division of large numbers (Newton iteration). Compute X ≈ B^(2k) / b (B =
+// Division of large numbers (Newton iteration). Compute X ~ B^(2k) / b (B =
 // 2^32) by Newton iteration and estimate the quotient with multiplication
 // alone. The error is a few units; finally compute the exact remainder and
 // correct. Used only for large divisors and quotients (otherwise algorithm
@@ -640,7 +640,7 @@ inline Mag RecipMag(const Mag& b) {
   const size_t h = k / 2 + 1;
   Mag xh = RecipMag(ShrLimbs(b, k - h));  // reciprocal of the top h limbs
   Mag x0 = ShlLimbs(xh, k - h);
-  Mag t = MulMag(b, x0);  // ≈ B^(2k)
+  Mag t = MulMag(b, x0);  // ~ B^(2k)
   const Mag one = PowLimbs(2 * k);
   Mag x1;
   if (CmpMag(t, one) <= 0) {
