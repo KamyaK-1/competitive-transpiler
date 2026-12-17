@@ -1149,7 +1149,8 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             isinstance(src, ast.Call)
             and isinstance(src.func, ast.Attribute)
             and src.func.attr == "split"
-            and self.type_of(src.func.value) in (STR, BYTES)
+            # Module calls such as re.split have no typed receiver.
+            and self.analysis.expr_types.get(id(src.func.value)) in (STR, BYTES)
             and not src.keywords
             and len(src.args) <= 1
         ):
