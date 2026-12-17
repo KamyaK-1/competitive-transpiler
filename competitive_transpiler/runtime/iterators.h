@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // iter(x) / next(it): an iterator shares its position among all handles.
-// An iterator is either a list of items (iter(list)) or a generator.
+// An iterator may hold materialized items, a pull cursor, or a coroutine.
 #ifndef COMPETITIVE_TRANSPILER_RUNTIME_ITERATORS_H_
 #define COMPETITIVE_TRANSPILER_RUNTIME_ITERATORS_H_
 #include "prelude.h"
@@ -76,21 +76,23 @@ class Iter {
     return it;
   }
 
-  // A generator whose body is an iterator: `body` is called at the first
-  // next() and returns the iterator whose items the generator yields. An
-  // exception from the body or that iterator closes the generator.
+  // A generator whose body returns a concrete cursor: `body` is called at the
+  // first next() and returns the cursor whose items the generator yields. An
+  // exception from the body or the cursor closes the generator.
   template <typename F>
-  static Iter FromGeneratorPull(F body) {
+  static Iter FromCursor(F body) {
+    using Inner = std::decay_t<decltype(std::declval<F&>()())>;
     Iter it;
     State* raw = it.state_.get();
     raw->gen_backed = true;
     raw->pull = [raw, body = std::move(body),
                  inner =
-                     std::optional<Iter>()]() mutable -> std::optional<Slot> {
+                     std::optional<Inner>()]() mutable -> std::optional<Slot> {
       try {
-        if (!inner) inner.emplace(static_cast<Iter>(body()));
-        if (!inner->HasNext()) return std::nullopt;
-        return static_cast<Slot>(inner->Next());
+        if (!inner) inner.emplace(body());
+        auto value = (*inner)();
+        if (!value) return std::nullopt;
+        return static_cast<Slot>(std::move(*value));
       } catch (...) {
         raw->finished = true;
         throw;
@@ -176,18 +178,73 @@ Iter<T> Generate(F body) {
   return Iter<T>::Generate(std::move(body));
 }
 
+// A concrete cursor over a list: its position lives in the cursor, and the
+// handle and index observe mutations of that list.
+template <typename T>
+class ListCursor {
+ public:
+  using Elem = T;
+  using Slot = typename Iter<T>::Slot;
+
+  explicit ListCursor(const List<T>& list) : list_(list) {}
+
+  std::optional<Slot> operator()() {
+    if (index_ >= list_.vec().size()) return std::nullopt;
+    return list_.vec()[index_++];
+  }
+
+ private:
+  List<T> list_;
+  size_t index_ = 0;
+};
+
+// A concrete cursor over an existing iterator: it shares the iterator's
+// position and takes the already-produced item.
+template <typename T>
+class IterCursor {
+ public:
+  using Elem = T;
+  using Slot = typename Iter<T>::Slot;
+
+  explicit IterCursor(const Iter<T>& it) : it_(it) {}
+
+  std::optional<Slot> operator()() {
+    if (!it_.HasNext()) return std::nullopt;
+    return it_.TakePending();
+  }
+
+ private:
+  Iter<T> it_;
+};
+
+template <typename T>
+ListCursor<T> Cursor(const List<T>& list) {
+  return ListCursor<T>(list);
+}
+
+template <typename T>
+IterCursor<T> Cursor(const Iter<T>& it) {
+  return IterCursor<T>(it);
+}
+
+// Boxes a concrete cursor into the lazy iterator type.
+template <typename C>
+Iter<typename C::Elem> BoxCursor(C cursor) {
+  return Iter<typename C::Elem>::FromPull(std::move(cursor));
+}
+
 // A pull-based generator. `body` is stored in the iterator and runs at the
-// first next(), not when the generator is created. It returns the iterator
-// whose items are yielded. send() is not available on a pull-based generator.
+// first next(), not when the generator is created. It returns a concrete
+// cursor whose items are yielded. send() is not available on a pull-based
+// generator.
 template <typename T, typename F>
-Iter<T> PullGenerator(F body) {
-  return Iter<T>::FromGeneratorPull(std::move(body));
+Iter<T> CursorGenerator(F body) {
+  return Iter<T>::FromCursor(std::move(body));
 }
 
 template <typename T>
 Iter<T> IterOf(const List<T>& list) {
-  return Iter<T>(std::vector<typename List<T>::Slot>(list.vec().begin(),
-                                                     list.vec().end()));
+  return BoxCursor(Cursor(list));
 }
 
 // An iterator is always truthy, even when exhausted (as in CPython).
@@ -206,14 +263,26 @@ typename Iter<T>::Slot Next(const Iter<T>& it) {
   return it.Next();
 }
 
-// Iterating a text stream yields its lines, each ending in "\n" except possibly
-// the last.
-inline Iter<Str> StreamLineIter(const TextStream& stream) {
-  return Iter<Str>::FromPull([stream]() -> std::optional<Str> {
-    Str line = RequireOpenTextStream(stream, "readline").readline(std::nullopt);
+// Text and binary views share a stream and differ only in the output type.
+template <typename Text>
+class StreamLineCursor {
+ public:
+  using Elem = Text;
+  explicit StreamLineCursor(const TextStream& stream) : stream_(stream) {}
+
+  std::optional<Text> operator()() {
+    Str line =
+        RequireOpenTextStream(stream_, "readline").readline(std::nullopt);
     if (line.empty()) return std::nullopt;
-    return line;
-  });
+    return Text(std::move(line));
+  }
+
+ private:
+  TextStream stream_;
+};
+
+inline Iter<Str> StreamLineIter(const TextStream& stream) {
+  return BoxCursor(StreamLineCursor<Str>(stream));
 }
 
 template <typename T>
