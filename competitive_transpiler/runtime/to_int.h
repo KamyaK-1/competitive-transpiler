@@ -62,39 +62,88 @@ inline Int ToInt(const Str& original) {
   return static_cast<int64_t>(negative ? 0 - value : value);
 }
 
-// Fixed-size unpacking of map(int, text.split()). Parse ordinary decimal
-// fields in place; keep ToInt's syntax, overflow and error handling otherwise.
-template <size_t N>
-std::array<Int, N> UnpackSplitInts(const Str& text) {
-  std::array<Int, N> result{};
-  const char* p = text.data();
-  const char* end = p + text.size();
-  size_t count = 0;
-  for (;;) {
-    while (p != end && IsSpace(*p)) ++p;
-    if (p == end) break;
-    const char* start = p;
-    int64_t value;
-    const auto parsed = std::from_chars(p, end, value);
-    p = parsed.ptr;
-    if (parsed.ec == std::errc{} && (p == end || IsSpace(*p))) {
-      if (count < N) result[count] = Int(value);
-    } else {
-      while (p != end && !IsSpace(*p)) ++p;
-      // map converts even the first excess field before unpacking fails.
-      Int converted = ToInt(Str(start, p));
-      if (count < N) result[count] = std::move(converted);
-    }
-    if (count == N)
-      Fatal("ValueError",
-            "too many values to unpack (expected " + std::to_string(N) + ")");
-    ++count;
+// A fresh split result can be scanned on demand. Own the text and store
+// offsets, not pointers: moving the cursor may relocate a short string.
+template <typename Text, typename Item>
+class SplitCursor {
+ public:
+  using Elem = Item;
+
+  explicit SplitCursor(Text text) : text_(std::move(text)) {}
+  SplitCursor(Text text, Text sep)
+      : text_(std::move(text)), sep_(std::move(sep)) {
+    if (sep_->empty()) Fatal("ValueError", "empty separator");
   }
-  if (count != N)
-    Fatal("ValueError", "not enough values to unpack (expected " +
-                            std::to_string(N) + ", got " +
-                            std::to_string(count) + ")");
-  return result;
+
+  std::optional<Elem> operator()() {
+    const size_t n = text_.size();
+    if (pos_ == Text::npos) return std::nullopt;
+    if (!sep_) {
+      while (pos_ < n && IsSpace(text_[pos_])) ++pos_;
+      if (pos_ == n) return std::nullopt;
+    }
+    const size_t begin = pos_;
+    size_t end = n;
+    if (sep_) {
+      // The separator itself may contain digits. Delimit first and preserve
+      // empty fields, including one after a trailing separator.
+      const size_t match = text_.find(*sep_, begin);
+      if (match == Text::npos) {
+        pos_ = Text::npos;
+      } else {
+        end = match;
+        pos_ = match + sep_->size();
+      }
+    }
+    const char* start = text_.data() + begin;
+    if constexpr (std::is_same_v<Elem, Int>) {
+      // For whitespace splitting, parse and find the boundary in one pass.
+      int64_t value;
+      const char* limit = text_.data() + end;
+      const auto parsed = std::from_chars(start, limit, value);
+      if (!sep_) pos_ = static_cast<size_t>(parsed.ptr - text_.data());
+      if (parsed.ec == std::errc{} &&
+          (parsed.ptr == limit || (!sep_ && IsSpace(*parsed.ptr))))
+        return Int(value);
+    }
+    if (!sep_) {
+      while (pos_ < n && !IsSpace(text_[pos_])) ++pos_;
+      end = pos_;
+    }
+    // Consume the field before ToInt can raise. Preserve the original type
+    // for syntax, overflow handling and the error message.
+    Text field(start, end - begin);
+    if constexpr (std::is_same_v<Elem, Int>) {
+      return ToInt(field);
+    } else {
+      return field;
+    }
+  }
+
+ private:
+  Text text_;
+  std::optional<Text> sep_;
+  size_t pos_ = 0;
+};
+
+template <typename Text>
+SplitCursor<Text, Text> SplitView(Text text) {
+  return SplitCursor<Text, Text>(std::move(text));
+}
+
+template <typename Text>
+SplitCursor<Text, Text> SplitView(Text text, Text sep) {
+  return SplitCursor<Text, Text>(std::move(text), std::move(sep));
+}
+
+template <typename Text>
+SplitCursor<Text, Int> SplitInts(Text text) {
+  return SplitCursor<Text, Int>(std::move(text));
+}
+
+template <typename Text>
+SplitCursor<Text, Int> SplitInts(Text text, Text sep) {
+  return SplitCursor<Text, Int>(std::move(text), std::move(sep));
 }
 
 // int(s, base): digits in the given base (2..36, or 0 to follow the prefix), an

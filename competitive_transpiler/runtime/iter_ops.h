@@ -1,48 +1,177 @@
 // ---------------------------------------------------------------------------
-// Iterator combinators: zip/enumerate, map/filter over lists and iterators,
-// yield from, `in`, join
+// Cursor adapters for zip/enumerate/map/filter/flat-map, yield from, `in`, join
 #ifndef COMPETITIVE_TRANSPILER_RUNTIME_ITER_OPS_H_
 #define COMPETITIVE_TRANSPILER_RUNTIME_ITER_OPS_H_
 #include "iterators.h"
+#include "truth.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
 #endif
 
 namespace pyrt {
-// zip(...) / enumerate(...) over iterators: items are taken one at a time, in
-// argument order.
-template <typename... Ts>
-Iter<std::tuple<Ts...>> ZipIter(const Iter<Ts>&... iters) {
-  using Result = std::tuple<Ts...>;
-  return Iter<Result>::FromPull([=]() mutable -> std::optional<Result> {
-    bool ok = true;
-    auto take = [&ok](const auto& it) {
-      using Item = decltype(it.Next());
-      if (!ok || !it.HasNext()) {
-        ok = false;
-        return Item();
-      }
-      return it.Next();
-    };
-    Result row{take(iters)...};
-    if (!ok) return std::nullopt;
-    return row;
-  });
+
+template <typename C>
+using CursorSlot = typename Iter<typename C::Elem>::Slot;
+
+// Views a cursor slot as its element type without copying when they differ
+// only in storage (bool items are held as Bool8 in slots).
+template <typename T>
+decltype(auto) CursorElem(const typename Iter<T>::Slot& slot) {
+  if constexpr (std::is_same_v<T, typename Iter<T>::Slot>) {
+    return (slot);
+  } else {
+    return static_cast<T>(slot);
+  }
 }
 
-template <typename T>
-Iter<std::tuple<Int, T>> EnumerateIter(const Iter<T>& it, Idx start) {
-  using Result = std::tuple<Int, T>;
-  return Iter<Result>::FromPull(
-      [it,
-       index = static_cast<int64_t>(start)]() mutable -> std::optional<Result> {
-        if (!it.HasNext()) return std::nullopt;
-        Result row(Int(index), T(it.Next()));
-        index++;
-        return row;
-      });
-}
+template <typename C, typename F>
+class MapCursor {
+ public:
+  using Elem = std::decay_t<decltype(std::declval<F&>()(
+      std::declval<typename C::Elem>()))>;
+  using Slot = typename Iter<Elem>::Slot;
+
+  MapCursor(C cursor, F mapper)
+      : cursor_(std::move(cursor)), mapper_(std::move(mapper)) {}
+
+  std::optional<Slot> operator()() {
+    auto value = cursor_();
+    if (!value) return std::nullopt;
+    return static_cast<Slot>(mapper_(CursorElem<typename C::Elem>(*value)));
+  }
+
+ private:
+  C cursor_;
+  F mapper_;
+};
+
+template <typename C, typename P>
+class FilterCursor {
+ public:
+  using Elem = typename C::Elem;
+  using Slot = typename Iter<Elem>::Slot;
+
+  FilterCursor(C cursor, P pred)
+      : cursor_(std::move(cursor)), pred_(std::move(pred)) {}
+
+  std::optional<Slot> operator()() {
+    for (;;) {
+      auto value = cursor_();
+      if (!value) return std::nullopt;
+      if (Truth(pred_(CursorElem<Elem>(*value)))) return value;
+    }
+  }
+
+ private:
+  C cursor_;
+  P pred_;
+};
+
+template <typename C, typename F>
+class FlatMapCursor {
+ public:
+  using Inner = std::decay_t<decltype(std::declval<F&>()(
+      std::declval<typename C::Elem>()))>;
+  using Elem = typename Inner::Elem;
+  using Slot = typename Iter<Elem>::Slot;
+
+  FlatMapCursor(C outer, F mapper)
+      : outer_(std::move(outer)), mapper_(std::move(mapper)) {}
+
+  std::optional<Slot> operator()() {
+    for (;;) {
+      if (inner_) {
+        auto value = (*inner_)();
+        if (value) return value;
+        inner_.reset();
+      }
+      auto value = outer_();
+      if (!value) return std::nullopt;
+      inner_.emplace(mapper_(CursorElem<typename C::Elem>(*value)));
+    }
+  }
+
+ private:
+  C outer_;
+  F mapper_;
+  std::optional<Inner> inner_;
+};
+
+template <typename... Cs>
+class ZipCursor {
+ public:
+  using Elem = std::tuple<typename Cs::Elem...>;
+  using Slot = typename Iter<Elem>::Slot;
+
+  explicit ZipCursor(Cs... cursors) : cursors_(std::move(cursors)...) {}
+
+  std::optional<Slot> operator()() {
+    if constexpr (sizeof...(Cs) == 0) {
+      return std::nullopt;
+    } else {
+      return Pull(std::index_sequence_for<Cs...>{});
+    }
+  }
+
+ private:
+  template <size_t... Is>
+  std::optional<Slot> Pull(std::index_sequence<Is...>) {
+    using Row = std::tuple<std::optional<CursorSlot<Cs>>...>;
+    Row row;
+    if (!((std::get<Is>(row) = std::get<Is>(cursors_)()) && ...))
+      return std::nullopt;
+    return Slot{
+        static_cast<typename Cs::Elem>(std::move(*std::get<Is>(row)))...};
+  }
+
+  std::tuple<Cs...> cursors_;
+};
+
+template <typename C>
+class EnumerateCursor {
+ public:
+  using Elem = std::tuple<Int, typename C::Elem>;
+  using Slot = typename Iter<Elem>::Slot;
+
+  EnumerateCursor(C cursor, Idx start)
+      : cursor_(std::move(cursor)), index_(static_cast<int64_t>(start)) {}
+
+  std::optional<Slot> operator()() {
+    auto value = cursor_();
+    if (!value) return std::nullopt;
+    Slot row{Int(index_), static_cast<typename C::Elem>(std::move(*value))};
+    ++index_;
+    return row;
+  }
+
+ private:
+  C cursor_;
+  int64_t index_;
+};
+
+// map(f, a, b, ...): stops at the shortest cursor.
+template <typename F, typename... Cs>
+class MapCursorN {
+ public:
+  using Elem = std::decay_t<decltype(std::apply(
+      std::declval<F&>(),
+      std::declval<const std::tuple<typename Cs::Elem...>&>()))>;
+  using Slot = typename Iter<Elem>::Slot;
+
+  MapCursorN(F mapper, Cs... cursors)
+      : cursor_(std::move(cursors)...), mapper_(std::move(mapper)) {}
+
+  std::optional<Slot> operator()() {
+    auto values = cursor_();
+    if (!values) return std::nullopt;
+    return static_cast<Slot>(std::apply(mapper_, *values));
+  }
+
+ private:
+  ZipCursor<Cs...> cursor_;
+  F mapper_;
+};
 
 // yield from <generator> / yield from <list>
 template <typename Y, typename T>
@@ -66,145 +195,24 @@ Iter<T> IterUntil(F f, const T& sentinel) {
       });
 }
 
-template <typename T, typename F>
-auto MapIter(const List<T>& list, F f) {
-  using R = std::decay_t<decltype(f(std::declval<T>()))>;
-  using Slot = typename Iter<R>::Slot;
-  return Iter<R>::FromPull(
-      [list, f, index = size_t{0}]() mutable -> std::optional<Slot> {
-        if (index >= list.vec().size()) return std::nullopt;
-        auto value = list.vec()[index++];
-        return static_cast<Slot>(f(value));
-      });
-}
-
-template <typename T>
-Iter<T> MapInput(const Iter<T>& it) {
-  return it;
-}
-
-template <typename T>
-Iter<T> MapInput(const List<T>& list) {
-  using Slot = typename Iter<T>::Slot;
-  return Iter<T>::FromPull(
-      [list, index = size_t{0}]() mutable -> std::optional<Slot> {
-        if (index >= list.vec().size()) return std::nullopt;
-        return list.vec()[index++];
-      });
-}
-
-template <typename T, typename F>
-auto MapIter(const Iter<T>& it, F f) {
-  using R = std::decay_t<decltype(f(std::declval<T>()))>;
-  using Slot = typename Iter<R>::Slot;
-  return Iter<R>::FromPull([it, f]() mutable -> std::optional<Slot> {
-    if (!it.HasNext()) return std::nullopt;
-    return static_cast<Slot>(f(it.Next()));
-  });
-}
-
-// yield from <expr> for each item of an iterator: `mapper` is called lazily
-// for one item only after the iterator it returned is exhausted.
-template <typename T, typename F>
-auto FlatMapIter(const Iter<T>& outer, F mapper) {
-  using Inner = std::decay_t<decltype(mapper(std::declval<T>()))>;
-  using R = typename Inner::Elem;
-  using Slot = typename Iter<R>::Slot;
-  return Iter<R>::FromPull(
-      [outer, mapper = std::move(mapper),
-       inner = std::optional<Inner>()]() mutable -> std::optional<Slot> {
-        for (;;) {
-          if (inner) {
-            if (inner->HasNext()) return static_cast<Slot>(inner->Next());
-            inner.reset();
-          }
-          if (!outer.HasNext()) return std::nullopt;
-          inner.emplace(mapper(outer.Next()));
-        }
-      });
-}
-
-template <typename F, typename... Ts>
-auto MapIterN(F f, const Iter<Ts>&... iters) {
-  return MapIter(ZipIter(iters...), [f](const std::tuple<Ts...>& values) {
-    return std::apply(f, values);
-  });
-}
-
-// map(f, a, b, ...): stops at the shortest list.
-template <typename F, typename T, typename... Ts>
-auto MapIterN(F f, const List<T>& first, const List<Ts>&... rest) {
-  using R = std::decay_t<decltype(f(first.vec()[0], rest.vec()[0]...))>;
-  using Slot = typename Iter<R>::Slot;
-  return Iter<R>::FromPull(
-      [f, first, rest..., index = size_t{0}]() mutable -> std::optional<Slot> {
-        if (index >=
-            std::min<size_t>({first.vec().size(), rest.vec().size()...}))
-          return std::nullopt;
-        size_t i = index++;
-        return static_cast<Slot>(f(first.vec()[i], rest.vec()[i]...));
-      });
-}
-
-template <size_t N, typename T>
-std::array<typename Iter<T>::Slot, N> UnpackIter(const Iter<T>& it) {
-  std::array<typename Iter<T>::Slot, N> result{};
+template <size_t N, typename C>
+auto UnpackCursor(C cursor) {
+  std::array<typename Iter<typename C::Elem>::Slot, N> result{};
   for (size_t i = 0; i < N; ++i) {
-    if (!it.HasNext()) {
+    auto value = cursor();
+    if (!value) {
       Fatal("ValueError", "not enough values to unpack (expected " +
                               std::to_string(N) + ", got " + std::to_string(i) +
                               ")");
     }
-    result[i] = it.Next();
+    result[i] = std::move(*value);
   }
-  if (it.HasNext()) {
-    it.Next();
+  // Conversion of the first excess item may itself raise.
+  if (cursor()) {
     Fatal("ValueError",
           "too many values to unpack (expected " + std::to_string(N) + ")");
   }
   return result;
-}
-
-template <size_t N, typename T, typename F>
-auto UnpackMap(const List<T>& list, F f) {
-  using R = std::decay_t<decltype(f(std::declval<T>()))>;
-  using Slot = typename Storage<R>::Type;
-  std::array<Slot, N> result{};
-  size_t index = 0;
-  for (; index < N; ++index) {
-    if (index >= list.vec().size()) {
-      Fatal("ValueError", "not enough values to unpack (expected " +
-                              std::to_string(N) + ", got " +
-                              std::to_string(index) + ")");
-    }
-    auto value = list.vec()[index];
-    result[index] = static_cast<Slot>(f(value));
-  }
-  if (index < list.vec().size()) {
-    auto value = list.vec()[index];
-    (void)f(value);
-    Fatal("ValueError",
-          "too many values to unpack (expected " + std::to_string(N) + ")");
-  }
-  return result;
-}
-
-template <typename T, typename F>
-Iter<T> FilterIter(const List<T>& list, F pred) {
-  std::vector<typename Iter<T>::Slot> items;
-  for (const auto& x : list.vec()) {
-    if (Truth(pred(x))) items.push_back(x);
-  }
-  return Iter<T>(std::move(items));
-}
-
-template <typename T>
-Iter<T> FilterTruthyIter(const List<T>& list) {
-  std::vector<typename Iter<T>::Slot> items;
-  for (const auto& x : list.vec()) {
-    if (Truth(x)) items.push_back(x);
-  }
-  return Iter<T>(std::move(items));
 }
 
 // `x in it`: consumes the iterator up to the first match (as in CPython).

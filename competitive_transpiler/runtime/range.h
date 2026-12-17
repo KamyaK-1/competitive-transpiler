@@ -255,17 +255,31 @@ inline Str Repr(const Range& r) {
 
 inline Str ToStr(const Range& r) { return Repr(r); }
 
-inline Iter<Int> RangeIter(const Range& r) {
-  auto state = std::make_shared<std::pair<Int, Int>>(r.start, Int(r.n));
-  const Int step = r.step;
-  return Iter<Int>::FromPull([state, step]() -> std::optional<Int> {
-    if (state->second == Int(0)) return std::nullopt;
-    const Int value = state->first;
-    state->first += step;
-    state->second -= Int(1);
-    return value;
-  });
-}
+// A concrete cursor over a range: yields each value without materializing the
+// range.
+class RangeCursor {
+ public:
+  using Elem = Int;
+  using Slot = typename Iter<Int>::Slot;
+
+  explicit RangeCursor(const Range& r)
+      : value_(r.start), step_(r.step), remaining_(r.n) {}
+
+  std::optional<Slot> operator()() {
+    if (remaining_ == 0) return std::nullopt;
+    const Int value = value_;
+    --remaining_;
+    if (remaining_ > 0) value_ += step_;
+    return static_cast<Slot>(value);
+  }
+
+ private:
+  Int value_;
+  Int step_;
+  int64_t remaining_;
+};
+
+inline Iter<Int> RangeIter(const Range& r) { return BoxCursor(RangeCursor(r)); }
 
 inline Iter<Int> RangeReversed(const Range& r) {
   auto state = std::make_shared<std::pair<Int, Int>>(

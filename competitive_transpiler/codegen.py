@@ -1140,35 +1140,123 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             return None
         return loop, op
 
-    def pull_builtin(self, name: str, args: list[ast.expr]) -> str:
+    def split_cursor(
+        self, src: ast.expr, *, integers: bool = False
+    ) -> str | None:
+        # Only a fresh split result can be replaced: an aliased list may be
+        # mutated between calls to next().
+        if not (
+            isinstance(src, ast.Call)
+            and isinstance(src.func, ast.Attribute)
+            and src.func.attr == "split"
+            # Module calls such as re.split have no typed receiver.
+            and self.analysis.expr_types.get(id(src.func.value)) in (STR, BYTES)
+            and not src.keywords
+            and len(src.args) <= 1
+        ):
+            return None
+        method = "SplitInts" if integers else "SplitView"
+        text = src.func.value
+        if not src.args or is_none(src.args[0]):
+            return f"rt::{method}({self.cg(text)})"
+        sep = src.args[0]
+        if self.type_of(sep) != self.type_of(text):
+            return None
+        return self.ordered(
+            [text, sep],
+            [self.cg(text), self.cg(sep)],
+            lambda c: f"rt::{method}({c[0]}, {c[1]})",
+        )
+
+    def transform_cursor(self, name: str, call: ast.Call) -> str:
+        fn, *sources = call.args
+        if (
+            name == "map"
+            and len(sources) == 1
+            and isinstance(fn, ast.Name)
+            and fn.id == "int"
+            and self.analysis.var_of(fn, self.scope) is None
+            and self.analysis.func_of(fn.id, self.scope) is None
+        ):
+            split = self.split_cursor(sources[0], integers=True)
+            if split:
+                return split
+
+        # A returned pipeline may outlive the current stack frame. Generator
+        # bodies already live in their cursor state for the duration of pulls.
+        escapes = getattr(fn, "_py_escape", False) or (
+            self.cur_func is not None
+            and not self.cur_func.is_gen
+            and isinstance(unopt(self.cur_func.ret), TIter)
+        )
+        capture = "=" if escapes else "&"
+        if name == "filter":
+            mapper = (
+                "[](const auto& x) -> const auto& { return x; }"
+                if is_none(fn)
+                else self.callable_code(fn, 1, capture=capture)
+            )
+        else:
+            result = self.analysis.as_list_type(self.type_v(call))
+            mapper = self.callable_code(
+                fn,
+                len(sources),
+                capture=capture,
+                ret_type=result.elem if result else None,
+            )
+        inputs = [self.pull_source(s) for s in sources]
+
+        def build(f: str, cursors: list[str]) -> str:
+            if len(cursors) > 1:
+                return f"rt::MapCursorN({f}, {', '.join(cursors)})"
+            method = "FilterCursor" if name == "filter" else "MapCursor"
+            return f"rt::{method}({cursors[0]}, {f})"
+
+        if not OrderPlan.operands(call.args, self.analysis).temporaries:
+            return build(mapper, inputs)
+        # Builtin callables do not necessarily have an expression type. Bind
+        # the callable first, then move the owned cursors into the pipeline.
+        temps = [self.new_tmp(name) for _ in call.args]
+        decls = " ".join(
+            f"auto {t} = {c};" for t, c in zip(temps, [mapper, *inputs])
+        )
+        expr = build(temps[0], [f"std::move({t})" for t in temps[1:]])
+        return f"([&]() {{ {decls} return {expr}; }})()"
+
+    def pull_builtin(self, name: str, call: ast.Call) -> str:
+        if name in ("map", "filter"):
+            return self.transform_cursor(name, call)
+        args = call.args
         if name == "zip":
             return self.ordered(
                 args,
                 [self.pull_source(a) for a in args],
-                lambda c: f"rt::ZipIter({', '.join(c)})",
+                lambda c: f"rt::ZipCursor({', '.join(c)})",
             )
         assert name == "enumerate"
         source = self.pull_source(args[0])
         if len(args) == 1:
-            return f"rt::EnumerateIter({source}, 0)"
+            return f"rt::EnumerateCursor({source}, 0)"
         start = self.as_int(self.cgv(args[1], None, name), self.type_v(args[1]))
         return self.ordered(
             args,
             [source, start],
-            lambda c: f"rt::EnumerateIter({c[0]}, {c[1]})",
+            lambda c: f"rt::EnumerateCursor({c[0]}, {c[1]})",
         )
 
     def pull_source(self, src: ast.expr) -> str:
-        # In an iterable context zip/enumerate must not first build a list:
-        # the source can grow between yields, or be a very large range.
+        """Fuse only within one expression. Existing iterators keep their shared state."""
+        split = self.split_cursor(src)
+        if split:
+            return split
         if isinstance(src, ast.Call) and src.args:
             plan = self.analysis.calls.get(src)
             if (
                 plan
                 and plan.target.kind == BUILTIN
-                and plan.target.ref in ("zip", "enumerate")
+                and plan.target.ref in ("zip", "enumerate", "map", "filter")
             ):
-                return self.pull_builtin(plan.target.ref, src.args)
+                return self.pull_builtin(plan.target.ref, src)
         t = self.type_of(src)
         code = self.cg(src)
         if isinstance(t, TOpt):
@@ -1177,16 +1265,17 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             )
             t = unopt(t)
         if isinstance(t, TIter):
-            return code
+            return f"rt::Cursor({code})"
         if isinstance(t, TRange):
-            return f"rt::RangeIter({code})"
+            return f"rt::RangeCursor({code})"
         if isinstance(t, TClass):
-            method = self.analysis.classes[t.name].methods["__iter__"]
-            if isinstance(method.ret, TIter):
-                return self.mcall(method, [code])
+            method = self.analysis.classes[t.name].methods.get("__iter__")
+            if method and isinstance(method.ret, TIter):
+                return f"rt::Cursor({self.mcall(method, [code])})"
         if is_text_stream_type(t) or t == BINARY_STREAM:
-            return f"rt::StreamLineIter({code})"
-        return f"rt::MapInput({self.as_list_code(code, t)})"
+            line = "rt::Bytes" if t == BINARY_STREAM else "rt::Str"
+            return f"rt::StreamLineCursor<{line}>({code})"
+        return f"rt::Cursor({self.as_list_code(code, t)})"
 
     def emit_pull_body(
         self, loop: ast.For | None, op: ast.YieldFrom | ast.Yield, elem: Type
@@ -1199,9 +1288,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
         outer = self.pull_source(loop.iter)
         ty = self.ct(elem, op)
         method, ret = (
-            ("FlatMapIter", f"rt::Iter<{ty}>")
+            ("FlatMapCursor", "auto")
             if isinstance(op, ast.YieldFrom)
-            else ("MapIter", ty)
+            else ("MapCursor", ty)
         )
         self.em.emit(
             f"return rt::{method}({outer}, [=](const auto& {item}) mutable -> {ret} {{"
@@ -1227,7 +1316,7 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             ty = self.ct(fi.ret.elem, fi.node, f": yield of {fi.name}")
             if plan:
                 self.em.emit(
-                    f"return rt::PullGenerator<{ty}>([=]() mutable -> rt::Iter<{ty}> {{"
+                    f"return rt::CursorGenerator<{ty}>([=]() mutable {{"
                 )
             else:
                 self.em.emit(
@@ -2056,57 +2145,24 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             ):  # expand a file into a list of lines
                 value = f"rt::AsList({value})"
                 vt = TList(STR)
-            if (
-                not raw
-                and isinstance(vt, TIter)
-                and isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and node.targets[0] is target
-                and not any(isinstance(el, ast.Starred) for el in target.elts)
-                and isinstance(node.value, ast.Call)
-                and isinstance(node.value.func, ast.Name)
-                and node.value.func.id == "map"
-                and self.analysis.var_of(node.value.func, self.scope) is None
-                and len(node.value.args) == 2
-                and not node.value.keywords
-                and isinstance(self.type_of(node.value.args[1]), TList)
-            ):
-                tmp = self.new_tmp("u")
-                func, seq = node.value.args
-                if (
-                    isinstance(func, ast.Name)
-                    and func.id == "int"
-                    and self.analysis.var_of(func, self.scope) is None
-                    and isinstance(seq, ast.Call)
-                    and not seq.args
-                    and not seq.keywords
-                    and isinstance(seq.func, ast.Attribute)
-                    and seq.func.attr == "split"
-                    and self.type_of(seq.func.value) == STR
-                ):
-                    self.em.emit(
-                        f"auto {tmp} = rt::UnpackSplitInts<{len(target.elts)}>({self.cg(seq.func.value)});"
-                    )
-                else:
-                    fn = self.new_tmp("fn")
-                    src = self.new_tmp("src")
-                    func_code = self.callable_code(func, 1)
-                    src_code = self.cg(seq)
-                    self.em.emit(
-                        f"auto {tmp} = ([&]() {{ auto {fn} = {func_code}; auto {src} = {src_code}; "
-                        f"return rt::UnpackMap<{len(target.elts)}>({src}, {fn}); }})();"
-                    )
-                for k, el in enumerate(target.elts):
-                    self.assign_value(
-                        el, f"std::get<{k}>({tmp})", vt.elem, node, raw=True
-                    )
-                return
             if isinstance(vt, TIter) and not any(
                 isinstance(el, ast.Starred) for el in target.elts
             ):
                 tmp = self.new_tmp("u")
+                cursor = f"rt::Cursor({value})"
+                if (
+                    not raw
+                    and isinstance(node, ast.Assign)
+                    and len(node.targets) == 1
+                    and node.targets[0] is target
+                    and isinstance(node.value, ast.Call)
+                    and (plan := self.analysis.calls.get(node.value))
+                    and plan.target.kind == BUILTIN
+                    and plan.target.ref == "map"
+                ):
+                    cursor = self.pull_builtin("map", node.value)
                 self.em.emit(
-                    f"auto {tmp} = rt::UnpackIter<{len(target.elts)}>({value});"
+                    f"auto {tmp} = rt::UnpackCursor<{len(target.elts)}>({cursor});"
                 )
                 for k, el in enumerate(target.elts):
                     self.assign_value(
@@ -6319,8 +6375,10 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             elif len(args) == 2:
                 args.append("1")
             return f"rt::MakeRange({', '.join(args)})"
-        if name in ("zip", "enumerate") and isinstance(self.type_of(e), TIter):
-            return self.pull_builtin(name, a)
+        if name in ("map", "filter") or (
+            name in ("zip", "enumerate") and isinstance(self.type_of(e), TIter)
+        ):
+            return f"rt::BoxCursor({self.pull_builtin(name, e)})"
         if name == "zip":
             return self.ordered(
                 list(a),
@@ -6340,41 +6398,6 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             return f"rt::Any({self.as_list_code(cgv(a[0]), self.type_v(a[0]))})"
         if name == "all":
             return f"rt::All({self.as_list_code(cgv(a[0]), self.type_v(a[0]))})"
-        if name == "map":
-            has_iter = any(
-                isinstance(unopt(self.type_v(x)), TIter) for x in a[1:]
-            )
-            srcs = [
-                cgv(x)
-                if isinstance(unopt(self.type_v(x)), TIter)
-                else self.as_list_code(cgv(x), self.type_v(x))
-                for x in a[1:]
-            ]
-            rt = self.analysis.as_list_type(unopt(self.type_v(e)))
-            fn = self.callable_code(
-                a[0], len(srcs), ret_type=rt.elem if rt is not None else None
-            )
-
-            def build_map(c: list[str]) -> str:
-                if len(srcs) == 1:
-                    return f"rt::MapIter({c[1]}, {c[0]})"
-                args = (
-                    [f"rt::MapInput({x})" for x in c[1:]] if has_iter else c[1:]
-                )
-                return f"rt::MapIterN({c[0]}, {', '.join(args)})"
-
-            if OrderPlan.operands(a, self.analysis).temporaries:
-                names = [self.new_tmp("map") for _ in a]
-                decls = " ".join(
-                    f"auto {n} = {c};" for n, c in zip(names, [fn, *srcs])
-                )
-                return f"([&]() {{ {decls} return {build_map(names)}; }})()"
-            return build_map([fn, *srcs])
-        if name == "filter":
-            src = self.as_list_code(cgv(a[1]), self.type_v(a[1]))
-            if isinstance(a[0], ast.Constant):
-                return f"rt::FilterTruthyIter({src})"
-            return f"rt::FilterIter({src}, {self.callable_code(a[0], 1)})"
         raise CompileError(
             f"builtin function {name} is not supported", e.lineno
         )
