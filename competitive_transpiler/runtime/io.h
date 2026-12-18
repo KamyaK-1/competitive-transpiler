@@ -64,7 +64,8 @@ class LineView {
 // Buffered input of the original standard input. Blocks come from the
 // descriptor directly, so a read returns as soon as the operating system has
 // some bytes instead of waiting for a whole block. All reads of the original
-// standard input share this state.
+// standard input share this state. On Windows the descriptor is binary so raw
+// reads preserve CRLF and Ctrl-Z; text reads translate universal newlines.
 struct StdinBuffer {
   static constexpr size_t kBlockSize = 1 << 16;
 
@@ -73,6 +74,9 @@ struct StdinBuffer {
 
   bool Ensure() {
     if (block && pos < block->size()) return true;
+#ifdef _WIN32
+    if (!block) ::_setmode(0, _O_BINARY);
+#endif
     // A suspended iterator may still hold a line from the previous block.
     if (block.use_count() != 1) block = std::make_shared<Str>();
     block->resize(kBlockSize);
@@ -90,18 +94,35 @@ struct StdinBuffer {
                               : std::numeric_limits<size_t>::max();
   }
 
-  Str Read(StreamSize size) {
+  // Translate only text reads. A CRLF pair may straddle two blocks, even
+  // when the caller requested only one more character.
+#ifdef _WIN32
+  bool TranslateCr(Str& out, const char* begin, size_t count) {
+    const char* cr = static_cast<const char*>(std::memchr(begin, '\r', count));
+    if (!cr) return false;
+    out.append(begin, cr - begin);
+    out.push_back('\n');
+    pos += cr - begin + 1;
+    if (Ensure() && (*block)[pos] == '\n') ++pos;
+    return true;
+  }
+#endif
+
+  Str Read(StreamSize size, [[maybe_unused]] bool binary = false) {
     const size_t limit = Limit(size);
     Str result;
     while (result.size() < limit && Ensure()) {
       const size_t take = std::min(block->size() - pos, limit - result.size());
+#ifdef _WIN32
+      if (!binary && TranslateCr(result, block->data() + pos, take)) continue;
+#endif
       result.append(block->data() + pos, take);
       pos += take;
     }
     return result;
   }
 
-  LineView ReadLine(StreamSize size) {
+  LineView ReadLine(StreamSize size, [[maybe_unused]] bool binary = false) {
     const size_t limit = Limit(size);
     Str result;
     while (result.size() < limit && Ensure()) {
@@ -112,6 +133,9 @@ struct StdinBuffer {
           static_cast<const char*>(std::memchr(begin, '\n', capacity));
       size_t take = capacity;
       if (newline) take = static_cast<size_t>(newline - begin) + 1;
+#ifdef _WIN32
+      if (!binary && TranslateCr(result, begin, take)) break;
+#endif
       pos += take;
       if (result.empty() && (newline || take == limit))
         return LineView(block, pos - take, take);
@@ -153,6 +177,23 @@ inline const TextStream& OriginalStdin() {
         },
         [closed] { return *closed; },
         true}));
+  }();
+  return stream;
+}
+
+// sys.stdin.buffer reads the original standard input without newline
+// translation, including CRLF bytes and Ctrl-Z on Windows.
+inline const TextStream& OriginalStdinBufferStream() {
+  static const TextStream stream = [] {
+    auto ops = std::make_shared<TextStreamOps>(*OriginalStdin());
+    ops->read = [](StreamSize size) {
+      return OriginalStdinBuffer().Read(size, true);
+    };
+    ops->readline = [](StreamSize size) {
+      return Str(OriginalStdinBuffer().ReadLine(size, true).view());
+    };
+    ops->mode = "rb";
+    return ops;
   }();
   return stream;
 }
@@ -285,6 +326,7 @@ inline TextStream StreamBuffer(const TextStream& stream,
   RequireTextStream(stream, "buffer");
   if (stream != original)
     Fatal("AttributeError", "stream has no binary buffer");
+  if (stream.get() == OriginalStdin().get()) return OriginalStdinBufferStream();
   return stream;
 }
 

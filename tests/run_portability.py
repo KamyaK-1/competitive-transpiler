@@ -88,6 +88,7 @@ CASES = [
     ("logic/bool_truth", "promote", True),
     ("match/basic", "check", False),
     ("math/modf_fsum_erfc", "wrap", True),
+    ("math/erfc", "wrap", True),
     ("math/dist_hypot", "promote", False),
     ("optional/dict_get_none", "wrap", True),
     ("perf/recursion_depth", "check", False),
@@ -293,6 +294,9 @@ def main():
             )
         return 0
     suite = feature_cases() if args.full else CASES
+    # MinGW and Windows CPython use different libm implementations for erfc.
+    if args.profile.startswith("cf"):
+        suite = [case for case in suite if case[0] != "math/erfc"]
     if not 1 <= args.shard <= args.shards <= len(suite):
         parser.error("Expected 1 <= shard <= shards <= number of cases")
     cases = suite[args.shard - 1 :: args.shards]

@@ -18,8 +18,8 @@
 
 namespace pyrt {
 
-// A binary view of a standard input stream (sys.stdin.buffer). The underlying
-// input stores bytes, so reading through the text stream yields them unchanged.
+// A binary view of a standard input stream (sys.stdin.buffer). Its reads use
+// the raw bytes of the original standard input, including CRLF and Ctrl-Z.
 struct BinaryStream {
   TextStream stream;
   BinaryStream() = default;

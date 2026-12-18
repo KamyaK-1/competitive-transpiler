@@ -146,6 +146,20 @@ template <typename T>
   throw PyException("SystemExit", {ArgV(code)});
 }
 
+// Convert an integer SystemExit code like CPython: to C long, then to int.
+// A value outside C long prints OverflowError and exits with status -1. The OS
+// maps the int status to the process status (Windows keeps all 32 bits, POSIX
+// keeps the low 8 bits).
+[[noreturn]] inline void ExitWithInt(int64_t code) {
+  if (code < static_cast<int64_t>(LONG_MIN) ||
+      code > static_cast<int64_t>(LONG_MAX)) {
+    std::fputs("OverflowError: Python int too large to convert to C long\n",
+               stderr);
+    ExitProcess(-1);
+  }
+  ExitProcess(static_cast<int>(code));
+}
+
 // Only an uncaught SystemExit sets the process status.
 [[noreturn]] inline void ReportUncaught(const PyException& e) {
   std::fflush(stdout);
@@ -155,8 +169,7 @@ template <typename T>
       const auto& code = e.args.front();
       if (std::holds_alternative<NoneType>(code)) ExitProcess(0);
       if (const auto* b = std::get_if<bool>(&code)) ExitProcess(*b);
-      if (const auto* n = std::get_if<int64_t>(&code))
-        ExitProcess(static_cast<int>(*n & 255));
+      if (const auto* n = std::get_if<int64_t>(&code)) ExitWithInt(*n);
     }
     const auto text = e.Str();
     std::fwrite(text.data(), 1, text.size(), stderr);

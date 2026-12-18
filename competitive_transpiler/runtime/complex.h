@@ -273,7 +273,8 @@ inline Complex ComplexPow(const A& a, const B& b) {
   // A small integer-valued real exponent (|e| <= 100, as in CPython):
   // binary exponentiation, which is exact where the polar formula below
   // would lose the last digits.
-  if (finite && ei == 0.0 && std::floor(er) == er && std::fabs(er) <= 100.0) {
+  const bool integral = finite && ei == 0.0 && std::floor(er) == er;
+  if (integral && std::fabs(er) <= 100.0) {
     const int64_t e = static_cast<int64_t>(er);
     if (e >= 0) return ComplexPowInt(base, static_cast<uint64_t>(e), finite_r);
     const Complex p = ComplexPowInt(base, static_cast<uint64_t>(-e), false);
@@ -286,7 +287,12 @@ inline Complex ComplexPow(const A& a, const B& b) {
   // CPython's polar formula: exp((a + ib) * (log r + i*theta)) written with
   // pow(r, a) * exp(-b*theta) for the magnitude.
   const double theta = std::atan2(base.imag(), base.real());
-  const double res_r = std::pow(r, er) * std::exp(-ei * theta);
+  // Large integer powers can accumulate rounding error in MinGW's double
+  // pow. Use the wider standard overload for the radial power in that case.
+  const double radius =
+      integral ? static_cast<double>(std::pow(static_cast<long double>(r), er))
+               : std::pow(r, er);
+  const double res_r = radius * std::exp(-ei * theta);
   if (finite_r && std::isinf(res_r))
     Fatal("OverflowError", "complex exponentiation");
   const double res_theta = er * theta + ei * std::log(r);
