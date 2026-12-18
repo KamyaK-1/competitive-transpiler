@@ -412,6 +412,15 @@ def joined(
     selected = set(names)
     mods = [m for m in all_mods if m.name in selected]
     position = {m.name: i for i, m in enumerate(all_mods)}
+    # Platform headers in prelude are only needed by the modules that use
+    # them. The prelude tests these macros inside its platform conditionals.
+    platform_macros = {
+        "COMPETITIVE_TRANSPILER_OMIT_WINDOWS_H": not (
+            selected & {"win_fiber", "os_fd"}
+        ),
+        "COMPETITIVE_TRANSPILER_OMIT_CONTEXT_HEADERS": "win_fiber"
+        not in selected,
+    }
     parts = []
     includes = []
     for m in mods:
@@ -424,7 +433,7 @@ def joined(
             for o in all_mods
         }
         source = replacements[m.name] if m.name in replacements else m.text
-        text = bundled_text(m, {**known, **guards}, source)
+        text = bundled_text(m, {**known, **guards, **platform_macros}, source)
         # Keep the standard headers of optional modules ahead of compact
         # macros. Only lift the initial unconditional include block; never
         # cross a conditional, a macro definition, or a declaration.
