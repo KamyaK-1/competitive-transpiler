@@ -5,13 +5,22 @@
 #define COMPETITIVE_TRANSPILER_RUNTIME_ITERATORS_H_
 #include "prelude.h"
 #include "io.h"
-#include "generator.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
 #endif
 
 namespace pyrt {
+
+// A generator runs as a coroutine on its own stack. An iterator only needs
+// these operations; generator.h provides the concrete implementation.
+class GeneratorRunner {
+ public:
+  virtual ~GeneratorRunner() = default;
+  virtual bool finished() const = 0;
+  virtual void Resume() = 0;
+  virtual void Suspend() = 0;
+};
 
 template <typename T>
 class Iter {
@@ -57,12 +66,14 @@ class Iter {
     State* state_;
   };
 
-  template <typename F>
-  static Iter Generate(F body) {
+  // Attaches a coroutine implementation to a new iterator; see Generate() in
+  // generator.h.
+  template <typename Co, typename F>
+  static Iter FromCoroutine(F body) {
     Iter it;
     State* raw = it.state_.get();
     raw->gen_backed = true;
-    raw->co = std::make_unique<Coroutine>([raw, body]() mutable {
+    raw->co = std::make_unique<Co>([raw, body = std::move(body)]() mutable {
       Yielder yielder(raw);
       body(yielder);
     });
@@ -162,7 +173,7 @@ class Iter {
   struct State {
     std::vector<Slot> items;
     size_t pos = 0;
-    std::unique_ptr<Coroutine> co;
+    std::unique_ptr<GeneratorRunner> co;
     std::function<std::optional<Slot>()> pull;
     std::optional<Slot> pending;
     Slot sent;
@@ -172,11 +183,6 @@ class Iter {
   };
   std::shared_ptr<State> state_;
 };
-
-template <typename T, typename F>
-Iter<T> Generate(F body) {
-  return Iter<T>::Generate(std::move(body));
-}
 
 // A concrete cursor over a list: its position lives in the cursor, and the
 // handle and index observe mutations of that list.

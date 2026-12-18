@@ -55,17 +55,23 @@
 // Keep platform headers before the first declaration so compact mode can
 // safely insert macro aliases after all system headers.
 #ifdef _WIN32
+#ifndef COMPETITIVE_TRANSPILER_OMIT_WINDOWS_H
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#endif
 #include <io.h>
+#ifndef COMPETITIVE_TRANSPILER_OMIT_WINDOWS_H
 #include <windows.h>
+#endif
 #else
+#ifndef COMPETITIVE_TRANSPILER_OMIT_CONTEXT_HEADERS
 #include <sys/mman.h>
 #include <ucontext.h>
+#endif
 #endif
 
 namespace pyrt {

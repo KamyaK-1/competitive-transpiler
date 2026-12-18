@@ -5,6 +5,7 @@
 #define COMPETITIVE_TRANSPILER_RUNTIME_GENERATOR_H_
 #include "prelude.h"
 #include "win_fiber.h"
+#include "iterators.h"
 #ifdef COMPETITIVE_TRANSPILER_INT_PROMOTE
 #include "bigint.h"
 #include "int_promote.h"
@@ -13,23 +14,26 @@
 namespace pyrt {
 
 #ifdef _WIN32
-class Coroutine : public WinFiber {
+class Coroutine : public WinFiber, public GeneratorRunner {
  public:
   explicit Coroutine(std::function<void()> body)
       : WinFiber(std::move(body), 1 << 20) {}
+  bool finished() const override { return WinFiber::finished(); }
+  void Resume() override { WinFiber::Resume(); }
+  void Suspend() override { WinFiber::Suspend(); }
 };
 #else
-class Coroutine {
+class Coroutine : public GeneratorRunner {
  public:
   explicit Coroutine(std::function<void()> body) : body_(std::move(body)) {}
   Coroutine(const Coroutine&) = delete;
   Coroutine& operator=(const Coroutine&) = delete;
   ~Coroutine() { ReleaseStack(); }
 
-  bool finished() const { return finished_; }
+  bool finished() const override { return finished_; }
 
   // Runs the body until its next Suspend() or its end.
-  void Resume() {
+  void Resume() override {
     if (finished_) return;
     if (stack_ == nullptr) {
       stack_ = AcquireStack();
@@ -52,7 +56,7 @@ class Coroutine {
     }
   }
 
-  void Suspend() { swapcontext(&context_, &caller_); }
+  void Suspend() override { swapcontext(&context_, &caller_); }
 
  private:
   static constexpr size_t kStackBytes = 1 << 20;
@@ -105,6 +109,11 @@ class Coroutine {
   std::exception_ptr raised_;
 };
 #endif
+
+template <typename T, typename F>
+Iter<T> Generate(F body) {
+  return Iter<T>::template FromCoroutine<Coroutine>(std::move(body));
+}
 
 }  // namespace pyrt
 
