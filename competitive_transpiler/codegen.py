@@ -2990,8 +2990,11 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
                 return f"rt::BytesToList({code})"  # iterating bytes yields int
             if isinstance(ta, TUnion):
                 return f"rt::UnionToList<{self.ct(self.analysis.as_list_type(ta).elem, a)}>({code})"  # type: ignore[union-attr]
+            if isinstance(ta, TTuple):
+                elem_t = self.analysis.as_list_type(ta).elem  # type: ignore[union-attr]
+                return f"rt::AsList<{self.ct(elem_t, a)}>({code})"
             if (
-                isinstance(ta, (TSet, TDict, TTuple, TDeque, TVTuple, TIter))
+                isinstance(ta, (TSet, TDict, TDeque, TVTuple, TIter))
                 or ta in LIBS.iterables
             ):
                 return f"rt::AsList({code})"  # iterable library types such as files become a list of remaining lines
@@ -5839,6 +5842,9 @@ class CodeGen(ClassCodegen, StrGen, OptGen):
             print("RANGE ARRAY ASLIST", code, flush=True)
         if isinstance(t, TUnion):
             return f"rt::UnionToList<{self.ct(self.analysis.as_list_type(t).elem, None)}>({code})"  # type: ignore[union-attr]
+        if isinstance(t, TTuple):
+            elem_t = self.analysis.as_list_type(t).elem  # type: ignore[union-attr]
+            return f"rt::AsList<{self.ct(elem_t, None)}>({code})"
         return code if isinstance(t, TList) else f"rt::AsList({code})"
 
     def type_is_code(self, e: ast.Call) -> str:

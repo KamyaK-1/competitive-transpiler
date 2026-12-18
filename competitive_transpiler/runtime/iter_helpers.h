@@ -54,6 +54,14 @@ List<T> AsList(const std::tuple<T, Ts...>& tuple) {
              tuple);
   return result;
 }
+template <typename Out, typename... Ts>
+List<Out> AsList(const std::tuple<Ts...>& tuple) {
+  List<Out> result;
+  std::apply(
+      [&](const auto&... v) { (result.vec().push_back(Out(v)), ...); },
+      tuple);
+  return result;
+}
 
 }  // namespace pyrt
 
